@@ -89,7 +89,7 @@ function ProcessSection({ info }: { info: ProcessInfo }) {
       <Row label="Uptime" value={formatUptime(info.uptimeSeconds)} />
       <Row label="CPU time" value={formatUptime(Math.floor(info.cpuSeconds))} />
       {/* Memory last. */}
-      <Row label={<abbr title="Resident Set Size">RSS</abbr>} value={formatBytes(info.memory.rss)} />
+      <Row label={<abbr title="Resident set size">RSS</abbr>} value={formatBytes(info.memory.rss)} />
       <Row
         label="Heap"
         value={

@@ -33,9 +33,9 @@
  * menus are rendered in place, inside it, for the lock to reach them.
  *
  * The footer carries out the chair dock's own actions: the agenda step and the
- * dialogs that confirm it, and Copy Queue. Next Speaker is the meeting page's,
- * which its shortcut shares. Create Poll, the entry buttons' Request Poll, and
- * Restore Queue open what MeetingBody and the Queue tab own.
+ * dialogs that confirm it, and Copy queue. Next speaker is the meeting page's,
+ * which its shortcut shares. Create poll, the entry buttons' Request poll, and
+ * Restore queue open what MeetingBody and the Queue tab own.
  */
 
 import { useRef, useState, type MouseEvent, type RefObject } from 'react';
@@ -129,7 +129,7 @@ export function MeetingFooter({
   const { lockProps, hint: lockHint } = useInteractionLock(lockReason);
 
   // The button that opens the advance dialog is held for a moment whenever a
-  // different entry comes to the front of the queue, and Resume Meeting as the
+  // different entry comes to the front of the queue, and Resume meeting as the
   // meeting pauses (see useAgendaStepHold).
   const agendaStepHeld = useAgendaStepHold();
   const disconnected = useDisconnectedReason();
@@ -259,12 +259,12 @@ export function MeetingFooter({
     chairAdvance = {
       // Without this, a paused meeting that chairs had left nothing to resume
       // with could never conclude.
-      label: nextItem ? 'Resume Meeting' : 'Conclude meeting',
+      label: nextItem ? 'Resume meeting' : 'Conclude meeting',
       onClick: () => advanceAgenda(),
       unavailable: disconnected ?? (agendaStepHeld ? MEETING_JUST_PAUSED : undefined),
     };
   } else if (canStart) {
-    chairAdvance = { label: 'Start Meeting', onClick: () => setShowStartConfirm(true), unavailable: disconnected };
+    chairAdvance = { label: 'Start meeting', onClick: () => setShowStartConfirm(true), unavailable: disconnected };
   }
 
   return (

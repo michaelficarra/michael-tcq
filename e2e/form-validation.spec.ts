@@ -11,8 +11,8 @@
  *   - it clears the instant a valid value is entered, which a required field
  *     confirms in green, and an optional one doesn't.
  *
- * Exercised on the form for a new agenda item: its required "Agenda Item
- * Name" field and its optional "Estimate".
+ * Exercised on the form for a new agenda item: its required "Agenda item
+ * name" field and its optional "Estimate".
  */
 
 import { test, expect, type Locator } from './fixtures.js';
@@ -39,7 +39,7 @@ test('required field defers its invalid state until interaction, then clears on 
   await createMeeting(page); // lands on the Agenda tab as chair
 
   await page.getByRole('button', { name: 'Add item', exact: true }).click();
-  const name = page.getByLabel('Agenda Item Name');
+  const name = page.getByLabel('Agenda item name');
   await expect(name).toBeVisible();
 
   // Fresh field: no premature error, neither visually nor in the a11y tree.

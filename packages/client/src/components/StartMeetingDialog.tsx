@@ -1,12 +1,12 @@
 /**
  * Asks a chair to confirm that they mean to start the meeting. Starting it is
- * for everyone, and can't be undone, yet **Start Meeting** is the only button in
+ * for everyone, and can't be undone, yet **Start meeting** is the only button in
  * the chair dock for as long as the agenda is being prepared, which can be days.
  *
  * It names the item that the meeting will start on, as the dialog that ends an
  * item does (see `AdvanceAgendaConfirm`), and follows changes to the agenda
  * while it is open. There is nothing to fill in, so it opens with its title
- * focused (see `dialogTitleFocus`), and pressing Enter twice on **Start Meeting**
+ * focused (see `dialogTitleFocus`), and pressing Enter twice on **Start meeting**
  * doesn't confirm it.
  */
 
@@ -43,14 +43,14 @@ export function StartMeetingDialog({ open, onClose }: StartMeetingDialogProps) {
   const starting = shown && nextAgendaItem(shown);
 
   return (
-    <Dialog open={open} onClose={onClose} label="Start Meeting" describedBy={bodyId} size="md">
+    <Dialog open={open} onClose={onClose} label="Start meeting" describedBy={bodyId} size="md">
       {starting && (
         <>
           <h3
             {...dialogTitleFocus}
             className="mb-3 text-lg font-semibold text-stone-800 outline-none dark:text-stone-200"
           >
-            Start Meeting
+            Start meeting
           </h3>
           <div id={bodyId}>
             <AgendaStepSummary>
@@ -78,7 +78,7 @@ export function StartMeetingDialog({ open, onClose }: StartMeetingDialogProps) {
               unavailable={disconnected}
               className={`${primaryButton} px-4 py-1.5`}
             >
-              Start Meeting
+              Start meeting
             </ActionButton>
           </div>
         </>

@@ -41,7 +41,7 @@ vi.mock('../contexts/AuthContext.js', () => ({
 // AdminPanel and DiagnosticsPanel both poll real endpoints — stub them out so
 // the tests stay focused on tab/hash behaviour rather than fetch plumbing.
 vi.mock('../components/AdminPanel.js', () => ({
-  AdminPanel: () => <h2>Active Meetings</h2>,
+  AdminPanel: () => <h2>Active meetings</h2>,
 }));
 vi.mock('../components/DiagnosticsPanel.js', () => ({
   DiagnosticsPanel: () => <h2>Diagnostics</h2>,

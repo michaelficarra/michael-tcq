@@ -33,20 +33,20 @@
  * tab on the presentation stage (see `.tcq-stage` in index.css), with 3
  * exceptions. It never holds an editor, as the stage has nothing to act on. As
  * a whole room is reading it, it doesn't mark a turn as the viewer's own, or
- * tell a chair what to do while no item is current. And it leaves out Up Next,
+ * tell a chair what to do while no item is current. And it leaves out Up next,
  * as the presented queue, which never scrolls away, starts with the same entry
  * just below. Its avatars are sized on the spacing scale, as the stage scales
  * that but not lengths in pixels.
  *
  * Each part is a region labelled by its own heading, so assistive technology
- * (and the tests) find "Agenda Item", "Speaking" (or one of the headings that
- * `speakerHeading` gives in its place), "Topic", and "Up Next". The agenda
+ * (and the tests) find "Agenda item", "Speaking" (or one of the headings that
+ * `speakerHeading` gives in its place), "Topic", and "Up next". The agenda
  * strip's heading is visually hidden, as the item's name heads it.
  *
  * While no agenda item is current, before the meeting starts, while it is
  * paused, and after it concludes, the card says where the meeting stands
  * instead (see `MeetingStatus`). Nobody can then speak or be queued, so
- * Speaking and Up Next are left out.
+ * Speaking and Up next are left out.
  *
  * On a phone the card condenses, so that the queue starts higher up: the
  * item's name truncates to one line, its presenters and expected end are
@@ -92,7 +92,7 @@ import { SheetedTopicEditor } from './SheetedTopicEditor.js';
 import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserBadge, UserName } from './UserBadge.js';
 
-/** The tinted band behind the agenda strip and the Up Next row. */
+/** The tinted band behind the agenda strip and the Up next row. */
 const BAND_CLASSES = 'bg-stone-50 dark:bg-stone-800/60';
 
 interface NowCardProps {
@@ -150,7 +150,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
           }`}
         >
           <h2 id="agenda-item-heading" className="sr-only">
-            Agenda Item
+            Agenda item
           </h2>
           {agendaBeside && <AgendaSwitch open={false} onToggle={agendaBeside.toggle} />}
           <div className="min-w-0 flex-1">
@@ -313,7 +313,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                       text-stone-700 dark:border-stone-700 dark:text-stone-200 ${BAND_CLASSES}`}
         >
           <h2 id="up-next-heading" className={`mr-1 select-none ${subheading}`}>
-            Up Next
+            Up next
           </h2>
           {head ? (
             <>

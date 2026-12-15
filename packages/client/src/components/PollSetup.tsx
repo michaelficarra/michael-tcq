@@ -1,6 +1,6 @@
 /**
- * Poll setup form — shown to chairs when they click "Create Poll", and to
- * everyone else when they click "Request Poll". Allows adding, removing,
+ * Poll setup form — shown to chairs when they click "Create poll", and to
+ * everyone else when they click "Request poll". Allows adding, removing,
  * and editing the response options before starting (or proposing) the
  * poll.
  *
@@ -242,19 +242,19 @@ export function PollSetup({
   }
 
   const heading = isApprove
-    ? 'Review Poll Request'
+    ? 'Review poll request'
     : isRequest
       ? initial
-        ? 'Edit Poll Request'
-        : 'Request Poll'
-      : 'Create Poll';
+        ? 'Edit poll request'
+        : 'Request poll'
+      : 'Create poll';
   const submitLabel = isApprove
-    ? 'Approve & Start Poll'
+    ? 'Approve & start poll'
     : isRequest
       ? initial
-        ? 'Update Request'
-        : 'Request Poll'
-      : 'Start Poll';
+        ? 'Update request'
+        : 'Request poll'
+      : 'Start poll';
 
   return (
     <form onSubmit={handleSubmit} className="p-6">
@@ -389,7 +389,7 @@ export function PollSetup({
                    dark:not-aria-disabled:hover:text-teal-300 transition-colors cursor-pointer mb-3
                    contrast-underline aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
       >
-        + Add Option
+        + Add option
       </ActionButton>
 
       <DialogError error={error} />

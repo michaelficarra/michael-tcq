@@ -1,6 +1,6 @@
 /**
- * A queue as plain text, one entry per line, which Copy Queue writes and
- * Restore Queue reads back, and in which the queue saved with an agenda item is
+ * A queue as plain text, one entry per line, which Copy queue writes and
+ * Restore queue reads back, and in which the queue saved with an agenda item is
  * edited. Writing and reading live together so that what one writes, the other
  * can always read.
  */
@@ -67,7 +67,7 @@ function parseLine(line: string): TextEntry | null {
 }
 
 /**
- * Parse pasted Restore Queue text into entries. Any line that isn't one,
+ * Parse pasted Restore queue text into entries. Any line that isn't one,
  * including the "…and N more" that ends a long remaining-queue snapshot in the
  * Log, is skipped.
  */

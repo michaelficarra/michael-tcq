@@ -10,8 +10,8 @@
  * therefore can't live in the Queue tab, whose panel renders nothing while
  * hidden. This component holds what the panels and the footer share:
  *
- * - The poll setup form, which the entry buttons' Request Poll and the dock's
- *   Create Poll both open. It starts a poll for a chair and requests one for
+ * - The poll setup form, which the entry buttons' Request poll and the dock's
+ *   Create poll both open. It starts a poll for a chair and requests one for
  *   anyone else (see PollSetup's `mode`).
  * - The running poll, which opens for everyone as it starts, on whichever tab
  *   is open, and which the footer's bar brings back once hidden. On wider
@@ -21,13 +21,13 @@
  *   stays for a while once the poll closes, with its results, for whoever
  *   still had it open.
  * - The meeting's one poll-request guard (`usePollRequestGuard`), whose
- *   cooldown locks the Queue tab while its Poll Requests section shifts the
+ *   cooldown locks the Queue tab while its Poll requests section shifts the
  *   layout, and the footer with it while that tab is open (on another tab,
  *   nothing shifts).
  * - The meeting's log, which the Log tab shows, the Agenda tab links its
  *   finished items to, and the Queue tab's now card exports once the meeting
  *   has concluded. It is fetched here so that it is fetched once.
- * - Restore Queue: the dock's menu item opens the Queue tab, then its
+ * - Restore queue: the dock's menu item opens the Queue tab, then its
  *   restore panel (see `QueuePanelHandle`).
  * - The points of order, which the Queue tab has in a card and the others have
  *   above them, and the raiser's field for the reason, which moves between
@@ -151,7 +151,7 @@ function MeetingBodyContents({
   const isChair = useIsChair();
   const pollRequestGuard = usePollRequestGuard();
   // Single action-taking cooldown for the whole Queue tab. When the Poll
-  // Requests section changes by someone else's hand, everything below it
+  // requests section changes by someone else's hand, everything below it
   // moves, and any interactive element could end up under the cursor — so
   // rather than locking a hand-picked set of controls, swallow every
   // activation on the panel for the cooldown (see `useInteractionLock`).
@@ -201,7 +201,7 @@ function MeetingBodyContents({
   const showPoll = () => setHiddenPollStart(null);
   const hidePoll = () => setHiddenPollStart(latestPoll?.startTime ?? null);
 
-  // A closed poll stays for as long as a chair has to undo Next Speaker from its
+  // A closed poll stays for as long as a chair has to undo Next speaker from its
   // toast. The time is kept here, as the poll is drawn afresh if the meeting is
   // presented, or the window narrows to a phone's width, meanwhile.
   const [closing, setClosing] = useState(() => ({ poll: closedPoll, countdown: new Countdown(UNDO_TOAST_MS) }));

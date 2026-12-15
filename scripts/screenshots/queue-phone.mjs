@@ -3,7 +3,7 @@
 // Shows the one-row header (logo, meeting title, connection status, and
 // avatar), the condensed now card, the start of the speaker queue, and,
 // stacked at the foot of the screen, the entry buttons, the one-row chair
-// dock (Next Speaker with its preview, and the ⋯ menu), and the bottom tab
+// dock (Next speaker with its preview, and the ⋯ menu), and the bottom tab
 // bar (Agenda · Queue · Log · More), which is in view while the queue
 // hasn't been scrolled.
 //

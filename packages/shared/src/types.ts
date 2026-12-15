@@ -389,7 +389,7 @@ export interface PollRanLog extends LogEntryBase {
 }
 
 /**
- * A chair undid Next Speaker. The log is a record of what happened, so the
+ * A chair undid Next speaker. The log is a record of what happened, so the
  * turn that was cut short stays in it, in the topic group before this. The
  * speaker who got the floor back, if anybody had it, carries on in a new one.
  */
@@ -657,7 +657,7 @@ export interface MeetingState {
    * from `My Meetings`, cannot be joined, and reject all non-admin REST
    * and socket access with a "not found" response — but they remain
    * visible to admins (rendered with a strikethrough on the Active
-   * Meetings list) and can be restored. The normal 90-day retention
+   * meetings list) and can be restored. The normal 90-day retention
    * sweep keyed on `operational.lastActivityTime` is the eventual
    * reaper that hard-deletes them from the persistent store.
    */

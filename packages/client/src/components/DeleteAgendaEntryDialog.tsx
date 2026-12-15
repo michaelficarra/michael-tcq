@@ -27,7 +27,7 @@ export function DeleteAgendaEntryDialog({ entry, onConfirm, onCancel }: DeleteAg
   return (
     <ConfirmDialog
       open={entry !== null}
-      title={shown && isSession(shown) ? 'Delete Session' : 'Delete Agenda Item'}
+      title={shown && isSession(shown) ? 'Delete session' : 'Delete agenda item'}
       body={shown && question(shown)}
       confirmLabel="Delete"
       confirmVariant="red"

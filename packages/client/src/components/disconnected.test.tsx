@@ -176,11 +176,11 @@ const controls: [scene: string, Scene, Control[]][] = [
       ['Clarifying Question', () => button('Clarifying Question'), ADD],
       ['Point of Order', () => button('Point of Order'), ADD],
       ['Saved', () => button('Saved topics'), ADD],
-      ['Next Speaker', () => button('Next Speaker')],
-      ['Next Agenda Item', () => button('Next Agenda Item')],
-      ['Create Poll', () => button('Create Poll')],
-      ['Close Queue', () => menuItem('Queue: open', 'Close Queue')],
-      ['Restore Queue', () => menuItem('Queue: open', 'Restore Queue')],
+      ['Next speaker', () => button('Next speaker')],
+      ['Next agenda item', () => button('Next agenda item')],
+      ['Create poll', () => button('Create poll')],
+      ['Close queue', () => menuItem('Queue: open', 'Close queue')],
+      ['Restore queue', () => menuItem('Queue: open', 'Restore queue')],
       ['an entry’s Edit', () => menuItem('Actions for: A point', 'Edit')],
       ['an entry’s Move to…', () => menuItem('Actions for: A point', 'Move to…')],
       // The entry is there already.
@@ -199,20 +199,20 @@ const controls: [scene: string, Scene, Control[]][] = [
     'the Queue tab, to a participant',
     { meeting: oneChair, user: participant },
     [
-      ['Request Poll', () => button('Request Poll')],
+      ['Request poll', () => button('Request poll')],
       ['their poll request’s Edit', () => button('Edit')],
       ['their poll request’s Withdraw', () => button('Withdraw')],
     ],
   ],
-  ['an empty queue', { meeting: emptyQueue }, [['Next Speaker', () => button('Next Speaker')]]],
-  ['a meeting that hasn’t started', { meeting: notStarted }, [['Start Meeting', () => button('Start Meeting')]]],
-  ['a paused meeting', { meeting: paused }, [['Resume Meeting', () => button('Resume Meeting')]]],
+  ['an empty queue', { meeting: emptyQueue }, [['Next speaker', () => button('Next speaker')]]],
+  ['a meeting that hasn’t started', { meeting: notStarted }, [['Start meeting', () => button('Start meeting')]]],
+  ['a paused meeting', { meeting: paused }, [['Resume meeting', () => button('Resume meeting')]]],
   [
     'a poll',
     { meeting: polling },
     [
       ['an option', () => button('Yes: 0'), VOTE],
-      ['Stop Poll', () => button('Stop Poll')],
+      ['Stop poll', () => button('Stop poll')],
     ],
   ],
   [
@@ -281,7 +281,7 @@ const LOG = [undefined, 'A mistake'].map((conclusion, i) => ({
 }));
 
 describe('without a connection', () => {
-  it.each(['Add conclusion', 'Edit conclusion', 'Restore Queue'])(
+  it.each(['Add conclusion', 'Edit conclusion', 'Restore queue'])(
     'the Log’s %s says why, and opens nothing',
     async (name) => {
       vi.stubGlobal(
@@ -316,8 +316,8 @@ describe('without a connection', () => {
   it('leaves what changes nothing in use', () => {
     renderScene({ meeting: polling }, false);
     fireEvent.click(button('Queue: open'));
-    expectAvailable(screen.getByRole('menuitem', { name: 'Copy Queue' }));
-    for (const name of ['Hide', 'Copy Results']) expect(button(name)).not.toHaveAttribute('aria-disabled', 'true');
+    expectAvailable(screen.getByRole('menuitem', { name: 'Copy queue' }));
+    for (const name of ['Hide', 'Copy results']) expect(button(name)).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   it('lets everything be used again once the connection is back', () => {
@@ -325,7 +325,7 @@ describe('without a connection', () => {
     fireEvent.click(button('New Topic'));
     expectUnavailable(button('New Topic'), ADD);
     setConnected(true);
-    for (const name of ['New Topic', 'Next Speaker', 'Create Poll', '+1 entry: I agree']) expectAvailable(button(name));
+    for (const name of ['New Topic', 'Next speaker', 'Create poll', '+1 entry: I agree']) expectAvailable(button(name));
   });
 
   it.each(['Enter', ' '])('a drag handle says why when %j is pressed on it', (key) => {
@@ -356,7 +356,7 @@ describe('without a connection', () => {
     }
 
     it('keeps the start of the meeting', () => {
-      const emit = confirmDisconnected({ meeting: notStarted }, () => button('Start Meeting'), 'Start Meeting');
+      const emit = confirmDisconnected({ meeting: notStarted }, () => button('Start meeting'), 'Start meeting');
       expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', { currentAgendaItemId: null });
     });
 

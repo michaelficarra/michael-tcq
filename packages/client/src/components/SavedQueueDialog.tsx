@@ -1,8 +1,8 @@
 /**
  * Modal dialog in which a chair adds or edits the queue saved with an agenda
  * item, which becomes the meeting's queue once the item is reached. Opened from
- * the item's ⋯ menu. The queue is edited as text, in the format that Copy Queue
- * writes and Restore Queue reads, so that a queue can be moved between them.
+ * the item's ⋯ menu. The queue is edited as text, in the format that Copy queue
+ * writes and Restore queue reads, so that a queue can be moved between them.
  * Saving an empty field leaves the item without one. The dialog closes once the
  * server accepts it.
  */

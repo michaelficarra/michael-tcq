@@ -721,17 +721,17 @@ test.describe('Admin Tab', () => {
   // so the test browser starts logged in as an admin. Switching to any other
   // login (e.g. "testuser") gives us a non-admin to exercise the hidden case.
 
-  test('clicking Admin tab shows Active Meetings and Diagnostics panels', async ({ page }) => {
+  test('clicking Admin tab shows Active meetings and Diagnostics panels', async ({ page }) => {
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
     await expect(page.getByRole('tab', { name: 'Admin' })).toHaveAttribute('aria-selected', 'true');
     // The two panels (with their renamed headers — no "Admin —" prefix) replace the Home tab's content
-    await expect(page.getByRole('heading', { name: 'Active Meetings' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Active meetings' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Diagnostics' })).toBeVisible();
     await expect(joinField(page)).not.toBeVisible();
   });
 
-  test("Active Meetings lists each meeting's last activity alongside its last connection", async ({ page }) => {
+  test("Active meetings lists each meeting's last activity alongside its last connection", async ({ page }) => {
     const id = await createMeeting(page);
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
@@ -739,15 +739,15 @@ test.describe('Admin Tab', () => {
     const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: id }) });
     await expect(row).toBeVisible();
     const columns = await page.getByRole('columnheader').allTextContents();
-    expect(columns).toContain('Last Connection');
+    expect(columns).toContain('Last connection');
     // Creating the meeting counts as activity, so it has a time there.
-    await expect(row.getByRole('cell').nth(columns.indexOf('Last Activity')).locator('time')).toBeVisible();
+    await expect(row.getByRole('cell').nth(columns.indexOf('Last activity')).locator('time')).toBeVisible();
   });
 
   test('losing admin status while on Admin tab falls back to Home', async ({ page }) => {
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
-    await expect(page.getByRole('heading', { name: 'Active Meetings' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Active meetings' })).toBeVisible();
     // Switching user triggers a full page reload, so the new HomePage instance
     // initialises with activeTab='home'. (If the fallback ever needs to handle
     // an in-place admin downgrade, the useEffect in HomePage covers it too.)

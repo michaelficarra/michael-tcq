@@ -100,7 +100,7 @@ test.describe('broadcast convergence', () => {
       // before the advance.
       await expect(second.page.getByText('first speaker topic')).toBeVisible();
 
-      await page.getByRole('button', { name: 'Next Speaker' }).click();
+      await page.getByRole('button', { name: 'Next speaker' }).click();
 
       // The topic leaves the queue and is spoken to.
       await expect(queueSection(second.page, 'Speaking')).toContainText('first speaker topic');
@@ -198,7 +198,7 @@ test.describe('reading along while others make changes', () => {
       const next = second.page.getByRole('listitem').filter({ hasText: 'Item 26' });
       const place = await placeOf(next);
       await chooseMenuAction(page, 'Actions for Item 2', 'Add item below');
-      await page.getByLabel('Agenda Item Name').fill('Added');
+      await page.getByLabel('Agenda item name').fill('Added');
       await page.getByLabel('Estimate', { exact: true }).fill('60');
       await page.getByRole('button', { name: 'Create', exact: true }).click();
       await expect(second.page.getByText('Added', { exact: true })).toBeAttached();
@@ -214,9 +214,9 @@ test.describe('reading along while others make changes', () => {
   }) => {
     const meetingId = await createStartedMeeting(page);
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
-    await chooseFromQueueMenu(page, 'Restore Queue');
+    await chooseFromQueueMenu(page, 'Restore queue');
     await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
-    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    await page.getByRole('button', { name: 'Add to queue' }).click();
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
       await goToQueueTab(second.page);
@@ -242,9 +242,9 @@ test.describe('reading along while others make changes', () => {
   }) => {
     const meetingId = await createStartedMeeting(page);
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
-    await chooseFromQueueMenu(page, 'Restore Queue');
+    await chooseFromQueueMenu(page, 'Restore queue');
     await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
-    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    await page.getByRole('button', { name: 'Add to queue' }).click();
     await raisePointOfOrder(page, 'No sound');
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
@@ -277,16 +277,16 @@ test.describe('reading along while others make changes', () => {
     const meetingId = await createStartedMeeting(page);
     const long = 'A topic that takes up more than a line of the now card. '.repeat(6).trim();
     const topics = [long, ...Array.from({ length: 24 }, (_, i) => `Queued ${i + 1}`)];
-    await chooseFromQueueMenu(page, 'Restore Queue');
+    await chooseFromQueueMenu(page, 'Restore queue');
     await page.getByLabel(/Paste queue items/).fill(topics.map((topic) => `New Topic: ${topic}`).join('\n'));
-    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    await page.getByRole('button', { name: 'Add to queue' }).click();
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
       await goToQueueTab(second.page);
       const list = second.page.getByRole('list', { name: 'Queued speakers' });
       await expect(list.getByRole('listitem')).toHaveCount(25);
       const place = await placeOf(list);
-      await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+      await chairDock(page).getByRole('button', { name: 'Next speaker' }).click();
       await expect(list.getByRole('listitem')).toHaveCount(24);
       // The now card has grown, which moves the list down.
       expect(await placeOf(list)).toBeGreaterThan(place);
@@ -299,9 +299,9 @@ test.describe('reading along while others make changes', () => {
   test('a new entry at the start of the queue shows itself to whoever is there', async ({ browser, page }) => {
     const meetingId = await createStartedMeeting(page);
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
-    await chooseFromQueueMenu(page, 'Restore Queue');
+    await chooseFromQueueMenu(page, 'Restore queue');
     await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
-    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    await page.getByRole('button', { name: 'Add to queue' }).click();
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
       await goToQueueTab(second.page);
@@ -336,7 +336,7 @@ test.describe('Changing who chairs a meeting under way', () => {
       // Bob's page follows without a reload, and the server agrees that Bob
       // may now use the controls.
       await expect(chairControl).toBeVisible();
-      await bob.page.getByRole('button', { name: 'Next Speaker' }).click();
+      await bob.page.getByRole('button', { name: 'Next speaker' }).click();
       await expect(queueSection(bob.page, 'Speaking')).toContainText(/bob/i);
 
       const dialog = await openManageChairs(page);
@@ -355,7 +355,7 @@ test.describe('Changing who chairs a meeting under way', () => {
 // Simultaneous-action races
 //
 // Real browser-level tests of the server's precondition guard (e.g. two
-// chairs clicking "Next Speaker" at the same instant) are not reliable
+// chairs clicking "Next speaker" at the same instant) are not reliable
 // at the e2e layer. By the time the second context's click handler
 // runs, the broadcast from the first click can arrive and update the
 // local state, so the second emit goes out with the *new* precondition
@@ -504,7 +504,7 @@ test.describe('network disruption', () => {
       await socket.cut();
       await expect(status).toHaveText('Disconnected');
       await addQueueEntry(page, 'New Topic', 'Raised while you were away');
-      await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+      await chairDock(page).getByRole('button', { name: 'Next speaker' }).click();
       await expect(queueSection(page, 'Speaking')).toContainText('Raised while you were away');
       await expect(second.page.getByText('Raised while you were away')).toHaveCount(0);
 
@@ -659,7 +659,7 @@ test.describe('editing the prologue at once', () => {
 
       // Saving while the warning is showing opens the overwrite confirmation.
       await page.getByRole('button', { name: 'Save', exact: true }).click();
-      const overwrite = page.getByRole('dialog', { name: /Overwrite Prologue/i });
+      const overwrite = page.getByRole('dialog', { name: /Overwrite prologue/i });
       await expect(overwrite).toBeVisible();
 
       // Cancelling keeps the warning around and the editor open.

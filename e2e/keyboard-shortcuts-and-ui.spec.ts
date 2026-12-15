@@ -37,7 +37,7 @@ test.describe('Keyboard Shortcuts', () => {
 
     // Each group is listed under its heading, labelled as its buttons and tabs are.
     const groups = {
-      Queue: ['New Topic', 'Reply', 'Clarifying Question', 'Point of Order', 'Next Speaker', 'Undo Next Speaker'],
+      Queue: ['New Topic', 'Reply', 'Clarifying Question', 'Point of Order', 'Next speaker', 'Undo next speaker'],
       Display: ['Agenda beside the queue', 'Presentation mode'],
       Navigation: ['Agenda tab', 'Queue tab', 'Log tab', 'Help tab'],
       General: ['This list', 'Preferences'],
@@ -104,7 +104,7 @@ test.describe('Keyboard Shortcuts', () => {
 
     // Click "Add item" to show the form
     await page.getByRole('button', { name: 'Add item', exact: true }).click();
-    const nameInput = page.getByLabel('Agenda Item Name');
+    const nameInput = page.getByLabel('Agenda item name');
     await nameInput.focus();
 
     // Pressing "1" while focused on an input should type into the field,
@@ -133,7 +133,7 @@ test.describe('Keyboard Shortcuts', () => {
 
     // Establish a current topic by promoting a New Topic to current speaker.
     await addQueueEntry(page, 'New Topic', 'The topic');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('The topic');
 
     await page.locator('body').press('r');
@@ -158,7 +158,7 @@ test.describe('Keyboard Shortcuts', () => {
   test('pressing "p" raises a point of order — even when the queue is closed for non-chairs', async ({ page }) => {
     await createStartedMeeting(page);
     // Close the queue as the chair.
-    await chooseFromQueueMenu(page, 'Close Queue');
+    await chooseFromQueueMenu(page, 'Close queue');
     await expect(chairDock(page).getByRole('button', { name: 'Queue: closed' })).toBeVisible();
 
     // Switch to a non-chair user. The other entry shortcuts should be blocked
@@ -180,12 +180,12 @@ test.describe('Keyboard Shortcuts', () => {
   test('pressing "s" on the Agenda tab advances the speaker without leaving the tab', async ({ page }) => {
     await createStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'Called from the agenda');
-    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next speaker' });
     await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
 
     await goToAgendaTab(page);
     await page.locator('body').press('s');
-    // With the queue's only entry called, Next Speaker would hand the floor
+    // With the queue's only entry called, Next speaker would hand the floor
     // back to the presenter.
     await expect(nextSpeaker).toHaveAccessibleDescription('Back to Admin', { timeout: 10_000 });
     await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
@@ -235,7 +235,7 @@ test.describe('Keyboard Shortcuts', () => {
       await expect(button.locator('kbd')).toHaveText(key);
       await expect(button).toHaveAttribute('aria-keyshortcuts', key.toLowerCase());
     }
-    const nextSpeaker = page.getByRole('button', { name: 'Next Speaker' });
+    const nextSpeaker = page.getByRole('button', { name: 'Next speaker' });
     await expect(nextSpeaker.locator('kbd')).toHaveText('S');
     await expect(nextSpeaker).toHaveAttribute('aria-keyshortcuts', 's');
 
@@ -309,7 +309,7 @@ test.describe('Keyboard Shortcuts after typing in a text field', () => {
 
       await stopClock(author);
       await author.keyboard.type('Could we do some ');
-      await page.getByRole('dialog', { name: 'Delete Queue Entry' }).getByRole('button', { name: 'Delete' }).click();
+      await page.getByRole('dialog', { name: 'Delete queue entry' }).getByRole('button', { name: 'Delete' }).click();
       await expect(field).toHaveCount(0);
       await author.keyboard.type(REST_OF_SENTENCE);
       await expectNothingThenShortcuts(author);
@@ -331,7 +331,7 @@ test.describe('Keyboard Shortcuts after typing in a text field', () => {
       await startMeeting(page);
       const dialogIn = (chair: Page) => chair.getByRole('dialog', { name: 'Confirm agenda advancement' });
       for (const chair of [page, otherChair]) {
-        await chairDock(chair).getByRole('button', { name: 'Next Agenda Item' }).click();
+        await chairDock(chair).getByRole('button', { name: 'Next agenda item' }).click();
         await expect(dialogIn(chair).getByLabel('Conclusion')).toBeFocused();
       }
 
@@ -362,7 +362,7 @@ test.describe('Keyboard Shortcuts after typing in a text field', () => {
 
       await stopClock(author);
       await author.keyboard.type('Could we do some ');
-      await page.getByRole('dialog', { name: 'Delete Queue Entry' }).getByRole('button', { name: 'Delete' }).click();
+      await page.getByRole('dialog', { name: 'Delete queue entry' }).getByRole('button', { name: 'Delete' }).click();
       await expect(opener).toBeFocused();
       await author.keyboard.type(REST_OF_SENTENCE);
 
@@ -483,7 +483,7 @@ test.describe('Error Handling', () => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await page.getByRole('button', { name: 'Add item', exact: true }).click();
-    const name = page.getByLabel('Agenda Item Name');
+    const name = page.getByLabel('Agenda item name');
 
     // A pasted link is one word, and the server refuses a word with more than
     // 500 punctuation marks.
@@ -507,7 +507,7 @@ test.describe('Error Handling', () => {
     await addAgendaItem(page, 'Second Item', 'admin');
     await startMeeting(page);
 
-    await page.getByRole('button', { name: 'Next Agenda Item' }).click();
+    await page.getByRole('button', { name: 'Next agenda item' }).click();
     const dialog = page.getByRole('dialog', { name: 'Confirm agenda advancement' });
     const conclusion = dialog.getByLabel('Conclusion (optional)');
     await conclusion.fill('- Stage 2\n- Back in May');
@@ -521,7 +521,7 @@ test.describe('Error Handling', () => {
     await conclusion.fill('Stage 2, and back in May');
     await dialog.getByRole('button', { name: 'Advance' }).click();
     await expect(dialog).not.toBeVisible();
-    await expect(page.getByRole('region', { name: 'Agenda Item' })).toContainText('Second Item');
+    await expect(page.getByRole('region', { name: 'Agenda item' })).toContainText('Second Item');
   });
 });
 
@@ -538,7 +538,7 @@ test.describe('User Identity Display', () => {
     await addAgendaItem(page, 'Avatar Test Item', ['admin', 'otheruser']);
     await startMeeting(page);
 
-    const item = queueSection(page, 'Agenda Item');
+    const item = queueSection(page, 'Agenda item');
     await expect(item).toContainText('Admin');
     await expect(item).toContainText('otheruser');
     const avatars = item.locator('img');

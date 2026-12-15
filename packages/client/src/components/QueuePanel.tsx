@@ -9,7 +9,7 @@
  * The controls for entering the queue and running the meeting — the entry
  * type buttons and, for chairs, the chair dock — sit in the meeting's footer
  * (see MeetingFooter), below every tab rather than this one alone. Restore
- * Queue, chosen there, opens this tab's restore panel through the handle the
+ * queue, chosen there, opens this tab's restore panel through the handle the
  * panel gives its `ref` (`QueuePanelHandle`).
  *
  * In a wide window, an abbreviated agenda can be open beside all of that, with
@@ -63,7 +63,7 @@ export interface QueuePanelHandle {
 }
 
 interface QueuePanelProps {
-  /** The meeting's one guard on the poll-request actions, for the Poll Requests section (see `PollRequests`). */
+  /** The meeting's one guard on the poll-request actions, for the Poll requests section (see `PollRequests`). */
   pollRequestGuard: PollRequestGuard;
   /** The agenda beside the queue, or `null` while it can't be opened (see `useAgendaBeside`). */
   agendaBeside?: AgendaBesideState | null;
@@ -116,7 +116,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: 
   // text keeps the tab rendered while hidden, as an open form would.
   useTabDraft(showRestore || restoreText !== '');
 
-  // Restore Queue is chair-only and unavailable while no agenda item is
+  // Restore queue is chair-only and unavailable while no agenda item is
   // current. Deriving this (rather than clearing `showRestore`) means a panel
   // left open when the meeting concludes collapses on its own, and reappears
   // with its draft intact if a new item is activated.
@@ -175,13 +175,13 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: 
 
           <PollRequests requestGuard={pollRequestGuard} />
 
-          {/* --- Speaker Queue Section --- */}
+          {/* --- Speaker queue section --- */}
           {!notRunningReason && (
             <section aria-labelledby="queue-heading" data-focus-home="">
               {/* Wraps on narrow screens rather than squeezing the buttons. */}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
                 <h2 id="queue-heading" className={`whitespace-nowrap select-none ${sectionHeading}`}>
-                  Speaker Queue
+                  Speaker queue
                 </h2>
                 {queuedSpeakers.length > 0 && (
                   <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">

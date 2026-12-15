@@ -237,7 +237,7 @@ function MeetingPageInner() {
       },
       {
         key: NEXT_SPEAKER_SHORTCUT_KEY,
-        description: 'Next Speaker',
+        description: 'Next speaker',
         action: advanceNextSpeaker,
         category: 'Queue',
         chairOnly: true,
@@ -254,7 +254,7 @@ function MeetingPageInner() {
     ];
     const undo: Shortcut = {
       key: UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
-      description: 'Undo Next Speaker',
+      description: 'Undo next speaker',
       action: undoNextSpeaker,
       category: 'Queue',
       chairOnly: true,

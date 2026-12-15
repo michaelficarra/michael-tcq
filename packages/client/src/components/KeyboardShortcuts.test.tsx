@@ -75,7 +75,7 @@ describe('KeyboardShortcuts', () => {
     // memoises on this identity, so a fresh array per render would resubscribe.
     const pageShortcuts: Shortcut[] = [
       { key: 'n', description: 'New Topic', action: vi.fn(), category: 'Queue' },
-      { key: 's', description: 'Next Speaker', action: vi.fn(), category: 'Queue', chairOnly: true },
+      { key: 's', description: 'Next speaker', action: vi.fn(), category: 'Queue', chairOnly: true },
     ];
 
     it('fires the page action for its key', () => {
@@ -101,7 +101,7 @@ describe('KeyboardShortcuts', () => {
 
       const dialog = shortcutsDialog()!;
       expect(dialog).toHaveTextContent('New Topic');
-      expect(dialog).not.toHaveTextContent('Next Speaker');
+      expect(dialog).not.toHaveTextContent('Next speaker');
     });
 
     it('lists each category under its own heading', () => {

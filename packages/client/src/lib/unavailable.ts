@@ -37,5 +37,5 @@ export const QUEUE_EMPTY = 'The queue is empty';
  */
 export const QUEUE_JUST_CHANGED = 'The queue just changed. Try again in a moment.';
 
-/** Why Resume Meeting is held for a moment as the meeting pauses (see `useFloorChanges`). */
+/** Why Resume meeting is held for a moment as the meeting pauses (see `useFloorChanges`). */
 export const MEETING_JUST_PAUSED = 'The meeting has just paused. Try again in a moment.';

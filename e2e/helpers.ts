@@ -210,7 +210,7 @@ export async function addAgendaItem(page: Page, name: string, presenters?: strin
   await page.getByRole('button', { name: 'Add item', exact: true }).click();
 
   // Fill in the form
-  await page.getByLabel('Agenda Item Name').fill(name);
+  await page.getByLabel('Agenda item name').fill(name);
   const presentersList = presenters === undefined ? ['admin'] : Array.isArray(presenters) ? presenters : [presenters];
   const presentersInput = page.getByLabel('Presenters');
   for (const p of presentersList) {
@@ -261,7 +261,7 @@ export async function addSession(page: Page, name: string, capacity: number) {
   } else {
     await chooseMenuAction(page, 'More ways to add', 'Add session');
   }
-  await page.getByLabel('Session Name').fill(name);
+  await page.getByLabel('Session name').fill(name);
   await page.getByLabel('Capacity', { exact: true }).fill(String(capacity));
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(menuButtons).toHaveCount(before + 1);
@@ -349,10 +349,10 @@ export async function addChair(page: Page, username: string) {
   await expect(dialog).not.toBeVisible();
 }
 
-/** Press the chair dock's Start Meeting, and return the dialog it opens, which asks whether to. */
+/** Press the chair dock's Start meeting, and return the dialog it opens, which asks whether to. */
 export async function openStartDialog(page: Page): Promise<Locator> {
-  await chairDock(page).getByRole('button', { name: 'Start Meeting' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Start Meeting' });
+  await chairDock(page).getByRole('button', { name: 'Start meeting' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Start meeting' });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -361,7 +361,7 @@ export async function openStartDialog(page: Page): Promise<Locator> {
 export async function startMeeting(page: Page) {
   await goToQueueTab(page);
   const dialog = await openStartDialog(page);
-  await dialog.getByRole('button', { name: 'Start Meeting' }).click();
+  await dialog.getByRole('button', { name: 'Start meeting' }).click();
   await expect(dialog).not.toBeVisible();
   // Wait for the agenda item to appear
   await expect(page.getByRole('heading', { name: 'This meeting hasn’t started' })).not.toBeVisible();
@@ -390,7 +390,7 @@ export function nextNamed(dialog: Locator, name: string): Locator {
 }
 
 /**
- * Advance past the current agenda item via the "Next Agenda Item" button, from
+ * Advance past the current agenda item via the "Next agenda item" button, from
  * the Queue or Agenda tab. Always opens the confirmation dialog (so the chair
  * can record a conclusion); this helper fills the conclusion if one is
  * provided and then confirms.
@@ -403,7 +403,7 @@ export async function advanceAgenda(page: Page, conclusion?: string): Promise<bo
   // On the last item of a session the button is relabelled "Conclude session",
   // and on the last of all, "Conclude meeting"; every form opens the same
   // confirmation dialog, whose button follows suit.
-  const advance = page.getByRole('button', { name: /^(Next Agenda Item|Conclude session|Conclude meeting)$/ });
+  const advance = page.getByRole('button', { name: /^(Next agenda item|Conclude session|Conclude meeting)$/ });
   const pauses = (await advance.innerText()) === 'Conclude session';
   await advance.click();
   const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
@@ -423,7 +423,7 @@ export async function advanceAgenda(page: Page, conclusion?: string): Promise<bo
   } else if (pauses) {
     await expect(page.getByText(/^(This meeting is paused|Paused since )/).first()).toBeVisible();
   } else {
-    const current = queueSection(page, 'Agenda Item')
+    const current = queueSection(page, 'Agenda item')
       .or(agendaRows(page).filter({ has: page.getByText('Now', { exact: true }) }))
       .filter({ hasText: next });
     await expect(current.first()).toBeVisible();
@@ -451,7 +451,7 @@ export async function expectDismissed(page: Page, label: string) {
 
 /** Resume a paused meeting, once its button, which is held for a moment as the meeting pauses, can be pressed. */
 export async function resumeMeeting(page: Page) {
-  const resume = page.getByRole('button', { name: 'Resume Meeting' });
+  const resume = page.getByRole('button', { name: 'Resume meeting' });
   await expect(resume).toBeEnabled();
   await resume.click();
   await expect(resume).toHaveCount(0);
@@ -462,7 +462,7 @@ export async function resumeMeeting(page: Page) {
  *
  * With a `topic`, the entry is saved with that topic, and the helper returns
  * only once the page holds the saved entry, so callers may read the queue
- * from client state (Copy Queue) or leave the page straight away. Without
+ * from client state (Copy queue) or leave the page straight away. Without
  * one, it returns after the click, and the entry's editor opens once the
  * server has added the entry.
  *
@@ -535,7 +535,7 @@ export function chairDock(page: Page): Locator {
  * Take a chair action that the dock shows as a button of its own where there
  * is room and otherwise, as on a phone, holds in its ⋯ menu, Chair actions.
  */
-export async function chooseChairAction(page: Page, name: 'Next Agenda Item' | 'Conclude meeting' | 'Create Poll') {
+export async function chooseChairAction(page: Page, name: 'Next agenda item' | 'Conclude meeting' | 'Create poll') {
   const button = chairDock(page).getByRole('button', { name });
   const chairActions = chairDock(page).getByRole('button', { name: /^Chair actions/ });
   await expect(button.or(chairActions).first()).toBeVisible();
@@ -564,14 +564,14 @@ export function closedPoll(page: Page): Locator {
 
 /** Start a poll with the setup form's defaults, and wait for it to open. */
 export async function startDefaultPoll(page: Page) {
-  await chooseChairAction(page, 'Create Poll');
-  await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
+  await chooseChairAction(page, 'Create poll');
+  await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start poll' }).click();
   await expect(activePoll(page)).toBeVisible();
 }
 
 /**
- * Open the chair dock's Queue menu (Close / Open Queue, Copy Queue, Restore
- * Queue) and return it.
+ * Open the chair dock's Queue menu (Close / Open queue, Copy queue, Restore
+ * queue) and return it.
  */
 export async function openQueueMenu(page: Page): Promise<Locator> {
   await chairDock(page)
@@ -585,7 +585,7 @@ export async function openQueueMenu(page: Page): Promise<Locator> {
 /** Choose `item` from the chair dock's Queue menu. */
 export async function chooseFromQueueMenu(
   page: Page,
-  item: 'Close Queue' | 'Open Queue' | 'Copy Queue' | 'Restore Queue',
+  item: 'Close queue' | 'Open queue' | 'Copy queue' | 'Restore queue',
 ): Promise<void> {
   const menu = await openQueueMenu(page);
   await menu.getByRole('menuitem', { name: item }).click();
@@ -615,14 +615,14 @@ export async function entryAction(item: Locator, action: string) {
 /** Delete the queue entry `item` from its ⋯ menu, confirming when asked. */
 export async function deleteEntry(item: Locator) {
   await entryAction(item, 'Delete…');
-  const dialog = item.page().getByRole('dialog', { name: 'Delete Queue Entry' });
+  const dialog = item.page().getByRole('dialog', { name: 'Delete queue entry' });
   await dialog.getByRole('button', { name: 'Delete' }).click();
   await expect(dialog).toBeHidden();
 }
 
 /**
  * Locate a section on the Queue tab by its visible heading text.
- * Sections have headings like "Agenda Item", "Speaking", "Topic", "Speaker Queue".
+ * Sections have headings like "Agenda item", "Speaking", "Topic", "Speaker queue".
  */
 export function queueSection(page: Page, headingText: string) {
   return page.getByRole('region', { name: headingText });

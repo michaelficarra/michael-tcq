@@ -84,14 +84,14 @@ describe('Presentation mode', () => {
       expect(screen.queryByRole('group', { name: 'Queue entry types' })).toBeNull();
     });
 
-    it('leaves out the Start Meeting button', () => {
+    it('leaves out the Start meeting button', () => {
       renderPresentingQueue(
         makeMeeting({ agenda: [{ kind: 'item', id: '1', name: 'Item', presenterIds: ['github:alice'] }] }),
       );
-      expect(screen.queryByRole('button', { name: 'Start Meeting' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Start meeting' })).toBeNull();
     });
 
-    it('leaves out the Next Agenda Item button', () => {
+    it('leaves out the Next agenda item button', () => {
       renderPresentingQueue(
         makeMeeting({
           agenda: [
@@ -101,10 +101,10 @@ describe('Presentation mode', () => {
           current: { topicSpeakers: [], agendaItemId: '1' },
         }),
       );
-      expect(screen.queryByRole('button', { name: 'Next Agenda Item' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Next agenda item' })).toBeNull();
     });
 
-    it('leaves out the chair dock and its Next Speaker button', () => {
+    it('leaves out the chair dock and its Next speaker button', () => {
       renderPresentingQueue(
         makeMeeting({
           users: { 'github:alice': chairUser, 'github:bob': otherUser },
@@ -122,7 +122,7 @@ describe('Presentation mode', () => {
         }),
       );
       expect(screen.queryByRole('region', { name: 'Chair controls' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Next Speaker' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Next speaker' })).toBeNull();
     });
 
     it('shows that a speaker has yet to save a topic, with no editor, even on their own screen', () => {
@@ -243,7 +243,7 @@ describe('Presentation mode', () => {
       expect(screen.getByText('Bob')).toBeInTheDocument();
     });
 
-    it('draws the now card as the Queue tab does, but for Up Next, as the queue below starts with that', () => {
+    it('draws the now card as the Queue tab does, but for Up next, as the queue below starts with that', () => {
       const carol: User = { ...otherUser, accountId: 'carol', handle: 'carol', name: 'Carol', organisation: 'ACME' };
       renderPresentingQueue(
         makeMeeting({
@@ -268,9 +268,9 @@ describe('Presentation mode', () => {
           },
         }),
       );
-      expect(within(screen.getByRole('region', { name: 'Agenda Item' })).getByText('Bob')).toBeInTheDocument();
+      expect(within(screen.getByRole('region', { name: 'Agenda item' })).getByText('Bob')).toBeInTheDocument();
       expect(within(screen.getByRole('region', { name: 'Speaking' })).getByText('ACME')).toBeInTheDocument();
-      expect(screen.queryByRole('region', { name: 'Up Next' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull();
       const queued = screen.getByRole('list', { name: 'Queued speakers' });
       expect(within(queued).getByRole('listitem')).toHaveTextContent('Bob');
     });
@@ -407,8 +407,8 @@ describe('Presentation mode', () => {
         ),
       );
 
-      expect(screen.getByText('Copy Results')).toBeInTheDocument();
-      expect(screen.getByText('Stop Poll')).toBeInTheDocument();
+      expect(screen.getByText('Copy results')).toBeInTheDocument();
+      expect(screen.getByText('Stop poll')).toBeInTheDocument();
     });
   });
 });

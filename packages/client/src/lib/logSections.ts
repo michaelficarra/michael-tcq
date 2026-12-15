@@ -27,7 +27,7 @@ import type {
 import { QUEUE_ENTRY_DEFAULT_TOPICS, conclusionVersions, isSession } from '@tcq/shared';
 import { isSameDay } from './timeFormat.js';
 
-/** A topic group, a poll, or an undone Next Speaker, as a section lists them. */
+/** A topic group, a poll, or an undone Next speaker, as a section lists them. */
 export type SectionEvent =
   | {
       kind: 'topic';

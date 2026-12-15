@@ -128,8 +128,8 @@ const shortEditors: Editor[] = [
     name: 'a new agenda item',
     tab: 'agenda',
     opener: 'Add item',
-    title: 'New Agenda Item',
-    field: 'Agenda Item Name',
+    title: 'New agenda item',
+    field: 'Agenda item name',
     startsWith: '',
     sends: ['agenda:add', { name: TYPED }],
   },
@@ -138,9 +138,9 @@ const shortEditors: Editor[] = [
     tab: 'agenda',
     opener: 'Actions for A current item',
     action: 'Add item below',
-    title: 'New Agenda Item',
+    title: 'New agenda item',
     note: 'Below “A current item”',
-    field: 'Agenda Item Name',
+    field: 'Agenda item name',
     startsWith: '',
     sends: ['agenda:add', { name: TYPED, afterId: 'item-2' }],
   },
@@ -149,7 +149,7 @@ const shortEditors: Editor[] = [
     tab: 'agenda',
     opener: 'Actions for Decimal',
     action: 'Edit',
-    title: 'Edit Agenda Item',
+    title: 'Edit agenda item',
     field: 'Agenda item name',
     startsWith: 'Decimal',
     sends: ['agenda:edit', { id: 'item-3', name: TYPED }],
@@ -159,7 +159,7 @@ const shortEditors: Editor[] = [
     tab: 'agenda',
     opener: 'Actions for session Afternoon',
     action: 'Edit',
-    title: 'Edit Session',
+    title: 'Edit session',
     field: 'Session name',
     startsWith: 'Afternoon',
     sends: ['session:edit', { id: 'session-1', name: TYPED }],
@@ -522,7 +522,7 @@ describe('the sheet, on phones, for editors other than a topic’s', () => {
       fireEvent.click(inSheet('Save'));
       expect(emit).not.toHaveBeenCalled();
 
-      const confirm = screen.getByRole('dialog', { name: 'Overwrite Prologue' });
+      const confirm = screen.getByRole('dialog', { name: 'Overwrite prologue' });
       const editing = screen.getByRole('dialog', { name: 'Prologue' });
       fireEvent.click(within(confirm).getByRole('button', { name: 'Save anyway' }));
       expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:setPrologue', { prologue: TYPED });
@@ -541,7 +541,7 @@ describe('the sheet, on phones, for editors other than a topic’s', () => {
       restorePhone();
       restorePhone = matchPhone(true);
       show({ ...theirs });
-      expect(sheet()).toHaveAccessibleName('Overwrite Prologue');
+      expect(sheet()).toHaveAccessibleName('Overwrite prologue');
 
       fireEvent.click(inSheet('Cancel'));
       expect(sheet()).toHaveAccessibleName('Prologue');

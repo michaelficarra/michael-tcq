@@ -20,10 +20,10 @@ afterEach(() => {
 
 describe('CopyButton', () => {
   it('copies the text from getText and confirms with role="status"', async () => {
-    render(<CopyButton getText={() => 'New Topic: hello (alice)'}>Copy Queue</CopyButton>);
+    render(<CopyButton getText={() => 'New Topic: hello (alice)'}>Copy queue</CopyButton>);
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy Queue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy queue' }));
     });
 
     expect(writeText).toHaveBeenCalledWith('New Topic: hello (alice)');
@@ -35,11 +35,11 @@ describe('CopyButton', () => {
 
   it('evaluates getText at click time (live state), not at render time', async () => {
     let queue = 'first';
-    render(<CopyButton getText={() => queue}>Copy Queue</CopyButton>);
+    render(<CopyButton getText={() => queue}>Copy queue</CopyButton>);
 
     queue = 'second';
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy Queue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy queue' }));
     });
 
     expect(writeText).toHaveBeenCalledWith('second');
@@ -47,10 +47,10 @@ describe('CopyButton', () => {
 
   it('shows a "Copy failed" alert when the clipboard write is denied', async () => {
     writeText.mockReturnValueOnce(Promise.reject(new Error('denied')));
-    render(<CopyButton getText={() => 'anything'}>Copy Results</CopyButton>);
+    render(<CopyButton getText={() => 'anything'}>Copy results</CopyButton>);
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy Results' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy results' }));
     });
 
     const failure = screen.getByRole('alert');
@@ -60,10 +60,10 @@ describe('CopyButton', () => {
 
   it('auto-dismisses the confirmation after ~1.5s', async () => {
     vi.useFakeTimers();
-    render(<CopyButton getText={() => 'x'}>Copy Queue</CopyButton>);
+    render(<CopyButton getText={() => 'x'}>Copy queue</CopyButton>);
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy Queue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy queue' }));
     });
     expect(screen.getByRole('status')).toBeInTheDocument();
 

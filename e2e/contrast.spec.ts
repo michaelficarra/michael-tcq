@@ -81,7 +81,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await createMeeting(page);
       await goToAgendaTab(page);
       await page.getByRole('button', { name: 'Add item', exact: true }).click();
-      await expectVisible(page.getByLabel('Agenda Item Name'), 'border');
+      await expectVisible(page.getByLabel('Agenda item name'), 'border');
 
       const presenters = page.getByLabel('Presenters');
       await presenters.fill('admin');
@@ -193,7 +193,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       // Each button's shortcut key is drawn inside it.
       const types = page.getByRole('group', { name: 'Queue entry types' });
       for (const button of [
-        chairDock(page).getByRole('button', { name: /^Next Speaker/ }),
+        chairDock(page).getByRole('button', { name: /^Next speaker/ }),
         types.getByRole('button', { name: 'New Topic', exact: true }),
         types.getByRole('button', { name: 'Point of Order', exact: true }),
       ]) {
@@ -209,7 +209,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       // Something to reply to.
       await addQueueEntry(page, 'New Topic', 'The topic');
       await chairDock(page)
-        .getByRole('button', { name: /^Next Speaker/ })
+        .getByRole('button', { name: /^Next speaker/ })
         .click();
       const types = ['Clarifying Question', 'Reply', 'New Topic'] as const;
       for (const type of types) await addQueueEntry(page, type, `A ${type}`);
@@ -265,7 +265,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
 
     test('the now card during the viewer’s own turn', async ({ page }) => {
       await createStartedMeeting(page);
-      const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next Speaker/ });
+      const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next speaker/ });
       await addQueueEntry(page, 'New Topic', 'The topic');
       await nextSpeaker.click();
       await expect(queueSection(page, 'You’re speaking')).toContainText('The topic');
@@ -287,7 +287,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await createStartedMeeting(page);
       await addQueueEntry(page, 'New Topic', 'I support this (EOM)');
       await chairDock(page)
-        .getByRole('button', { name: /^Next Speaker/ })
+        .getByRole('button', { name: /^Next speaker/ })
         .click();
 
       const message = queueSection(page, 'Your message');
@@ -303,7 +303,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await createStartedMeeting(page);
       for (let i = 1; i <= 6; i++) await addQueueEntry(page, 'New Topic', `Point ${i}`);
       await chairDock(page)
-        .getByRole('button', { name: /^Next Speaker/ })
+        .getByRole('button', { name: /^Next speaker/ })
         .click();
       await expect(queueSection(page, 'You’re speaking')).toContainText('Point 1');
 
@@ -342,11 +342,11 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await expectVisible(strip, 'focus ring');
     });
 
-    test('the toast that offers to undo Next Speaker', async ({ page }) => {
+    test('the toast that offers to undo Next speaker', async ({ page }) => {
       await createStartedMeeting(page);
       await addQueueEntry(page, 'New Topic', 'First point');
       await chairDock(page)
-        .getByRole('button', { name: /^Next Speaker/ })
+        .getByRole('button', { name: /^Next speaker/ })
         .click();
 
       const toast = page.getByRole('status').filter({ hasText: /^Queue advanced to/ });
@@ -456,7 +456,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await startMeeting(page);
       await advanceAgenda(page);
       const panel = page.getByRole('complementary', { name: 'Agenda' });
-      const current = panel.getByRole('region', { name: 'Agenda Item' });
+      const current = panel.getByRole('region', { name: 'Agenda item' });
       await expect(current).toContainText('Bravo');
 
       // Finished, current, and beyond the session's capacity.
@@ -472,16 +472,16 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
 
       await hide.click();
       // The line is tinted while the pointer is over it.
-      await page.getByRole('region', { name: 'Agenda Item' }).hover();
-      await expectReadable(page.getByRole('region', { name: 'Agenda Item' }).getByText(/^expected to end by/));
+      await page.getByRole('region', { name: 'Agenda item' }).hover();
+      await expectReadable(page.getByRole('region', { name: 'Agenda item' }).getByText(/^expected to end by/));
     });
 
     test('the poll setup form', async ({ page }) => {
       await createStartedMeeting(page);
-      await page.getByRole('button', { name: 'Create Poll' }).click();
+      await page.getByRole('button', { name: 'Create poll' }).click();
 
       await expectVisible(page.getByLabel('Poll topic'), 'border');
-      const addOption = page.getByRole('button', { name: '+ Add Option' });
+      const addOption = page.getByRole('button', { name: '+ Add option' });
       await expectReadable(addOption);
       await addOption.hover();
       await expectReadable(addOption);
@@ -503,7 +503,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
 
     test('the list of what can come next', async ({ page }) => {
       await runPastCapacity(page);
-      await page.getByRole('button', { name: 'Next Agenda Item' }).click();
+      await page.getByRole('button', { name: 'Next agenda item' }).click();
       // The list lies unseen over the button drawn for it.
       const list = page.getByRole('dialog').getByRole('combobox', { name: 'Change what comes next' });
       const button = list.locator('..');
@@ -530,7 +530,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await createStartedMeeting(page);
       // A current topic, so that Replies can be queued, and a group of each type.
       await addQueueEntry(page, 'New Topic', 'The topic');
-      await page.getByRole('button', { name: 'Next Speaker' }).click();
+      await page.getByRole('button', { name: 'Next speaker' }).click();
       // The offer to undo that would cover the menu button of the queue's last entry.
       await page.getByRole('button', { name: 'Dismiss notification' }).click();
       await addQueueEntry(page, 'Clarifying Question', 'Question');
@@ -613,7 +613,7 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
 
       await goToQueueTab(page);
       await expectVisible(
-        page.getByRole('listitem').filter({ has: page.getByRole('region', { name: 'Agenda Item' }) }),
+        page.getByRole('listitem').filter({ has: page.getByRole('region', { name: 'Agenda item' }) }),
         'outline',
       );
       // Nobody has raised a topic to reply to.
@@ -630,7 +630,7 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
       await page.mouse.move(0, 0);
       await expectVisible(options.first(), 'outline');
       await expect(options.last()).toHaveCSS('outline-style', 'none');
-      await activePoll(page).getByRole('button', { name: 'Stop Poll' }).click();
+      await activePoll(page).getByRole('button', { name: 'Stop poll' }).click();
       const results = page.getByRole('list', { name: 'Poll results' }).getByRole('listitem');
       await expectVisible(results.filter({ hasText: '(your choice)' }), 'outline');
       await expect(results.last()).toHaveCSS('outline-style', 'none');
@@ -645,7 +645,7 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
       await addAgendaItem(page, 'Charlie', undefined, 30);
       await startMeeting(page);
       await goToQueueTab(page);
-      const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next Speaker/ });
+      const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next speaker/ });
       await addQueueEntry(page, 'New Topic', 'A topic for the log');
       await nextSpeaker.click();
       await expect(queueSection(page, 'You’re speaking')).toContainText('A topic for the log');
@@ -653,7 +653,7 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
       await nextSpeaker.click();
       await startDefaultPoll(page);
       await activePoll(page)
-        .getByRole('button', { name: /Stop Poll/ })
+        .getByRole('button', { name: /Stop poll/ })
         .click();
       // A finished item, a current one, and one beyond the session's capacity.
       await advanceAgenda(page, 'A conclusion');
@@ -748,11 +748,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await addAgendaItem(page, 'Item 1', undefined, 5);
       await startMeeting(page);
       await goToQueueTab(page);
-      const used = page.getByRole('region', { name: 'Agenda Item' }).locator('[data-estimate-bar] > *');
+      const used = page.getByRole('region', { name: 'Agenda item' }).locator('[data-estimate-bar] > *');
       await expectVisible(used, 'background');
 
       await addQueueEntry(page, 'New Topic', 'The topic');
-      await page.getByRole('button', { name: 'Next Speaker' }).click();
+      await page.getByRole('button', { name: 'Next speaker' }).click();
       await expectVisible(page.locator('.tcq-countdown'), 'background');
 
       await startDefaultPoll(page);

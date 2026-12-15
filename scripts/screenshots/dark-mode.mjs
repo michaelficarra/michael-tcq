@@ -59,7 +59,7 @@ try {
       await page.goto(`${clientUrl}/`);
       await switchUser('bakkot');
       await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
-      await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).waitFor();
+      await page.getByRole('button', { name: /^(Next agenda item|Conclude meeting)$/ }).waitFor();
     },
   );
 } finally {

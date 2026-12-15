@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // keyboard-shortcuts.png — the shortcuts dialog that appears when the
 // user presses `?`. Captured inside a meeting page, as a chair, so every
-// group (Queue, Display, Navigation, and General) and Next Speaker are listed.
+// group (Queue, Display, Navigation, and General) and Next speaker are listed.
 //
 // Captures the full viewport (no clip), with the dialog floating over
 // the dimmed queue tab — the surrounding chrome conveys that this is
@@ -24,7 +24,7 @@ try {
     await page.goto(`${clientUrl}/`);
     await switchUser('bakkot');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
-    await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).waitFor();
+    await page.getByRole('button', { name: /^(Next agenda item|Conclude meeting)$/ }).waitFor();
     await page.keyboard.press('?');
     await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).waitFor();
   });

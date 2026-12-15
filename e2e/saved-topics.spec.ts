@@ -41,7 +41,7 @@ test.describe('Saved topics', () => {
     // The entry shows up in the queue as an EOM entry, with NO editor open.
     // The input that would normally appear in the pending state must not be
     // present — that's the whole point of skipping the pending state.
-    const queue = queueSection(page, 'Speaker Queue');
+    const queue = queueSection(page, 'Speaker queue');
     await expect(queue.getByText('👍 I support this.', { exact: true })).toBeVisible();
     await expect(queue.getByTitle(/end of message/i)).toBeVisible();
     await expect(page.getByLabel('Topic description')).toHaveCount(0);
@@ -187,7 +187,7 @@ test.describe('Saved topics', () => {
       .click();
     await page.getByLabel('Topic description').fill('Discuss the agenda');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(page.getByRole('button', { name: 'Reply', exact: true })).toBeEnabled();
 
     // Now the reply-priority entry is usable and enqueues immediately.
@@ -199,7 +199,7 @@ test.describe('Saved topics', () => {
     await item2.click();
 
     // It lands as a finished entry (no editor) and shows in the queue.
-    await expect(queueSection(page, 'Speaker Queue').getByText('👍 I support this.', { exact: true })).toBeVisible();
+    await expect(queueSection(page, 'Speaker queue').getByText('👍 I support this.', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Topic description')).toHaveCount(0);
   });
 

@@ -1,6 +1,6 @@
 /**
  * Hooks for the chair's advancing controls, and for what else an advance
- * interrupts. `useAdvanceAction` provides the Next Speaker action. If another
+ * interrupts. `useAdvanceAction` provides the Next speaker action. If another
  * chair advanced first, the server turns it down, and the page, which has
  * already been sent that advance, shows the chair what happened, so they can
  * click again. If it refuses it for another reason, the reason is shown in a
@@ -12,7 +12,7 @@
  * changes in a way its user may not have seen yet, so that a press already on
  * its way can't act on it. See `useFloorChanges` for which changes count for
  * which control. For the agenda step, the cooldown holds the button that opens
- * its confirmation dialog, not the dialog's own confirmation. Next Speaker is
+ * its confirmation dialog, not the dialog's own confirmation. Next speaker is
  * also debounced, so that a double press advances once.
  */
 
@@ -54,18 +54,18 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
 
   // Detect, from incoming server state, the changes that should hold the
   // control, each of which a press already on its way would otherwise act on:
-  //  1. Next Speaker and the agenda step: a different entry is now at the
+  //  1. Next speaker and the agenda step: a different entry is now at the
   //     head of the queue, however it got there: inserted ahead, reordered,
   //     retyped, the old head deleted, or the old head called by any chair,
-  //     this one included. Next Speaker would call someone the chair may not
+  //     this one included. Next speaker would call someone the chair may not
   //     have seen was next, and the agenda step would set about ending the
   //     item before the chair had seen who had come to the front. An empty
   //     queue gaining its first entry isn't a change of head, since there was
-  //     nobody else to call; case 3 says when it matters to Next Speaker.
-  //  2. Next Speaker only: the current speaker changed by someone else's hand
+  //     nobody else to call; case 3 says when it matters to Next speaker.
+  //  2. Next speaker only: the current speaker changed by someone else's hand
   //     (another chair advanced, or a reconnect resync), which the chair needs
   //     a moment to see.
-  //  3. Next Speaker only: with the speaker unchanged, the queue's only entry
+  //  3. Next speaker only: with the speaker unchanged, the queue's only entry
   //     was deleted, or an entry was added to an empty queue while someone
   //     called from it is speaking. During that turn, either change switches
   //     a press between calling the head and handing the floor back to the
@@ -77,7 +77,7 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
   //     hand, as the queue advanced or an advance was undone. Every place in
   //     the queue is renumbered, and the one chosen may have gone.
   //  5. The agenda step only: the meeting paused, by any chair's hand. Resume
-  //     Meeting then stands where Next Speaker did, or, if the meeting had
+  //     meeting then stands where Next speaker did, or, if the meeting had
   //     concluded, where the Point of Order button did on a phone, so a press
   //     meant for that would end the pause as it began, with no way to undo it.
   useLayoutEffect(() => {
@@ -121,8 +121,8 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
  * seen who it is. The dialog itself isn't held: it shows the queue as it
  * stands.
  *
- * Resume Meeting, the agenda step of a paused meeting, is held for a moment as
- * the meeting pauses, in case of a press meant for Next Speaker.
+ * Resume meeting, the agenda step of a paused meeting, is held for a moment as
+ * the meeting pauses, in case of a press meant for Next speaker.
  */
 export function useAgendaStepHold(): boolean {
   const { coolingDown, coolDown } = useActionPause();

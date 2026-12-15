@@ -69,11 +69,11 @@ test.describe('Presentation Mode', () => {
 
     // In presentation mode the NavBar is not rendered, and nor are the
     // Queue tab's controls: the chair dock, with every chair action (Next
-    // Speaker, Next Agenda Item / Conclude meeting, …), and the entry-type
+    // speaker, Next agenda item / Conclude meeting, …), and the entry-type
     // buttons.
     await expect(page.getByLabel('Open menu')).not.toBeVisible();
     await expect(chairDock(page)).not.toBeVisible();
-    await expect(page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ })).not.toBeVisible();
+    await expect(page.getByRole('button', { name: /^(Next agenda item|Conclude meeting)$/ })).not.toBeVisible();
     await expect(page.getByRole('button', { name: 'New Topic', exact: true })).not.toBeVisible();
   });
 
@@ -122,7 +122,7 @@ test.describe('Presentation Mode', () => {
     // beside the queue, where it was, isn't.
     await expect(page.getByRole('complementary', { name: 'Agenda' })).not.toBeVisible();
     await expect(page.getByRole('button', { name: 'Show the agenda' })).not.toBeVisible();
-    await expect(page.getByRole('region', { name: 'Agenda Item' })).toContainText('Visible item');
+    await expect(page.getByRole('region', { name: 'Agenda item' })).toContainText('Visible item');
     // Speaker section still rendered.
     await expect(page.getByRole('region', { name: 'Speaking' })).toBeVisible();
     // Queued speaker entry still rendered, but without its actions menu
@@ -170,9 +170,9 @@ test.describe('Presentation Mode', () => {
       `Clarifying Question: ${longTopic} (${longName})`,
       ...Array.from({ length: 11 }, (_, i) => `New Topic: Topic ${i + 2}`),
     ];
-    await chooseFromQueueMenu(page, 'Restore Queue');
+    await chooseFromQueueMenu(page, 'Restore queue');
     await page.getByLabel(/Paste queue items/).fill(entries.join('\n'));
-    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    await page.getByRole('button', { name: 'Add to queue' }).click();
     const queue = page.getByRole('list', { name: 'Queued speakers' });
     await expect(queue.getByRole('listitem')).toHaveCount(entries.length);
 
@@ -273,7 +273,7 @@ test.describe('Presentation Mode', () => {
     await page.locator('body').press('f');
 
     // Timer is a count-up in M:SS format — visible regardless of presentation mode.
-    await expect(page.getByRole('region', { name: 'Agenda Item' }).getByText(/^\d+:\d{2}$/)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Agenda item' }).getByText(/^\d+:\d{2}$/)).toBeVisible();
   });
 
   test('the Log leaves out its Export button and contents list in presentation mode', async ({ page }) => {
@@ -281,8 +281,8 @@ test.describe('Presentation Mode', () => {
 
     // Generate a log entry so the Export button would normally show.
     await addQueueEntry(page, 'New Topic', 'Something');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
 
     await page.setViewportSize({ width: 1280, height: 720 });
     await goToLogTab(page);
@@ -471,7 +471,7 @@ test.describe('Presentation Mode', () => {
     await createStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'Queued before');
     // `s` would be ignored while its button is held.
-    await expect(chairDock(page).getByRole('button', { name: 'Next Speaker' })).toBeEnabled({ timeout: 5_000 });
+    await expect(chairDock(page).getByRole('button', { name: 'Next speaker' })).toBeEnabled({ timeout: 5_000 });
 
     await page.locator('body').press('f');
     await expect(page.getByLabel('Open menu')).not.toBeVisible();

@@ -109,7 +109,7 @@ describe('NowCard', () => {
         ],
       }),
     );
-    expect(within(region('Agenda Item')).getByText('2')).toBeInTheDocument();
+    expect(within(region('Agenda item')).getByText('2')).toBeInTheDocument();
   });
 
   // -- Speaker hero --
@@ -255,7 +255,7 @@ describe('NowCard', () => {
 
   // The speaker who was cut short has the floor again in a turn of their own,
   // which is all there is of the new topic group (see `undoNextSpeaker`).
-  it('times the speaker and the topic from when they began, though Next Speaker was undone since', () => {
+  it('times the speaker and the topic from when they began, though Next speaker was undone since', () => {
     const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
     const reply: QueueEntry = { id: 'r-1', type: 'reply', topic: 'We measured it', userId: 'github:carol' };
     const { type, topic, userId } = reply;
@@ -284,7 +284,7 @@ describe('NowCard', () => {
         queue: { entries: { 'q-1': question, 't-1': newTopic }, orderedIds: ['q-1', 't-1'], closed: false },
       }),
     );
-    const upNext = region('Up Next');
+    const upNext = region('Up next');
     expect(within(upNext).getByText('Clarifying Question')).toBeInTheDocument();
     expect(within(upNext).getByText('Carol')).toBeInTheDocument();
     expect(within(upNext).queryByText('Bob')).toBeNull();
@@ -292,22 +292,22 @@ describe('NowCard', () => {
 
   it('says when the queue is empty', () => {
     renderCard(runningMeeting());
-    expect(within(region('Up Next')).getByText('Nobody in the queue')).toBeInTheDocument();
+    expect(within(region('Up next')).getByText('Nobody in the queue')).toBeInTheDocument();
   });
 
-  it('shows Up Next to chairs as well as participants', () => {
+  it('shows Up next to chairs as well as participants', () => {
     const question: QueueEntry = { id: 'q-1', type: 'question', topic: 'How?', userId: 'github:carol' };
     renderCard(runningMeeting({ queue: { entries: { 'q-1': question }, orderedIds: ['q-1'], closed: false } }), alice);
-    expect(within(region('Up Next')).getByText('Carol')).toBeInTheDocument();
+    expect(within(region('Up next')).getByText('Carol')).toBeInTheDocument();
   });
 
-  it('leaves out Up Next while presenting, as the queue below the card starts with it', () => {
+  it('leaves out Up next while presenting, as the queue below the card starts with it', () => {
     const question: QueueEntry = { id: 'q-1', type: 'question', topic: 'How?', userId: 'github:carol' };
     const queue = { entries: { 'q-1': question }, orderedIds: ['q-1'], closed: false };
     for (const meeting of [runningMeeting({ queue }), runningMeeting()]) {
       const { unmount } = renderCard(meeting, null, null, [], true);
-      expect(region('Agenda Item')).toBeInTheDocument();
-      expect(screen.queryByRole('region', { name: 'Up Next' })).toBeNull();
+      expect(region('Agenda item')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull();
       unmount();
     }
   });
@@ -318,14 +318,14 @@ describe('NowCard', () => {
 
   it('has no switch in its agenda strip while the agenda can’t be opened beside the queue', () => {
     renderCard(runningMeeting(), bob);
-    expect(within(region('Agenda Item')).getByText('Iterator helpers')).toBeInTheDocument();
+    expect(within(region('Agenda item')).getByText('Iterator helpers')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /the agenda$/ })).not.toBeInTheDocument();
   });
 
   it('opens the agenda beside the queue from its agenda strip', () => {
     const toggle = vi.fn();
     renderCard(runningMeeting(), bob, beside(false, toggle));
-    const strip = region('Agenda Item');
+    const strip = region('Agenda item');
     expect(within(strip).getByText('Iterator helpers')).toBeInTheDocument();
     const show = within(strip).getByRole('button', { name: 'Show the agenda' });
     expect(show).toHaveAttribute('aria-expanded', 'false');
@@ -336,7 +336,7 @@ describe('NowCard', () => {
 
   it('leaves the agenda strip out while the agenda is open, which has what it says', () => {
     renderCard(runningMeeting(), bob, beside(true));
-    expect(screen.queryByRole('region', { name: 'Agenda Item' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Agenda item' })).not.toBeInTheDocument();
     expect(screen.queryByText('Iterator helpers')).not.toBeInTheDocument();
     expect(region('Speaking')).toBeInTheDocument();
   });
@@ -352,7 +352,7 @@ describe('NowCard', () => {
   function expectNothingOfTheQueue() {
     expect(screen.queryByRole('region', { name: 'Speaking' })).toBeNull();
     expect(screen.queryByText(/nobody speaking yet/i)).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Up Next' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull();
   }
 
   describe('before the meeting has an agenda item', () => {
@@ -402,7 +402,7 @@ describe('NowCard', () => {
     it('says so, and who will start it, in place of an empty queue', () => {
       renderCard(readyMeeting(), bob);
       expect(within(region('This meeting hasn’t started')).getByText('A chair will start it.')).toBeInTheDocument();
-      expect(screen.queryByRole('region', { name: 'Agenda Item' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Agenda item' })).toBeNull();
       expectNothingOfTheQueue();
     });
 
@@ -483,7 +483,7 @@ describe('NowCard', () => {
       expect(status()).toHaveTextContent(
         `Morning ended at ${formatClockTime(LUNCH)}. A chair will resume the meeting.`,
       );
-      expect(screen.queryByRole('region', { name: 'Agenda Item' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Agenda item' })).toBeNull();
       expectNothingOfTheQueue();
     });
 

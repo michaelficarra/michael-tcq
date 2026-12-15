@@ -10,9 +10,9 @@
 // Numbered badges are drawn on the edges of the parts that section's
 // numbered list describes, in the same order:
 //
-//   1. the current agenda item and its bar (the “Agenda Item” region),
+//   1. the current agenda item and its bar (the “Agenda item” region),
 //   2. the speaker, with the topic they are replying to (“Speaking”),
-//   3. who is up next (“Up Next”), and
+//   3. who is up next (“Up next”), and
 //   4. the entry buttons (the “Queue entry types” group).
 //
 // Keep that list in HelpPanel.tsx in step with these badges. The badges are
@@ -92,7 +92,7 @@ try {
       const buttons = page.getByRole('group', { name: 'Queue entry types' });
       await buttons.waitFor();
       const card = page.locator('[data-now-card]');
-      await card.getByRole('region', { name: 'Up Next' }).getByText('Alexey Shvaika').waitFor();
+      await card.getByRole('region', { name: 'Up next' }).getByText('Alexey Shvaika').waitFor();
       // Avatars load from their providers; wait for them, so none is blank.
       await page.waitForFunction(() =>
         [...document.querySelectorAll('[data-now-card] img')].every((img) => img.complete),
@@ -104,7 +104,7 @@ try {
       // The badges' centres: halfway down the left edge of each part of the
       // card, and on the top edge of the buttons' bar, clear of its labels.
       const centres = [];
-      for (const name of ['Agenda Item', 'Speaking', 'Up Next']) {
+      for (const name of ['Agenda item', 'Speaking', 'Up next']) {
         const box = await card.getByRole('region', { name }).boundingBox();
         centres.push(box.y + box.height / 2);
       }

@@ -136,8 +136,8 @@ describe('PreferencesModal', () => {
   });
 
   it.each([
-    ['High Contrast Light', 'high-contrast-light', false],
-    ['High Contrast Dark', 'high-contrast-dark', true],
+    ['High contrast light', 'high-contrast-light', false],
+    ['High contrast dark', 'high-contrast-dark', true],
   ])('selecting %s persists and marks <html> for it', (label, value, dark) => {
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
@@ -169,9 +169,9 @@ describe('PreferencesModal', () => {
     expect(document.documentElement).not.toHaveClass('dark');
   });
 
-  it('selecting Inverse System renders dark while the OS is light', () => {
+  it('selecting Inverse system renders dark while the OS is light', () => {
     // The setup.ts matchMedia stub reports `prefers-color-scheme: dark` as
-    // false, i.e. a light OS scheme — which Inverse System flips to dark.
+    // false, i.e. a light OS scheme — which Inverse system flips to dark.
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
 
@@ -183,7 +183,7 @@ describe('PreferencesModal', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true);
   });
 
-  it('selecting Inverse System renders light while the OS is dark', () => {
+  it('selecting Inverse system renders light while the OS is dark', () => {
     stubSystemSetting('(prefers-color-scheme: dark)');
     document.documentElement.classList.add('dark');
     renderWithModal();
@@ -197,7 +197,7 @@ describe('PreferencesModal', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(false);
   });
 
-  it('Random and Inverse Random select opposite palettes', () => {
+  it('Random and Inverse random select opposite palettes', () => {
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
     const select = screen.getByRole('combobox', { name: /Theme/ });

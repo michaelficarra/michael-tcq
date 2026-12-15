@@ -15,13 +15,13 @@
  * giving them equal weight. New Topic, Reply, and Clarifying Question are
  * quiet neutral buttons, each with a small icon in its type's colour (see
  * `entryTypes.tsx`), followed by the saved-topics menu and, for
- * participants, Request Poll, which opens the poll setup form; chairs start
+ * participants, Request poll, which opens the poll setup form; chairs start
  * polls from the chair dock instead. Point of Order — rare, and nothing to do
  * with the queue — is set apart at the end, in red. While the queue can be
  * joined, every button keeps its place, greyed out when it can't be used, so
  * the row never shifts under the pointer. Pressing one then says why (see
  * ActionButton). Without a connection, that is all of them, Saved and Request
- * Poll included. Reply's tooltip otherwise names the topic it replies to.
+ * poll included. Reply's tooltip otherwise names the topic it replies to.
  * While shortcuts are enabled, each entry type, and Point of Order, shows its
  * key (`KeyHint`).
  *
@@ -34,7 +34,7 @@
  *
  * Each button has a short form, for a row short of room: New Topic and
  * Clarifying Question shorten their labels to the word that sets them apart,
- * inside the full label that names the button; Saved, Request Poll, and
+ * inside the full label that names the button; Saved, Request poll, and
  * Point of Order become icons named by their tooltips; and key hints are
  * left out, though the keys still work, and `aria-keyshortcuts` still
  * announces them. As the window narrows, the row takes these up one at a
@@ -80,7 +80,7 @@ import { entryTitle } from '../lib/entryTitle.js';
 import { POINT_OF_ORDER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
-/** The chrome of the neutral buttons in the row: the common entry types, Saved, and Request Poll. */
+/** The chrome of the neutral buttons in the row: the common entry types, Saved, and Request poll. */
 const NEUTRAL_CHROME = `rounded-md border border-stone-300 dark:border-stone-600
   bg-white dark:bg-stone-800 text-sm font-medium text-stone-700 dark:text-stone-200
   transition-colors not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-700
@@ -134,7 +134,7 @@ type RowPart = 'request-poll' | 'saved' | 'question' | 'topic' | 'reply' | 'key-
 
 /**
  * What the row shortens to stay on one line as the window narrows, in order:
- * what is missed least goes first. Request Poll is needed once or twice a
+ * what is missed least goes first. Request poll is needed once or twice a
  * meeting, if at all; Saved's star says nearly as much as its label;
  * "Question" and "Topic" still say what they add, the longer label giving
  * more room; and the key hints go together, since a button without its hint
@@ -482,8 +482,8 @@ function RequestPollButton({ onClick, unavailable, iconOnly, compact }: RequestP
     <ActionButton
       onClick={onClick}
       unavailable={unavailable}
-      aria-label="Request Poll"
-      title={iconOnly ? 'Request Poll' : undefined}
+      aria-label="Request poll"
+      title={iconOnly ? 'Request poll' : undefined}
       className={`${iconOnly ? (compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE) : BUTTON_SHAPE} ${NEUTRAL_CHROME}`}
     >
       {iconOnly ? (
@@ -496,7 +496,7 @@ function RequestPollButton({ onClick, unavailable, iconOnly, compact }: RequestP
           >
             <ChartBarIcon className="h-4 w-4" />
           </span>
-          Request Poll
+          Request poll
         </>
       )}
     </ActionButton>

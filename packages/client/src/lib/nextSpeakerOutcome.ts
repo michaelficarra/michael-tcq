@@ -1,12 +1,12 @@
 import type { MeetingState, QueueEntry } from '@tcq/shared';
 
 /**
- * What Next Speaker would do, which the chair dock previews and
+ * What Next speaker would do, which the chair dock previews and
  * `useNextSpeaker` checks before advancing.
  *
  * The floor belongs to the current item's presenters, whether or not a turn
  * of theirs is under way, except while someone called from the queue speaks.
- * So with nobody queued, Next Speaker can only end such a turn, handing the
+ * So with nobody queued, Next speaker can only end such a turn, handing the
  * floor back to the presenters, and has nothing to do while they have it.
  */
 export type NextSpeakerOutcome =
@@ -17,7 +17,7 @@ export type NextSpeakerOutcome =
   /** Nothing: nobody is queued, and the presenters have the floor. */
   | { kind: 'none' };
 
-/** What Next Speaker would do, given the meeting's queue and current speaker. */
+/** What Next speaker would do, given the meeting's queue and current speaker. */
 export function nextSpeakerOutcome({ queue, current }: Pick<MeetingState, 'queue' | 'current'>): NextSpeakerOutcome {
   const headId = queue.orderedIds[0];
   const head = headId === undefined ? undefined : queue.entries[headId];

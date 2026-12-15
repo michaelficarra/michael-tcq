@@ -18,8 +18,8 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Now card** — the top of the Queue tab shows the current agenda item, speaker, and topic, and who is up next, large enough to read across a room. It also tells you when it's your turn, and the other tabs keep the speaker in view.
 - **Agenda beside the queue** — in a wide window, the current session and everything after it are listed beside the queue, and a click or `a` hides them.
 - **Live timers** — the current agenda item, topic, speaker, and poll count up, and the item's timer shows how it is doing against its estimate.
-- **Chair dock** — every chair action sits in one bar along the bottom of every tab, led by a **Next Speaker** that names who it will call.
-- **Undo Next Speaker** — a toast after each advance, or `u` at any time before the next one, gives the floor back to a speaker cut short by mistake.
+- **Chair dock** — every chair action sits in one bar along the bottom of every tab, led by a **Next speaker** that names who it will call.
+- **Undo next speaker** — a toast after each advance, or `u` at any time before the next one, gives the floor back to a speaker cut short by mistake.
 - **Queue copy and restore** — chairs can copy the queue as text and paste it back later, keeping each entry's author, or bring back what an earlier item left behind from the log.
 - **Queue close/open** — chairs can close the queue to new entries.
 - **Points of order** — anyone can say, at any time, that something is wrong with the meeting itself. It goes up at once at the top of everyone's screen, on every tab, and stays until a chair has dealt with it, without touching the queue or the speaker's time. Others with the same problem can +1 it.

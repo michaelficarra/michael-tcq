@@ -152,12 +152,12 @@ function speakersSince(log: readonly LogEntry[], startTime: string): UserKey[] {
 
 /**
  * The queue as text, or undefined when it is empty. Each entry is one line,
- * the same as Copy Queue writes it (see `queueEntryAsText`), so Restore
- * Queue can read it back.
+ * the same as Copy queue writes it (see `queueEntryAsText`), so Restore
+ * queue can read it back.
  *
  * At most `REMAINING_QUEUE_SNAPSHOT_LIMIT` entries are listed. A final
  * "…and N more" line counts the rest; having no type label, it is skipped
- * by Restore Queue.
+ * by Restore queue.
  */
 function remainingQueueText({ queue, users }: MeetingState): string | undefined {
   const ids = queue.orderedIds;

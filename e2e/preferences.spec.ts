@@ -200,7 +200,7 @@ test.describe('Preferences — Theme', () => {
     await expect(page.locator('html')).not.toHaveClass(/(^|\s)dark(\s|$)/);
   });
 
-  test('System and Inverse System follow the OS contrast setting', async ({ page }) => {
+  test('System and Inverse system follow the OS contrast setting', async ({ page }) => {
     const html = page.locator('html');
     const highContrast = /(^|\s)high-contrast(\s|$)/;
     const dark = /(^|\s)dark(\s|$)/;
@@ -209,10 +209,10 @@ test.describe('Preferences — Theme', () => {
     await page.getByRole('menuitem', { name: 'Preferences' }).click();
     const theme = page.getByRole('dialog', { name: 'Preferences' }).getByLabel('Theme');
 
-    // Each applies live. Inverse System inverts only the colour scheme.
+    // Each applies live. Inverse system inverts only the colour scheme.
     for (const { label, isDark } of [
       { label: 'System', isDark: false },
-      { label: 'Inverse System', isDark: true },
+      { label: 'Inverse system', isDark: true },
     ]) {
       await theme.selectOption({ label });
       await expect(html).not.toHaveClass(highContrast);
@@ -232,7 +232,7 @@ test.describe('Preferences — Theme', () => {
 
     // Nor does it wait for the setting.
     await setSystemContrast(page, 'no-preference');
-    await theme.selectOption({ label: 'High Contrast Dark' });
+    await theme.selectOption({ label: 'High contrast dark' });
     await expect(html).toHaveClass(highContrast);
     await expect(html).toHaveClass(dark);
   });

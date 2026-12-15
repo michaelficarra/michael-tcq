@@ -19,8 +19,8 @@
  * option (see `PollResultBar`), so they don't show how much of the room voted;
  * the voter count does.
  *
- * The chair's Copy Results and Stop Poll are in a footer below the options,
- * so that Stop Poll, which ends the poll for everyone, is well away from Hide.
+ * The chair's Copy results and Stop poll are in a footer below the options,
+ * so that Stop poll, which ends the poll for everyone, is well away from Hide.
  *
  * Options that don't fit scroll, under a scrollbar that always shows (see
  * `ScrollPane`), between the header and the footer, which stay put. The
@@ -31,13 +31,13 @@
  * has chosen is filled teal, ticked, and labelled in bold, so that it never
  * looks like a row that only has focus, which is drawn with the app's focus
  * ring alone. Hovering a row shows the names of the users who chose it.
- * Without a connection, the rows are greyed out, as is Stop Poll. The rows are
+ * Without a connection, the rows are greyed out, as is Stop poll. The rows are
  * greyed out for a moment as the poll opens, too (see `votesHeld`).
  *
  * Once the poll closes, the same rows give its final counts, but can't be
- * pressed. Hide gives way to a ✕, and Stop Poll to a link to the Log, which
+ * pressed. Hide gives way to a ✕, and Stop poll to a link to the Log, which
  * everybody has, as it keeps the result. Then the poll goes by itself, after a
- * countdown like that of the toast that offers to undo Next Speaker, which
+ * countdown like that of the toast that offers to undo Next speaker, which
  * waits in the same way (see `useCountdown`), except that it doesn't wait for a
  * pointer left where its user last voted. If the control that had the focus
  * goes as the poll closes, the heading takes it, so that it isn't dropped.
@@ -138,7 +138,7 @@ export function PollReactions({
   // Whether the focus was in here, even if what had it has since been removed,
   // which React doesn't report as a blur.
   const focusInsideRef = useRef(false);
-  // The link to the Log comes up where Stop Poll was, or, for a participant,
+  // The link to the Log comes up where Stop poll was, or, for a participant,
   // pushes the options up and takes the place of the last, so it is held for a
   // moment in case of a press that was meant for either.
   const { coolingDown: justClosed, coolDown: holdLogLink } = useActionPause();
@@ -357,7 +357,7 @@ export function PollReactions({
               className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm
                          text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
             >
-              Copy Results
+              Copy results
             </CopyButton>
           )}
           {closed ? (
@@ -388,7 +388,7 @@ export function PollReactions({
                          text-on-accent rounded px-3 py-1 text-sm transition-colors cursor-pointer
                          aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             >
-              Stop Poll
+              Stop poll
             </ActionButton>
           )}
         </div>

@@ -7,7 +7,7 @@
  * which chairs and the item's presenters can correct (see `LogConclusion`), then
  * what happened during the item, oldest first, as minutes read: each topic
  * discussed, with the replies and clarifying questions it drew nested under it,
- * each poll run, with its results, and each Next Speaker that a chair undid. Last
+ * each poll run, with its results, and each Next speaker that a chair undid. Last
  * is the queue that the item left behind, if any, which chairs can add to the
  * current one. Sections are grouped under the agenda's sessions, rather than by
  * day, as a session can span midnight for some participants and not for others.
@@ -382,13 +382,13 @@ function PollResults({ entry, users }: { entry: PollRanLog; users: Record<string
 // -- Undone advancements --
 
 /**
- * Says that a chair undid Next Speaker, which explains the turn before this,
+ * Says that a chair undid Next speaker, which explains the turn before this,
  * cut short, and the one after, by somebody who had already been speaking.
  */
 function UndoNote({ entry, users }: { entry: NextSpeakerUndoneLog; users: Record<string, User> }) {
   return (
     <li className={`text-xs ${MUTED}`}>
-      Next Speaker undone by <UserBadge user={users[entry.chairId]} size={16} className="ml-1" />
+      Next speaker undone by <UserBadge user={users[entry.chairId]} size={16} className="ml-1" />
     </li>
   );
 }
@@ -544,7 +544,7 @@ function RemainingQueueActions({ text, headingId }: { text: string; headingId: s
   return (
     <div className="mt-1.5 flex gap-2 print:hidden">
       <CopyButton getText={() => text} aria-describedby={headingId} className={REMAINING_QUEUE_BUTTON}>
-        Copy Queue
+        Copy queue
       </CopyButton>
       <ActionButton
         onClick={handleRestore}
@@ -556,7 +556,7 @@ function RemainingQueueActions({ text, headingId }: { text: string; headingId: s
         aria-describedby={headingId}
         className={REMAINING_QUEUE_BUTTON}
       >
-        Restore Queue
+        Restore queue
       </ActionButton>
     </div>
   );

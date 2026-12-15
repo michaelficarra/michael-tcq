@@ -488,7 +488,7 @@ export interface NextSpeakerResult {
 }
 
 /**
- * What a meeting's last Next Speaker changed, for a chair to undo (see
+ * What a meeting's last Next speaker changed, for a chair to undo (see
  * `MeetingManager.undoNextSpeaker`).
  */
 interface SpeakerAdvance {
@@ -580,7 +580,7 @@ export class MeetingManager {
   private logs = new Map<string, MeetingLog>();
 
   /**
-   * The last Next Speaker of each meeting where it can still be undone. An
+   * The last Next speaker of each meeting where it can still be undone. An
    * entry here always describes how the current turn began: anything else
    * that changes the speaker drops it. Kept in memory alone, at most one per
    * meeting, since storing it with the meeting would also broadcast it.
@@ -1297,7 +1297,7 @@ export class MeetingManager {
    * after can go, and the meeting stays at the same place (see `placeWithout`).
    * Returns true if the item was found and removed. Returns false if the
    * item is the meeting's current agenda item — the chair must advance off
-   * it (Next Agenda Item) before it can be deleted.
+   * it (Next agenda item) before it can be deleted.
    */
   deleteAgendaItem(meetingId: string, itemId: string): boolean {
     const meeting = this.meetings.get(meetingId);
@@ -1762,7 +1762,7 @@ export class MeetingManager {
    *
    * An EOM marker in `topic` becomes the entry's `eom` flag (see `entryFrom`),
    * whichever way the entry is added: as a typed topic, a saved topic, or a
-   * line of Restore Queue.
+   * line of Restore queue.
    *
    * Returns the created entry, or null if the meeting doesn't exist.
    */
@@ -1890,7 +1890,7 @@ export class MeetingManager {
     return holder?.pending ? holder.userId : null;
   }
 
-  /** The turn that the last Next Speaker ended, if it began as the entry `entryId`. */
+  /** The turn that the last Next speaker ended, if it began as the entry `entryId`. */
   private endedTurn(meetingId: string, entryId: string): CurrentSpeaker | undefined {
     const speaker = this.speakerAdvances.get(meetingId)?.before.speaker;
     return speaker?.id === entryId ? speaker : undefined;
@@ -1915,7 +1915,7 @@ export class MeetingManager {
   /**
    * Note whether `author` is connected to the meeting on each entry that they
    * are still writing, wherever it has got to: the queue, the floor, or the
-   * record of the last Next Speaker, from which an undo would bring it back. The
+   * record of the last Next speaker, from which an undo would bring it back. The
    * same goes for their point of order. Returns what that changed, for the
    * caller to announce: the entries in the queue, whether the current turn is
    * one, and the point of order, if it did.
@@ -2032,13 +2032,13 @@ export class MeetingManager {
     return { speaker: current.speaker ?? null, logged };
   }
 
-  /** Rule out undoing the last Next Speaker, because the floor is about to change again. */
+  /** Rule out undoing the last Next speaker, because the floor is about to change again. */
   private forgetSpeakerAdvance(meetingId: string): void {
     this.speakerAdvances.delete(meetingId);
   }
 
   /**
-   * Undo the last Next Speaker as `chairId`: give the floor back to whoever
+   * Undo the last Next speaker as `chairId`: give the floor back to whoever
    * had it, with their topic and start time, and return the entry it called
    * to the queue. `turnId` is the current turn as the chair saw it, or null if
    * nobody was speaking.

@@ -315,14 +315,14 @@ describe('LogPanel', () => {
       );
       return { emit, answers };
     }
-    const restore = () => screen.getByRole('button', { name: 'Restore Queue', hidden: true });
+    const restore = () => screen.getByRole('button', { name: 'Restore queue', hidden: true });
 
     it('copies it as it was logged', async () => {
       const writeText = vi.fn(async () => {});
       vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
       try {
         renderRemaining();
-        fireEvent.click(screen.getByRole('button', { name: 'Copy Queue', hidden: true }));
+        fireEvent.click(screen.getByRole('button', { name: 'Copy queue', hidden: true }));
         await vi.waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(REMAINING));
       } finally {
         vi.unstubAllGlobals();
@@ -1263,7 +1263,7 @@ describe('LogPanel undone advancements', () => {
     expect(events).toHaveLength(4);
     expect(events[0]).toMatch(/First topic.*5m/);
     expect(events[1]).toMatch(/Called by mistake.*1m/);
-    expect(events[2]).toMatch(/Next Speaker undone by.*Alice/);
+    expect(events[2]).toMatch(/Next speaker undone by.*Alice/);
     expect(events[3]).toMatch(/First topic/);
   });
 
@@ -1275,7 +1275,7 @@ describe('LogPanel undone advancements', () => {
     expect(markdown.split('\n').filter((line) => /topic|mistake|undone/.test(line))).toEqual([
       '- **New Topic:** First topic (5 min) — @bob',
       '- **New Topic:** Called by mistake (1 min) — @bob',
-      'Next Speaker undone — @alice (2026-01-01 10:06:00 UTC)',
+      'Next speaker undone — @alice (2026-01-01 10:06:00 UTC)',
       '- **New Topic:** First topic (ongoing) — @bob',
     ]);
   });

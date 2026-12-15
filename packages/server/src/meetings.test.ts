@@ -2472,7 +2472,7 @@ describe('MeetingManager', () => {
       expect(kinds).toEqual(['advanced', 'advanced', 'advanced', 'concluded']);
     });
 
-    it('rules out undoing the last Next Speaker', () => {
+    it('rules out undoing the last Next speaker', () => {
       const { meeting } = beforeLunch();
       manager.addQueueEntry(meeting.id, 'topic', 'Mine', otherUser);
       manager.nextSpeaker(meeting.id, CHAIR);

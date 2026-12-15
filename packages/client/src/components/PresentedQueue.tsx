@@ -51,7 +51,7 @@ export function PresentedQueue() {
   return (
     <section aria-labelledby="queue-heading" className="flex min-h-0 flex-1 flex-col">
       <h2 id="queue-heading" className="sr-only">
-        Speaker Queue
+        Speaker queue
       </h2>
       {entries.length === 0 ? (
         <p className="flex-1 text-sm text-stone-600 italic dark:text-stone-300">The queue is empty.</p>
