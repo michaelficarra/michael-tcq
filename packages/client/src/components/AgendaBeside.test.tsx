@@ -195,6 +195,28 @@ describe('AgendaBeside', () => {
       expect(scroller().scrollTop).toBe(0);
     });
 
+    it('keeps the current item in view as it is moved, unless it had been scrolled out of view', () => {
+      layOut({ listHeight: 600, currentTop: 200 });
+      const meeting = runningMeeting();
+      const { rerender } = render(panelOf(meeting));
+      /** Have a chair move the current item, to that far down the list. */
+      const move = (currentTop: number) => {
+        layOut({ listHeight: 600, currentTop });
+        rerender(panelOf({ ...meeting, agenda: [...AGENDA] }));
+      };
+
+      move(900);
+      expect(scroller().scrollTop).toBeGreaterThan(800);
+      expect(scroller().scrollTop).toBeLessThanOrEqual(900);
+      move(300);
+      expect(scroller().scrollTop).toBe(0);
+
+      scroller().scrollTop = 400;
+      fireEvent.scroll(scroller());
+      move(1500);
+      expect(scroller().scrollTop).toBe(400);
+    });
+
     it('offers a way back to the top once scrolled, which hands focus to the list', () => {
       render(panelOf(runningMeeting()));
       expect(screen.queryByRole('button', { name: 'Back to top' })).not.toBeInTheDocument();
