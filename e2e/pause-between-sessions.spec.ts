@@ -15,6 +15,7 @@ import {
   goToAgendaTab,
   goToLogTab,
   goToQueueTab,
+  nextNamed,
   openSecondContext,
   pointsOfOrder,
   queueSection,
@@ -66,7 +67,7 @@ test('concluding a session pauses the meeting for everyone, until a chair resume
     const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
     await expect(dialog.getByRole('heading', { name: 'Conclude session' })).toBeVisible();
     await expect(dialog.getByRole('term')).toHaveText(['Ending', 'Next']);
-    await expect(dialog.getByRole('definition').last().locator('> *').first()).toHaveText('End of session');
+    await expect(nextNamed(dialog, 'End of session')).toBeVisible();
     await expect(dialog).toContainText('The meeting will pause until you resume it.');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).not.toBeVisible();
@@ -100,15 +101,14 @@ test('a chair can prolong a session that was about to end with a later item', as
   await createMeetingBeforeLunch(page);
   await chairDock(page).getByRole('button', { name: 'Conclude session' }).click();
   const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
-  const next = dialog.getByRole('definition').last().locator('> *').first();
   const list = dialog.getByRole('combobox', { name: 'Change what comes next' });
-  await expect(next).toHaveText('End of session');
+  await expect(nextNamed(dialog, 'End of session')).toBeVisible();
   // Everything to come is on offer, the next session's first item included.
   await expect(list.locator('option')).toHaveText(['End of session', '2. Bravo · 20m', '3. Charlie']);
   await list.selectOption({ label: '3. Charlie' });
   await expect(dialog.getByRole('heading', { name: 'Next Agenda Item' })).toBeVisible();
   await expect(dialog.getByRole('term')).toHaveText(['Ending', 'Starting']);
-  await expect(next).toHaveText('Charlie');
+  await expect(nextNamed(dialog, 'Charlie')).toBeVisible();
   await expect(dialog).not.toContainText('The meeting will pause');
 
   // It can still end instead.

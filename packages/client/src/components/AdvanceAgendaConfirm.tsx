@@ -217,31 +217,27 @@ export function AdvanceAgendaConfirm({
                    dark:bg-stone-800/60 px-4 py-3 text-sm"
       >
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3">
-          <SummaryTerm>Ending</SummaryTerm>
-          <dd className="min-w-0">
+          <SummaryRow term="Ending">
             <ItemName item={ending} />
             <Presenters item={ending} users={users} />
-          </dd>
+          </SummaryRow>
           {starting && (
-            <>
-              <SummaryTerm>{pauses ? 'Next' : 'Starting'}</SummaryTerm>
-              <dd className="min-w-0">
-                {pauses ? (
-                  <>
-                    <span className={summaryName}>End of session</span>
-                    <p id={pauseNoteId} className="text-stone-700 dark:text-stone-200">
-                      The meeting will pause until you resume it.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <ItemName item={starting} />
-                    <Presenters item={starting} users={users} />
-                  </>
-                )}
-                {choosable && <NextItemSelect meeting={meeting} chosen={chosen} onChoose={onNextItemChange} />}
-              </dd>
-            </>
+            <SummaryRow term={pauses ? 'Next' : 'Starting'}>
+              {pauses ? (
+                <>
+                  <span className={summaryName}>End of session</span>
+                  <p id={pauseNoteId} className="text-stone-700 dark:text-stone-200">
+                    The meeting will pause until you resume it.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <ItemName item={starting} />
+                  <Presenters item={starting} users={users} />
+                </>
+              )}
+              {choosable && <NextItemSelect meeting={meeting} chosen={chosen} onChoose={onNextItemChange} />}
+            </SummaryRow>
           )}
         </dl>
       </div>
@@ -497,12 +493,29 @@ function PollToClose({ poll, ending }: { poll: ActivePoll; ending: AgendaItem })
   );
 }
 
-/** The label of a row of the dialog's summary, in the enclosing `<dl>`'s grid. */
-function SummaryTerm({ children }: { children: ReactNode }) {
+/**
+ * A row of the dialog's summary, in the enclosing `<dl>`'s grid: a label, and
+ * what it names. The label names that in turn, so that a screen reader says
+ * which row a control in it, such as **Change…**, is in, and a test can find the
+ * row by its label. A group within the `<dd>` has the name, as a name on a
+ * `<dd>` itself isn't reliably given (Playwright, for one, ignores it).
+ */
+function SummaryRow({ term, children }: { term: string; children: ReactNode }) {
+  const termId = useId();
   return (
-    <dt className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 select-none">
-      {children}
-    </dt>
+    <>
+      <dt
+        id={termId}
+        className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 select-none"
+      >
+        {term}
+      </dt>
+      <dd className="min-w-0">
+        <div role="group" aria-labelledby={termId}>
+          {children}
+        </div>
+      </dd>
+    </>
   );
 }
 

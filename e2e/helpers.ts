@@ -368,6 +368,17 @@ export async function createStartedMeeting(page: Page): Promise<string> {
   return meetingId;
 }
 
+/** How the dialog that advances the agenda labels what comes next: "Next" where a session ends. */
+const NEXT_LABEL = /^(Starting|Next)$/;
+
+/**
+ * `name`, as the dialog that advances the agenda gives it for what comes next,
+ * but not in the list of what else could, which is closed.
+ */
+export function nextNamed(dialog: Locator, name: string): Locator {
+  return dialog.getByRole('group', { name: NEXT_LABEL }).getByText(name, { exact: true }).filter({ visible: true });
+}
+
 /**
  * Advance past the current agenda item via the "Next Agenda Item" button, from
  * the Queue or Agenda tab. Always opens the confirmation dialog (so the chair
@@ -390,9 +401,9 @@ export async function advanceAgenda(page: Page, conclusion?: string): Promise<bo
   if (conclusion !== undefined) {
     await dialog.getByLabel(/conclusion/i).fill(conclusion);
   }
-  // The item being left, then the one to come, if any, each over its presenters.
-  const items = dialog.getByRole('definition');
-  const next = (await items.count()) > 1 ? await items.nth(1).locator('> *').first().innerText() : null;
+  // What comes next, if anything does, is named first under its label.
+  const nextRow = dialog.getByRole('group', { name: NEXT_LABEL });
+  const next = (await nextRow.count()) > 0 ? (await nextRow.innerText()).split('\n')[0] : null;
   await dialog.getByRole('button', { name: /^(Advance|Conclude session|Conclude meeting)$/ }).click();
   await expect(dialog).not.toBeVisible();
 

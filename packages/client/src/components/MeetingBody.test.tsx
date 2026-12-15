@@ -1521,8 +1521,10 @@ describe('MeetingBody choosing what comes next', () => {
     dialog()
       .getAllByRole('term')
       .map((term) => term.textContent);
-  /** The name that the dialog gives to what comes next, above all else that it says of it. */
-  const named = () => dialog().getAllByRole('definition')[1].firstElementChild;
+  /** What the dialog says of what comes next, under "Starting", or "Next" where the session ends. */
+  const next = () => dialog().getByRole('group', { name: /^(Starting|Next)$/ });
+  /** Expect the dialog to say that `name` comes next. The list offers each item too, which doesn't count. */
+  const expectNext = (name: string) => expect(within(next()).getByText(name, { ignore: 'select *' })).toBeVisible();
 
   it('lists every item to come under its session, starting on the one that is next', () => {
     const { emit } = openDialog(meetingOn(first));
@@ -1531,7 +1533,7 @@ describe('MeetingBody choosing what comes next', () => {
       ['Afternoon', '3. Third · 1h 30m', '4. Fourth'],
     ]);
     expect(list()).toHaveValue(second.id);
-    expect(named()).toHaveTextContent(/^Second$/);
+    expectNext('Second');
 
     // Leaving it, or going back to it, asks for nothing.
     pick(third.id);
@@ -1548,8 +1550,9 @@ describe('MeetingBody choosing what comes next', () => {
     expect(dialog().queryByText('Bob')).not.toBeInTheDocument();
     pick(fourth.id);
     expect(list()).toHaveValue(fourth.id);
-    expect(named()).toHaveTextContent(/^Fourth$/);
-    expect(dialog().getByText('Bob')).toBeVisible();
+    expectNext('Fourth');
+    expect(within(next()).queryByText('Second', { ignore: 'select *' })).not.toBeInTheDocument();
+    expect(within(next()).getByText('Bob')).toBeVisible();
     press('Advance');
     expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
       currentAgendaItemId: first.id,
@@ -1561,15 +1564,15 @@ describe('MeetingBody choosing what comes next', () => {
   it('names what comes next in full, as the agenda does, however long its name is', () => {
     const name = `${'A name that the list cuts short, '.repeat(5)}with \`code\``;
     openDialog(meetingOn(first, [first, { ...second, name }, third]));
-    expect(named()).toHaveTextContent(name.replaceAll('`', ''), { normalizeWhitespace: false });
-    expect(within(named() as HTMLElement).getByText('code').tagName).toBe('CODE');
+    expect(next()).toHaveTextContent(name.replaceAll('`', ''), { normalizeWhitespace: false });
+    expect(within(next()).getByText('code').tagName).toBe('CODE');
   });
 
   it('says that the session will end, and prolongs it with an item chosen instead', () => {
     const { emit } = openDialog(meetingOn(second), 'Conclude session');
     const pauseNote = 'The meeting will pause until you resume it.';
     expect(terms()).toEqual(['Ending', 'Next']);
-    expect(named()).toHaveTextContent(/^End of session$/);
+    expectNext('End of session');
     expect(list()).toHaveDisplayValue('End of session');
     expect(listed()).toEqual(['End of session', ['Afternoon', '3. Third · 1h 30m', '4. Fourth']]);
     expect(dialog().getByText(pauseNote)).toBeVisible();
@@ -1581,13 +1584,13 @@ describe('MeetingBody choosing what comes next', () => {
     pick(third.id);
     expect(heading()).toBe('Next Agenda Item');
     expect(terms()).toEqual(['Ending', 'Starting']);
-    expect(named()).toHaveTextContent(/^Third$/);
+    expectNext('Third');
     expect(dialog().queryByText(pauseNote)).not.toBeInTheDocument();
     expect(dialog().getByRole('button', { name: 'Advance' })).toBeInTheDocument();
 
     pick('');
     expect(heading()).toBe('Conclude session');
-    expect(named()).toHaveTextContent(/^End of session$/);
+    expectNext('End of session');
     pick(third.id);
     press('Advance');
     expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
