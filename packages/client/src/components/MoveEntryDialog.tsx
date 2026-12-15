@@ -8,7 +8,7 @@
 
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { dialogAutoFocus, dialogTitleFocus } from '../hooks/useNativeDialog.js';
+import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import type { EntryMoves, MovePlace } from '../lib/moves.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -30,6 +30,18 @@ interface MoveEntryDialogProps {
   /** Called with the id of the place chosen, and whether it was chosen as "Next". */
   onMove: (placeId: string, asNext: boolean) => void;
   onClose: () => void;
+}
+
+/**
+ * A ref for what the dialog opens on: the list, or the title if there are radio
+ * buttons above it. Either also takes the focus as the radio buttons come or go
+ * while the dialog is open, since that replaces the list, which may have had it,
+ * as may they. It stays on **Cancel** or **Move**.
+ */
+function focusUnlessOnButton(el: HTMLElement | null) {
+  const focused = document.activeElement;
+  if (focused?.matches('button') && el?.closest('dialog[open]')?.contains(focused)) return;
+  dialogAutoFocus(el);
 }
 
 export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose }: MoveEntryDialogProps) {
@@ -80,12 +92,11 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
   const note = places.find((place) => place.id === placeId)?.note;
 
   // Focused as the dialog opens, unless there are radio buttons, as those are a
-  // choice already made: it then opens on its title. It is also focused if they
-  // go while the dialog is open, since they may have been what had focus.
+  // choice already made: it then opens on its title.
   const list = (
     <select
       id="move-position"
-      ref={next ? undefined : dialogAutoFocus}
+      ref={next ? undefined : focusUnlessOnButton}
       value={placeId}
       onChange={(e) => {
         setPlaceId(e.target.value);
@@ -105,7 +116,7 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
     <Dialog open={moves !== null} onClose={onClose} label={title} size="lg">
       <form onSubmit={handleSubmit}>
         <h2
-          {...(next && dialogTitleFocus)}
+          {...(next && { ref: focusUnlessOnButton, tabIndex: -1 })}
           className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4 truncate outline-none"
         >
           {title}
