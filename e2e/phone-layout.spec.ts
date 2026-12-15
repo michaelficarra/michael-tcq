@@ -35,6 +35,7 @@ import {
   openSecondContext,
   openStartDialog,
   queueSection,
+  raisePointOfOrder,
   startDefaultPoll,
   startMeeting,
   swipe,
@@ -404,6 +405,47 @@ test.describe('Phone layout', () => {
 
       await page.getByRole('region', { name: 'Agenda item' }).scrollIntoViewIfNeeded();
       await expect(strip).toHaveCount(0);
+    });
+
+    test.describe('with the now card further down than the screen reaches, below the points of order', () => {
+      const strip = (page: Page) => page.locator('[data-now-strip]');
+      /** The lines that stand in for the points of order, which go back up to them when pressed. */
+      const lines = (page: Page) => page.locator('[data-points-of-order-overlay]');
+
+      test.beforeEach(async ({ page }) => {
+        await createStartedMeeting(page);
+        // Each person can have only 1 up. The chair is last, to fill the queue.
+        for (const who of ['bob', 'carol', 'admin']) {
+          await switchUser(page, who);
+          await goToQueueTab(page);
+          await raisePointOfOrder(page, `No sound for ${who}, `.padEnd(200, 'nor for anybody else here, '));
+        }
+        await fillQueue(page, 8);
+        await page.setViewportSize({ width: 390, height: 600 });
+        await page.getByRole('region', { name: 'Points of order' }).evaluate((el) => {
+          el.closest('[data-tab-scroller]')!.scrollTop = 0;
+        });
+        await expect(page.locator('[data-now-card]')).not.toBeInViewport();
+        await expect(strip(page)).toHaveCount(0);
+      });
+
+      test('the strip comes as the tab jumps past the card', async ({ page }) => {
+        await addQueueEntry(page, 'New Topic', 'What I have to say');
+        await expect(page.getByRole('listitem').filter({ hasText: 'What I have to say' })).toBeInViewport();
+        await expect(strip(page)).toBeVisible();
+      });
+
+      test('the strip goes as the tab jumps back up past the card', async ({ page }) => {
+        // By way of the card, which shows the strip as it goes off the top.
+        await page.locator('[data-now-card]').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+        await expect(page.locator('[data-now-card]')).toBeInViewport();
+        await page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
+        await expect(strip(page)).toBeVisible();
+
+        await lines(page).click({ position: { x: 60, y: 12 } });
+        await expect(page.locator('[data-now-card]')).not.toBeInViewport();
+        await expect(strip(page)).toHaveCount(0);
+      });
     });
 
     test('a line under the header says who is speaking on every tab but Queue', async ({ page }) => {
