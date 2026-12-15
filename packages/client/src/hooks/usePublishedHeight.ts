@@ -20,8 +20,8 @@
  * rows it stands for come and go: a poll's bar shows only while a poll runs,
  * presentation mode hides the entry buttons and the chair dock, the phone's
  * tab bar stows away while a tab scrolls down, points of order go up and come
- * down, and the speaker strip is there only while the meeting runs. It is read
- * when the component mounts, so a component that remounts measures afresh.
+ * down, and the speaker strip is there only while somebody has the floor. It is
+ * read when the component mounts, so a component that remounts measures afresh.
  * Without `ResizeObserver`, as in jsdom, nothing is published.
  */
 

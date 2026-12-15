@@ -395,9 +395,15 @@ describe('MeetingBody speaker strip', () => {
       expect(ownStrip.querySelector(OWN_TURN)).toBeInTheDocument();
     });
 
-    it('stays between speakers, saying that nobody is', () => {
-      render(scene(makeMeeting(), { tab }));
-      expect(strip()).toHaveTextContent(/^Nobody speaking\s*Queue →$/);
+    it('is there only while somebody has the floor', () => {
+      const { rerender } = render(scene(makeMeeting(), { tab }));
+      expect(strip()).toBeNull();
+
+      rerender(scene(makeMeeting({ current: bobSpeaking() }), { tab }));
+      expect(strip()).toBeInTheDocument();
+
+      rerender(scene(makeMeeting(), { tab }));
+      expect(strip()).toBeNull();
     });
 
     it('isn’t there before the meeting starts or after it concludes', () => {

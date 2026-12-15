@@ -7,7 +7,8 @@
  * - **The now strip** (`NowStrip`) stands in for the card on a phone's Queue
  *   tab, once the card has scrolled away. It holds nothing to focus.
  * - **The speaker strip** (`SpeakerStrip`) is above every other tab, as they
- *   have no card, at every width. It is a link to the Queue tab.
+ *   have no card, at every width, while somebody has the floor. It is a link to
+ *   the Queue tab.
  */
 
 import type { ReactNode } from 'react';
@@ -32,8 +33,8 @@ import { UserAvatar, UserName } from './UserBadge.js';
  * The speaker's avatar, name, and organisation, what they queued to say, or
  * typing dots until they have saved it, and their timer. An EOM entry has its
  * label before what they said, and no timer, as they aren't speaking. While
- * nobody holds the floor, it says so, or where the meeting stands if no agenda
- * item is current.
+ * nobody holds the floor, which only the now strip is there for, it says so, or
+ * where the meeting stands if no agenda item is current.
  *
  * A phone has no room for the organisation beside the topic, so it leaves the
  * organisation out, and lets a long name take more of the line.
@@ -159,10 +160,9 @@ export function NowStrip() {
  * chair dock below never act on somebody out of sight. It leaves out the
  * current agenda item, which the Agenda and the Log mark themselves.
  *
- * It stays while an item is current, whether or not anybody holds the floor,
- * so that the tab doesn't shift between speakers. Before the meeting starts,
- * while it is paused, and after it concludes there is no speaker to expect, so
- * it isn't there.
+ * It is there only while somebody holds the floor, so the tab has its room back
+ * whenever nobody does: once the queue runs out, before the meeting starts,
+ * while it is paused, and after it concludes.
  *
  * MeetingBody puts it in a row above the page's scroller, below any points of
  * order, so unlike the now strip it covers nothing. Nor does it repeat a card
@@ -178,7 +178,7 @@ export function NowStrip() {
 export function SpeakerStrip() {
   const { meeting } = useMeetingState();
   const isOwnTurn = useIsOwnTurn();
-  if (!meeting || idleStatus(meeting)) return null;
+  if (!meeting?.current.speaker) return null;
   return (
     <section
       aria-label={speakerHeading(meeting.current.speaker, isOwnTurn)}

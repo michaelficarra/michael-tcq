@@ -322,7 +322,17 @@ describe('MeetingPage tab–hash sync', () => {
     it('moves focus into the new tab from a link that goes with the old one, as the speaker strip’s does', async () => {
       mockMeetingState.meeting = makeMeeting({
         agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: [asUserKey('github:alice')] }],
-        current: RUNNING_CURRENT,
+        current: {
+          ...RUNNING_CURRENT,
+          speaker: {
+            id: 'turn-1',
+            type: 'topic',
+            topic: 'A point',
+            userId: asUserKey('github:bob'),
+            source: 'queue',
+            startTime: '2026-01-01T00:00:00.000Z',
+          },
+        },
       });
       renderMeetingPage('#log');
       const strip = screen.getByRole('region', { name: 'Speaking' });
