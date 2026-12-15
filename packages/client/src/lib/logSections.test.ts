@@ -281,6 +281,17 @@ describe('withCurrentItem', () => {
     expect(group.kind === 'topic' && group.speakers).toEqual(ongoing);
   });
 
+  it('gives the ongoing topic group the key that it has once it is logged', () => {
+    // React otherwise draws it afresh, and a browser that was keeping the
+    // reader's place by it loses that.
+    const withOngoing = withCurrentItem(buildLogSections(log(started(0, 'One'))).sections, {
+      agendaItemId: 'item-1',
+      topicSpeakers: [speaker(6, 'A topic')],
+    });
+    const { sections: withLogged } = buildLogSections(log(started(0, 'One'), topic(6, 'A topic')));
+    expect(withOngoing[0].events[0].key).toBe(withLogged[0].events[0].key);
+  });
+
   it('leaves out the ongoing topic group while the last item is finished', () => {
     // The state has moved on to the next item but the log hasn't caught up:
     // the new item's opening turn must not appear under the previous item.
