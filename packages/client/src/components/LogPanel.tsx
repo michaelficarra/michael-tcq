@@ -74,6 +74,7 @@ import {
   withCurrentItem,
 } from '../lib/logSections.js';
 import { useCoarseNow } from '../lib/clock.js';
+import { choicesAllowed } from '../lib/poll.js';
 import { parseRestoreText } from '../lib/queueText.js';
 import { formatDateRange, formatDuration, formatLongDate, isSameDay, timeZoneName } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -323,8 +324,9 @@ function TopicGroup({
 // -- Polls --
 
 /**
- * A poll's results as a card: its topic and how many voted, then a row per
- * option with a bar for its count (see `PollResultBar`).
+ * A poll's results as a card: its topic, how many voted, and how many options
+ * each could choose, then a row per option with a bar for its count (see
+ * `PollResultBar`).
  */
 function PollResults({ entry, users }: { entry: PollRanLog; users: Record<string, User> }) {
   const mostVotes = Math.max(0, ...entry.results.map((result) => result.count));
@@ -342,6 +344,7 @@ function PollResults({ entry, users }: { entry: PollRanLog; users: Record<string
         </p>
         <span className={`shrink-0 text-xs ${MUTED}`}>
           {entry.totalVoters} voter{entry.totalVoters !== 1 ? 's' : ''}
+          {entry.multiSelect !== undefined && ` · ${choicesAllowed(entry.multiSelect)}`}
         </span>
       </div>
       {entry.requesterId && (

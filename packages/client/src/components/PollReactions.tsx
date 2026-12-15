@@ -13,10 +13,11 @@
  * phones a grab handle tops the sheet, and a swipe down on the handle or the
  * heading hides the poll too.
  *
- * Below are how long the poll has been open and how many people have voted.
- * Then each option is a row: its emoji and label, a bar for its count, and
- * the count. The bars are scaled to the leading option (see `PollResultBar`),
- * so they don't show how much of the room voted; the voter count does.
+ * Below are how long the poll has been open, how many people have voted, and
+ * how many options each can choose. Then each option is a row: its emoji and
+ * label, a bar for its count, and the count. The bars are scaled to the leading
+ * option (see `PollResultBar`), so they don't show how much of the room voted;
+ * the voter count does.
  *
  * The chair's Copy Results and Stop Poll are in a footer below the options,
  * so that Stop Poll, which ends the poll for everyone, is well away from Hide.
@@ -53,7 +54,7 @@ import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { useReasonHint } from '../hooks/useReasonHint.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { tabLinkClick } from '../lib/meetingTabs.js';
-import { POLL_JUST_CLOSED, POLL_JUST_OPENED, pollResultsAsText } from '../lib/poll.js';
+import { choicesAllowed, POLL_JUST_CLOSED, POLL_JUST_OPENED, pollResultsAsText } from '../lib/poll.js';
 import { ActionButton } from './ActionButton.js';
 import { CountdownBar } from './CountdownBar.js';
 import { CountUpTimer, formatElapsed } from './CountUpTimer.js';
@@ -241,12 +242,18 @@ export function PollReactions({
           </span>
         </p>
       ) : (
-        // On one line, so that the options don't move as its last part goes.
+        // On one line, so that the options don't move as its last part
+        // changes. Votes being held comes in place of how many options to
+        // choose, because the card isn't wide enough for both.
         <p className={`mt-1 mb-2 shrink-0 truncate text-sm text-stone-600 dark:text-stone-300 ${paddingX}`}>
           {/* An empty className drops the timer's own size and colour, so it
               matches the voter count beside it. */}
-          <CountUpTimer since={poll.startTime} className="" /> · <span>{countVoters(poll)} voted</span>
-          {votesHeld && !cannotVote && <span className="font-medium"> · You can vote in a moment</span>}
+          <CountUpTimer since={poll.startTime} className="" /> · <span>{countVoters(poll)} voted</span> ·{' '}
+          {votesHeld && !cannotVote ? (
+            <span className="font-medium">You can vote in a moment</span>
+          ) : (
+            <span>{choicesAllowed(poll.multiSelect)}</span>
+          )}
         </p>
       )}
 

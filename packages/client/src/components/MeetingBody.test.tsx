@@ -696,6 +696,8 @@ describe('MeetingBody poll as it opens', () => {
     rerender(scene(makeMeeting({ poll }), body));
     expectUnavailable(option(), JUST_OPENED);
     expect(screen.getByText(/You can vote in a moment$/)).toBeVisible();
+    // The card's one line has no room for both.
+    expect(screen.queryByText('choose any that apply')).not.toBeInTheDocument();
     fireEvent.click(option());
     expectExplained(JUST_OPENED);
     expect(votes(emit)).toEqual([]);
@@ -705,6 +707,7 @@ describe('MeetingBody poll as it opens', () => {
     wait(1);
     expectAvailable(option());
     expect(screen.queryByText(/You can vote in a moment$/)).not.toBeInTheDocument();
+    expect(screen.getByText('choose any that apply')).toBeVisible();
     fireEvent.click(option());
     expect(votes(emit)).toEqual([['poll:react', { optionId: 'yes', reacted: true }]]);
   });

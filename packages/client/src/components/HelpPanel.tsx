@@ -418,8 +418,8 @@ const PARTS: GuidePart[] = [
           <>
             <p className={PARAGRAPH}>
               When a chair starts a poll, it opens for everyone in the corner of the page, whichever tab they're on.
-              Click an option to choose it, and click it again to take your choice back. Depending on the poll, you may
-              choose several options or just 1. Each option shows how many people chose it, and hovering over it shows
+              Click an option to choose it, and click it again to take your choice back. The poll says whether to choose
+              just 1 option or any that apply. Each option shows how many people chose it, and hovering over it shows
               who. You can't vote for the first 2 seconds, in case the poll opens just as you click something under it.
             </p>
             <p className={PARAGRAPH}>

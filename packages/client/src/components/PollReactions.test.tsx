@@ -152,6 +152,14 @@ describe('PollReactions', () => {
     expect(screen.getByText('2 voted')).toBeInTheDocument();
   });
 
+  it.each([
+    [true, 'choose any that apply'],
+    [false, 'choose 1'],
+  ])('says how many options you can choose (several: %s)', (multiSelect, words) => {
+    renderPoll(makeMeeting({ poll: makePoll({ multiSelect }) }));
+    expect(screen.getByText(words)).toBeVisible();
+  });
+
   it("highlights the current user's selected reactions", () => {
     const meeting = makeMeeting({
       poll: makePoll({
@@ -312,6 +320,11 @@ describe('PollReactions', () => {
       expect(screen.getByText('open for 2:14 · 3 voted')).toBeInTheDocument();
       act(() => vi.advanceTimersByTime(3000));
       expect(screen.getByText('open for 2:14 · 3 voted')).toBeInTheDocument();
+    });
+
+    it('no longer asks anyone to choose', () => {
+      renderClosedPoll(makePoll({ reactions: votes }), { users });
+      expect(screen.queryByText(/choose/)).not.toBeInTheDocument();
     });
 
     it('leaves a chair Copy Results, in place of Stop Poll', () => {
