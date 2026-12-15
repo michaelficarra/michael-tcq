@@ -211,18 +211,6 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
       <span aria-live="polite" className="text-sm text-stone-600 dark:text-stone-300">
         {importing ? 'Reading the agenda…' : ''}
       </span>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".json,application/json"
-        className="sr-only"
-        aria-label="Agenda file"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void handleFileImport(file);
-        }}
-      />
     </div>
   );
 
@@ -300,6 +288,20 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
           {importForm}
         </>
       )}
+      {/* Both layouts share this field, so that it stays the same element as the
+          agenda gets its first entry, or loses its last. A file picker gives
+          the file to the field that opened it, however long ago that was. */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="sr-only"
+        aria-label="Agenda file"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void handleFileImport(file);
+        }}
+      />
       {/* Cancelling leaves the form open, as its URL may need correcting. */}
       <ImportAgendaDialog
         reading={reading}
