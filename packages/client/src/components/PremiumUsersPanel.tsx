@@ -9,7 +9,7 @@
  *      avoid `mode="multi"` here: chip-input multi mode would render
  *      every premium subscriber inline, which doesn't scale.
  *   3. Scrollable wrapped pill list. Each pill is a `<UserBadge>`
- *      plus an × remove button.
+ *      plus a `<RemoveButton>`.
  *
  * State sync follows the same optimistic + 10-second-poll pattern used
  * by AdminPanel for soft-delete: local state updates immediately on
@@ -22,9 +22,9 @@ import { useToast } from '../contexts/ToastContext.js';
 import { usePolled } from '../hooks/usePolled.js';
 import { sectionHeading } from '../lib/headingStyles.js';
 import { textField } from '../lib/inputStyles.js';
+import { RemoveButton } from './RemoveButton.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
-import { CircleXIcon } from './icons.js';
 
 /**
  * Reduce a directory selection (or free-text) to the premium reference to
@@ -91,7 +91,7 @@ export function PremiumUsersPanel() {
     }
   }
 
-  /** Remove a premium user via the × button on a pill, keyed by canonical ref. */
+  /** Remove a premium user via the ✕ on a pill, keyed by canonical ref. */
   async function handleRemove(ref: string) {
     const previous = entries;
     setEntries(entries.filter((e) => e.ref !== ref));
@@ -138,22 +138,17 @@ export function PremiumUsersPanel() {
         ) : (
           // Scrollable wrapped pill list — works for a handful of pills
           // up to several hundred without virtualisation. If the list
-          // grows beyond that, swap in a virtualised renderer.
-          <ul aria-label="Premium users" className="flex flex-wrap gap-2 max-h-64 overflow-y-auto">
+          // grows beyond that, swap in a virtualised renderer. The padding,
+          // which the margin makes up for, keeps it from clipping the focus
+          // ring of a ✕ at its edge.
+          <ul aria-label="Premium users" className="-m-1 flex max-h-64 flex-wrap gap-2 overflow-y-auto p-1">
             {entries.map(({ ref, user }) => (
               <li
                 key={ref}
-                className="contrast-edge inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-700 rounded-full pl-1 py-1 pr-1 cursor-default select-none"
+                className="contrast-edge inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-700 rounded-full pl-1 py-0.5 pr-0.5 cursor-default select-none"
               >
                 <UserBadge user={user} size={18} />
-                <button
-                  type="button"
-                  onClick={() => handleRemove(ref)}
-                  aria-label={`Remove ${ref}`}
-                  className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 transition-colors cursor-pointer"
-                >
-                  <CircleXIcon />
-                </button>
+                <RemoveButton onClick={() => handleRemove(ref)} aria-label={`Remove ${ref}`} />
               </li>
             ))}
           </ul>

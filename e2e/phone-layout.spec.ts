@@ -1451,6 +1451,35 @@ test.describe('Phone layout at 360px', () => {
   });
 });
 
+test.describe('Phone layout at 320px', () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true });
+
+  test('the ✕ of a poll option has room for a fingertip, clear of its label and of the next ✕', async ({ page }) => {
+    await createStartedMeeting(page);
+    await chooseChairAction(page, 'Create poll');
+    const dialog = page.getByRole('dialog', { name: 'Create poll' });
+    await expect(dialog.getByRole('button', { name: 'Remove option' }).first()).toBeVisible();
+
+    // The labels and the ✕s, each in the order of the options.
+    const [labels, removes] = await dialog.evaluate((el) =>
+      ['Option label', 'Remove option'].map((name) =>
+        Array.from(el.querySelectorAll(`[aria-label="${name}"]`), (control) => {
+          const { top, bottom, left, right } = control.getBoundingClientRect();
+          return { top, bottom, left, right };
+        }),
+      ),
+    );
+    expect(removes.length).toBe(labels.length);
+    expect(removes.length).toBeGreaterThan(1);
+    for (const [i, { top, bottom, left, right }] of removes.entries()) {
+      expect(right - left).toBeGreaterThanOrEqual(36);
+      expect(bottom - top).toBeGreaterThanOrEqual(36);
+      expect(left).toBeGreaterThanOrEqual(labels[i].right);
+      if (i > 0) expect(top).toBeGreaterThanOrEqual(removes[i - 1].bottom);
+    }
+  });
+});
+
 // Wide enough for the computer's layout, but touch is its only pointer.
 test.describe('Tablet', () => {
   test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true });

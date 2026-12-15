@@ -36,6 +36,7 @@ import { Dialog } from './Dialog.js';
 import { DragHandle } from './DragHandle.js';
 import { DialogHeader } from './DialogHeader.js';
 import { KeyboardShortcutsSwitch } from './KeyboardShortcutsDialog.js';
+import { RemoveButton } from './RemoveButton.js';
 import { SettingSwitch } from './SettingSwitch.js';
 
 // Exhaustive by construction: a new entry in THEMES won't type-check until it
@@ -365,14 +366,7 @@ function SortableSavedTopicRow({
           </option>
         ))}
       </select>
-      <button
-        type="button"
-        onClick={onDelete}
-        aria-label="Delete saved topic"
-        className="text-stone-500 hover:text-red-600 dark:hover:text-red-400 cursor-pointer px-1 text-sm"
-      >
-        ✕
-      </button>
+      <RemoveButton onClick={onDelete} aria-label="Delete saved topic" />
     </li>
   );
 }
