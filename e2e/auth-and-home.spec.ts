@@ -860,8 +860,8 @@ test.describe('Admin chair-list bypass and diagnostics', () => {
     // Admin should be able to manage the chairs even though they are not a
     // chair — admin bypasses the chair-only gate.
     const dialog = await openManageChairs(page);
-    await dialog.getByLabel('New chair username').fill('carol');
-    await dialog.getByLabel('New chair username').press('Enter');
+    await dialog.getByLabel('Add a chair').fill('carol');
+    await dialog.getByLabel('Add a chair').press('Enter');
     await expect(dialog.getByRole('button', { name: 'Remove chair carol' })).toBeVisible();
   });
 

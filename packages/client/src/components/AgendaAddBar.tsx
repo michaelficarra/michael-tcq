@@ -35,7 +35,7 @@ import { useTabDraft } from '../contexts/TabDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { requestImport, type AgendaReading } from '../lib/agendaImport.js';
-import { inputValidation, textField } from '../lib/inputStyles.js';
+import { fieldSize, inputValidation, textField } from '../lib/inputStyles.js';
 import { ActionButton } from './ActionButton.js';
 import { DropdownMenu } from './DropdownMenu.js';
 import { ChevronDownIcon, DocumentTextIcon, LinkIcon, PlusIcon } from './icons.js';
@@ -247,7 +247,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
             maxLength={MAX_IMPORT_URL_LENGTH}
             autoFocus
             aria-label="Agenda markdown URL"
-            className={`${textField} px-2 py-1 flex-1 min-w-[200px] ${inputValidation}`}
+            className={`${textField} ${fieldSize} flex-1 min-w-[200px] ${inputValidation}`}
           />
           <ActionButton type="submit" unavailable={importingReason} className={`${primaryButton} px-3 py-1`}>
             {importing ? 'Reading…' : 'Import'}

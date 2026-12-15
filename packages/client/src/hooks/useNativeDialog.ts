@@ -102,9 +102,10 @@ export function dialogAutoFocusAtEnd(field: HTMLInputElement | HTMLTextAreaEleme
 }
 
 /**
- * Props, to spread onto a modal dialog's title, that make it where focus
- * starts as the dialog opens: for a dialog without a text field to start in,
- * whose first control would otherwise take focus. A screen reader then
+ * Props, to spread onto a modal dialog's title (as `DialogHeader` does), that
+ * make it where focus starts as the dialog opens: for a dialog without a text
+ * field to start in, whose first control would otherwise take focus, or one where
+ * a stray Enter in that field would submit the form. A screen reader then
  * announces the dialog by its title, no control is ringed as if chosen, a
  * stray Space or Enter does nothing, and the first Tab reaches the first
  * control. `tabIndex: -1` makes the title focusable from script alone.

@@ -82,13 +82,13 @@ test.describe('Poll Configuration', () => {
     await expect(multiSelectCheckbox).toBeVisible();
     await expect(multiSelectCheckbox).toBeChecked();
 
-    // Start poll (footer, rightmost) and the ✕ close in the header
+    // Start poll, after Cancel, with no ✕ in the header besides
     await expect(dialog.getByRole('button', { name: 'Start poll' })).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Close' })).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(0);
   });
 
-  test('the setup form opens on its title, so a stray Enter doesn’t close it', async ({ page }) => {
+  test('the setup form opens on its title, so a stray Enter doesn’t start the poll', async ({ page }) => {
     // The page's first Create poll also loads the form, after the dialog has
     // opened.
     await page.getByRole('button', { name: 'Create poll' }).click();
@@ -97,19 +97,20 @@ test.describe('Poll Configuration', () => {
 
     await page.keyboard.press('Enter');
     await expect(dialog).toBeVisible();
+    await expect(activePoll(page)).not.toBeVisible();
 
-    // The first Tab reaches the ✕.
+    // The first Tab reaches the topic.
     await page.keyboard.press('Tab');
-    await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+    await expect(dialog.getByRole('textbox', { name: 'Poll topic' })).toBeFocused();
   });
 
-  test('the ✕ close button dismisses the setup form without starting a poll', async ({ page }) => {
+  test('Cancel dismisses the setup form without starting a poll', async ({ page }) => {
     await page.getByRole('button', { name: 'Create poll' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Create poll' });
     await expect(dialog).toBeVisible();
 
-    await dialog.getByRole('button', { name: 'Close' }).click();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
 
     await expect(dialog).not.toBeVisible();
     // No poll has started.
@@ -1331,13 +1332,13 @@ test.describe('Poll requests', () => {
       await expect(review.getByLabel('Poll topic')).toHaveValue('Temp check: ship it?');
       await expect(review.getByLabel('Option label')).toHaveCount(7);
       await expect(review.getByText(/bob/i).first()).toBeVisible();
-      // Footer order: destructive on the left, the primary "continue" action
-      // furthest right; Cancel is the ✕ in the header, not a footer button.
+      // Footer order: destructive on the left, then Cancel, and the primary
+      // "continue" action furthest right.
       const dismissBox = (await review.getByRole('button', { name: 'Dismiss request' }).boundingBox())!;
+      const cancelBox = (await review.getByRole('button', { name: 'Cancel' }).boundingBox())!;
       const approveBox = (await review.getByRole('button', { name: 'Approve & start poll' }).boundingBox())!;
-      expect(dismissBox.x + dismissBox.width).toBeLessThan(approveBox.x);
-      await expect(review.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
-      await expect(review.getByRole('button', { name: 'Close' })).toBeVisible();
+      expect(dismissBox.x + dismissBox.width).toBeLessThan(cancelBox.x);
+      expect(cancelBox.x + cancelBox.width).toBeLessThan(approveBox.x);
       // The chair may edit before approving.
       await review.getByLabel('Poll topic').fill('Temp check: ship it? (chair-edited)');
       await review.getByRole('button', { name: 'Approve & start poll' }).click();
@@ -1623,7 +1624,7 @@ test.describe('Poll requests', () => {
       const pending = page.getByRole('dialog', { name: 'Review poll request' });
       await expect(pending.getByRole('button', { name: 'Approve & start poll' })).toBeDisabled();
       await expect(pending.getByText('Stop the running poll first')).toBeVisible();
-      await pending.getByRole('button', { name: 'Close' }).click();
+      await pending.getByRole('button', { name: 'Cancel' }).click();
       await barVote(page).click();
       await active.getByRole('button', { name: 'Stop poll' }).click();
       await closedPoll(page).getByRole('button', { name: 'Close' }).click();

@@ -20,6 +20,7 @@ import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 import { usePreferences, type NotificationPrefs } from '../contexts/PreferencesContext.js';
 import { ADDABLE_EMOJI, ADDABLE_LABELS, ADDABLE_TYPES, type AddableType } from '../lib/addable.js';
 import { THEMES, type Theme } from '../lib/theme.js';
+import { fieldSize, selectSize } from '../lib/inputStyles.js';
 import { notificationsSupported } from '../lib/notifications.js';
 import { useReasonHint } from '../hooks/useReasonHint.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
@@ -107,17 +108,17 @@ export function PreferencesModal() {
     <Dialog open={showPreferences} onClose={closePreferences} label="Preferences" size="lg" padding="px-6 pt-6 pb-2">
       <DialogHeader title="Preferences" onClose={closePreferences} />
 
-      {/* Each row pads itself, so the dialog's short bottom padding plus
-              the last row's makes up the usual p-6. */}
+      {/* Each row but the first pads itself above and below, so the dialog's
+              short bottom padding plus the last row's makes up the usual p-6. */}
       <div className="divide-y divide-stone-200 dark:divide-stone-700">
-        <section className="py-4">
+        <section className="pb-4">
           <label className="flex items-center justify-between gap-4 text-sm text-stone-800 dark:text-stone-200">
             Theme
             <select
               value={theme}
               onChange={(e) => setTheme(e.target.value as Theme)}
-              className="border border-field rounded-control px-2 py-1 text-sm
-                           bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 cursor-pointer"
+              className={`${selectSize} cursor-pointer rounded-control border border-field bg-white text-sm text-stone-700
+                          dark:bg-stone-800 dark:text-stone-200`}
             >
               {THEMES.map((value) => (
                 <option key={value} value={value}>
@@ -346,8 +347,8 @@ function SortableSavedTopicRow({
         aria-label="Saved topic text"
         placeholder="Saved topic text"
         maxLength={MAX_QUEUE_TOPIC_LENGTH}
-        className="flex-1 min-w-0 border border-field rounded-control px-2 py-0.5 text-sm
-                   bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200"
+        className={`${fieldSize} min-w-0 flex-1 rounded-control border border-field bg-white text-sm text-stone-700
+                    dark:bg-stone-800 dark:text-stone-200`}
       />
       {/* Priority selector. Shows the entry-type emoji only to stay compact;
           the human label rides along as each option's accessible name/title. */}
@@ -356,9 +357,8 @@ function SortableSavedTopicRow({
         onChange={(e) => onTypeChange(e.target.value as AddableType)}
         aria-label="Saved topic priority"
         title={ADDABLE_LABELS[topic.type]}
-        className="shrink-0 border border-field rounded-control px-1 py-0.5 text-sm
-                   bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200
-                   cursor-pointer"
+        className={`${selectSize} shrink-0 cursor-pointer rounded-control border border-field bg-white text-sm text-stone-700
+                    dark:bg-stone-800 dark:text-stone-200`}
       >
         {ADDABLE_TYPES.map((type) => (
           <option key={type} value={type} aria-label={ADDABLE_LABELS[type]} title={ADDABLE_LABELS[type]}>

@@ -1,5 +1,5 @@
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
-import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
+import { fieldSize, inputValidation, textField } from '../lib/inputStyles.js';
 
 interface EntryNameFieldProps {
   value: string;
@@ -24,7 +24,7 @@ export function EntryNameField({ value, onChange, maxLength, label, placeholder,
       maxLength={maxLength}
       aria-label={label}
       placeholder={placeholder}
-      className={`${textField} ${phoneField} px-2 py-1 ${className} ${inputValidation}`}
+      className={`${textField} ${fieldSize} ${className} ${inputValidation}`}
     />
   );
 }

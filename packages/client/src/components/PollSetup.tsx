@@ -40,8 +40,8 @@ import { RemoveButton } from './RemoveButton.js';
 import { UserBadge } from './UserBadge.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { randomEmoji } from '../lib/randomEmoji.js';
-import { textField } from '../lib/inputStyles.js';
-import { primaryButton } from '../lib/buttonStyles.js';
+import { fieldSize, textField } from '../lib/inputStyles.js';
+import { primaryButton, textButton } from '../lib/buttonStyles.js';
 import type { Unavailable } from '../lib/unavailable.js';
 
 /** A draft option being configured before the poll starts. */
@@ -53,13 +53,17 @@ interface DraftOption {
 }
 
 /**
- * Vertical box model shared by an option's emoji button and label: a border,
- * `py-1`, and a `leading-5` line. The button is then exactly as tall as a
- * single-line label, whatever its own font size, so it lines up with the
- * label's first line. The ✕ after the label does so by its margins. A label
- * that wraps grows downwards and leaves them both at the top.
+ * Vertical box model shared by an option's emoji button and label: a border, and
+ * the line and padding that a field of the app's usual size has (see
+ * `fieldSize`). The button is then exactly as tall as a single-line label,
+ * whatever its own font size, so it lines up with the label's first line. The ✕
+ * after the label does so by its margins. A label that wraps grows downwards and
+ * leaves them both at the top.
+ *
+ * Phones have the same size, where other fields are taller, as the default
+ * options would otherwise push the form's buttons off the bottom of the screen.
  */
-const OPTION_ROW_BOX = 'border py-1 leading-5';
+const OPTION_ROW_BOX = 'border py-1.5 leading-5';
 
 /** Counter for generating unique keys for draft options. */
 let nextKey = 0;
@@ -109,7 +113,7 @@ interface PollSetupProps {
    */
   submitDisabledReason?: string;
   /**
-   * Optional destructive secondary action rendered next to Cancel —
+   * Optional destructive secondary action, at the other end from Cancel —
    * "Dismiss request" for a reviewing chair, "Withdraw" for the requester.
    */
   secondaryAction?: { label: string; onClick: () => void; unavailable?: Unavailable };
@@ -259,10 +263,9 @@ export function PollSetup({
 
   return (
     <form onSubmit={handleSubmit} className="p-6">
-      {/* Header: title + close (✕). Cancel lives here, not in the footer,
-          so the footer's rightmost button is always the "continue" action.
-          Focus starts on the title. */}
-      <DialogHeader title={heading} onClose={onCancel} />
+      {/* Focus starts on the title, not in the topic below it, where a stray
+          Enter would start the poll. */}
+      <DialogHeader title={heading} />
       {notice && (
         <div
           role="status"
@@ -295,7 +298,7 @@ export function PollSetup({
         placeholder="Poll topic (optional)"
         aria-label="Poll topic"
         maxLength={MAX_POLL_TOPIC_LENGTH}
-        className={`${textField} block w-full px-2 py-1 mb-3`}
+        className={`${textField} ${fieldSize} block w-full mb-3`}
       />
 
       {/* Selection mode */}
@@ -329,7 +332,7 @@ export function PollSetup({
               placeholder="Label"
               aria-label="Option label"
               maxLength={MAX_POLL_OPTION_LABEL_LENGTH}
-              className={`${OPTION_ROW_BOX} border-field rounded-control px-2 text-sm flex-1 min-w-0
+              className={`${OPTION_ROW_BOX} border-field rounded-control px-2 text-sm flex-1 min-w-0 max-sm:text-base
                          dark:bg-stone-700 dark:text-stone-100 contrast-more:dark:bg-stone-900`}
             />
 
@@ -340,7 +343,7 @@ export function PollSetup({
               unavailable={
                 options.length <= MIN_POLL_OPTIONS ? `A poll needs at least ${MIN_POLL_OPTIONS} options` : undefined
               }
-              className="my-px pointer-coarse:-my-0.75"
+              className="my-0.75 pointer-coarse:-my-px"
               aria-label="Remove option"
             />
           </div>
@@ -394,9 +397,10 @@ export function PollSetup({
       <DialogError error={error} />
 
       {/* Footer: destructive secondary action (if any) on the left, the
-          primary "continue" action furthest right. Any disabled-reason
-          note sits between them. */}
-      <div className="flex items-center gap-3 border-t border-stone-100 dark:border-stone-700 pt-3">
+          primary "continue" action furthest right, after Cancel. Any
+          disabled-reason note sits between them. Where they don't all fit on 1
+          line, as on a phone, Cancel stays beside the primary action. */}
+      <div className="flex flex-wrap items-center gap-3 border-t border-stone-100 dark:border-stone-700 pt-3">
         {secondaryAction && (
           <ActionButton
             onClick={secondaryAction.onClick}
@@ -409,19 +413,26 @@ export function PollSetup({
           </ActionButton>
         )}
         {submitDisabledReason && (
-          <p className="ml-auto text-xs text-right text-stone-500 dark:text-stone-400">{submitDisabledReason}</p>
+          <p className="flex-1 basis-32 text-right text-xs text-stone-500 dark:text-stone-400">
+            {submitDisabledReason}
+          </p>
         )}
-        <ActionButton
-          type="submit"
-          unavailable={
-            disconnected ??
-            submitDisabledReason ??
-            (validOptions.length < MIN_POLL_OPTIONS ? `Give at least ${MIN_POLL_OPTIONS} options a label` : undefined)
-          }
-          className={`${primaryButton} px-4 py-1.5 ${submitDisabledReason ? '' : 'ml-auto'}`}
-        >
-          {submitLabel}
-        </ActionButton>
+        <div className="ml-auto flex items-center gap-3">
+          <button type="button" onClick={onCancel} className={textButton}>
+            Cancel
+          </button>
+          <ActionButton
+            type="submit"
+            unavailable={
+              disconnected ??
+              submitDisabledReason ??
+              (validOptions.length < MIN_POLL_OPTIONS ? `Give at least ${MIN_POLL_OPTIONS} options a label` : undefined)
+            }
+            className={`${primaryButton} px-4 py-1.5`}
+          >
+            {submitLabel}
+          </ActionButton>
+        </div>
       </div>
     </form>
   );

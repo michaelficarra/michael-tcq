@@ -1,0 +1,318 @@
+import { test, expect, type Locator } from './fixtures.js';
+import {
+  addAgendaItem,
+  addQueueEntry,
+  agendaRows,
+  chooseAgendaFile,
+  chooseChairAction,
+  chooseFromQueueMenu,
+  chooseMenuAction,
+  createMeeting,
+  createStartedMeeting,
+  entryAction,
+  goToAgendaTab,
+  openManageChairs,
+  openNewMeeting,
+  openStartDialog,
+  waitForHomePage,
+} from './helpers.js';
+
+/**
+ * What every dialog and form has in common, whichever component draws it: the
+ * height of its fields, the space around their labels and hints and below its
+ * title, and the 1 way out that it offers.
+ */
+
+// A dialog grows as it opens, unless the user prefers less motion, and would
+// be measured on the way.
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+/** A field, as it is laid out, in CSS px. */
+interface FieldLayout {
+  /** What the field is called. */
+  name: string;
+  height: number;
+  /** Its text's size. */
+  text: number;
+  /** For a field with a label above it: the label's text size, and the gap between the 2. */
+  label?: { text: number; gap: number };
+  /** For a field with a hint below it: the hint's text size, and the gap between the 2. */
+  hint?: { text: number; gap: number };
+}
+
+/** The layout of every text field and list of choices in `form`. */
+function fieldsOf(form: Locator): Promise<FieldLayout[]> {
+  return form.evaluate((root) => {
+    const round = (px: number) => Math.round(px * 100) / 100;
+    const textSize = (el: Element) => round(parseFloat(getComputedStyle(el).fontSize));
+    const fields = root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+      'input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, select',
+    );
+    return [...fields].map((field) => {
+      // The border of a field that holds chips too is around them all.
+      const bordered = getComputedStyle(field).borderTopWidth === '0px' ? field.parentElement! : field;
+      const { top, bottom, height } = bordered.getBoundingClientRect();
+      const label = field.labels?.[0];
+      const hint = (field.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id))
+        .find((el) => el !== null && el.getBoundingClientRect().top >= bottom);
+      return {
+        name: field.getAttribute('aria-label') ?? label?.textContent.trim() ?? '',
+        height: round(height),
+        text: textSize(field),
+        ...(label && { label: { text: textSize(label), gap: round(top - label.getBoundingClientRect().bottom) } }),
+        ...(hint && { hint: { text: textSize(hint), gap: round(hint.getBoundingClientRect().top - bottom) } }),
+      };
+    });
+  });
+}
+
+/** The space between the title that heads `dialog` and whatever is first below it. */
+function gapBelowTitle(dialog: Locator): Promise<number> {
+  return dialog.evaluate((root) => {
+    const { bottom } = root.querySelector('h2')!.getBoundingClientRect();
+    const tops = [...root.querySelectorAll('*')]
+      .map((el) => el.getBoundingClientRect())
+      .filter(({ top, height }) => height > 1 && top >= bottom)
+      .map(({ top }) => top);
+    return Math.round((Math.min(...tops) - bottom) * 100) / 100;
+  });
+}
+
+/** What a 1-line field measures at a computer, with any label and hint that it has. */
+const AT_A_COMPUTER = {
+  field: { height: 34, text: 14 },
+  label: { text: 14, gap: 6 },
+  hint: { text: 12, gap: 8 },
+};
+
+/** Check `form`'s fields, which must be those `named`, against `AT_A_COMPUTER`. A `tall` one starts with several lines. */
+async function expectFields(form: Locator, named: { name: string; label?: boolean; hint?: boolean; tall?: boolean }[]) {
+  const { field, label, hint } = AT_A_COMPUTER;
+  await expect
+    .poll(() => fieldsOf(form))
+    .toEqual(
+      named.map((expected) => ({
+        name: expected.name,
+        ...field,
+        ...(expected.tall && { height: expect.any(Number) }),
+        ...(expected.label && { label }),
+        ...(expected.hint && { hint }),
+      })),
+    );
+}
+
+/**
+ * Check the dialog that `open` opens, then leave it by its 1 way out: Cancel or
+ * Done at its foot, or, for one with nothing to confirm, the ✕ named Close at its
+ * top. The focus then goes back to `opener`, if it is a button that opened it.
+ */
+async function expectDialog(
+  opener: Locator | null,
+  dialog: Locator,
+  { wayOut, check }: { wayOut: 'Cancel' | 'Done' | 'Close'; check?: () => Promise<void> },
+) {
+  // The first poll form to open is loaded only then.
+  await expect(dialog.getByRole('heading').first()).toBeVisible();
+  expect(await gapBelowTitle(dialog)).toBe(12);
+  await check?.();
+  const waysOut = dialog.getByRole('button', { name: /^(Cancel|Done|Close)$/ });
+  await expect(waysOut).toHaveAccessibleName(wayOut);
+  await waysOut.click();
+  await expect(dialog).not.toBeVisible();
+  if (opener) await expect(opener).toBeFocused();
+}
+
+test.describe('At a computer', () => {
+  test('the dialogs of a meeting that is under way agree on their layout', async ({ page }) => {
+    await createStartedMeeting(page);
+    await addQueueEntry(page, 'Clarifying Question', 'Why?');
+    await addQueueEntry(page, 'New Topic', 'An entry');
+    const dialog = (name: string) => page.getByRole('dialog', { name, exact: true });
+
+    const title = page.getByRole('button', { name: 'E2E plenary, rename meeting' });
+    await title.click();
+    await expectDialog(title, dialog('Rename meeting'), {
+      wayOut: 'Cancel',
+      check: () => expectFields(dialog('Rename meeting'), [{ name: 'Meeting title', label: true, hint: true }]),
+    });
+
+    const createPoll = page.getByRole('button', { name: 'Create poll' });
+    await createPoll.click();
+    await expectDialog(createPoll, dialog('Create poll'), {
+      wayOut: 'Cancel',
+      check: () =>
+        expectFields(dialog('Create poll'), [
+          { name: 'Poll topic' },
+          ...Array.from({ length: 7 }, () => ({ name: 'Option label' })),
+        ]),
+    });
+
+    const entry = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last();
+    await entryAction(entry, 'Move to…');
+    await expectDialog(entry.getByRole('button', { name: 'Actions for: An entry' }), dialog('Move An entry'), {
+      wayOut: 'Cancel',
+      check: () => expectFields(dialog('Move An entry'), [{ name: 'Position', label: true }]),
+    });
+
+    const advance = page.getByRole('button', { name: 'Conclude meeting' });
+    await advance.click();
+    await expectDialog(advance, dialog('Confirm agenda advancement'), {
+      wayOut: 'Cancel',
+      check: () =>
+        expectFields(dialog('Confirm agenda advancement'), [
+          { name: 'Conclusion (optional)', label: true, hint: true, tall: true },
+        ]),
+    });
+
+    // A setting's name is beside its field, not above it.
+    const menu = page.getByRole('button', { name: 'Open menu' });
+    for (const [item, name] of [
+      ['Preferences', 'Preferences'],
+      ['Share', 'Invite people'],
+    ]) {
+      await menu.click();
+      await page.getByRole('menuitem', { name: item }).click();
+      await expectDialog(menu, dialog(name), { wayOut: 'Close' });
+    }
+    await page.keyboard.press('?');
+    await expectDialog(null, dialog('Keyboard shortcuts'), { wayOut: 'Close' });
+  });
+
+  test('so do the dialogs and forms of the Agenda tab', async ({ page }) => {
+    await createMeeting(page);
+    await addAgendaItem(page, 'First');
+    await addAgendaItem(page, 'Second');
+    const tab = page.getByRole('tabpanel', { name: 'Agenda' });
+    const dialog = (name: string) => page.getByRole('dialog', { name, exact: true });
+
+    await openManageChairs(page);
+    await expectDialog(page.getByRole('button', { name: 'Manage chairs' }), dialog('Chairs'), {
+      wayOut: 'Done',
+      check: () => expectFields(dialog('Chairs'), [{ name: 'Add a chair', label: true }]),
+    });
+
+    const actions = page.getByRole('button', { name: 'Actions for Second', exact: true });
+    await chooseMenuAction(page, 'Actions for Second', 'Add saved queue…');
+    await expectDialog(actions, dialog('Add saved queue'), {
+      wayOut: 'Cancel',
+      check: () =>
+        expectFields(dialog('Add saved queue'), [
+          { name: 'Queue entries, one per line', label: true, hint: true, tall: true },
+        ]),
+    });
+
+    const startMeeting = page.getByRole('button', { name: 'Start meeting' });
+    await openStartDialog(page);
+    await expectDialog(startMeeting, dialog('Start meeting'), { wayOut: 'Cancel' });
+
+    const importing = await chooseAgendaFile(page, [{ type: 'topic', name: 'Third' }]);
+    expect(await gapBelowTitle(importing)).toBe(12);
+    await importing.getByRole('button', { name: 'Cancel' }).click();
+
+    await chooseMenuAction(page, 'Actions for Second', 'Edit');
+    await expectFields(agendaRows(page).last().locator('form'), [
+      { name: 'Agenda item name' },
+      { name: 'Presenters' },
+      { name: 'Estimate in minutes' },
+    ]);
+    await page.keyboard.press('Escape');
+
+    await chooseMenuAction(page, 'More ways to add', 'Add session');
+    await expectFields(tab.getByRole('form', { name: 'New session' }), [
+      { name: 'Session name' },
+      { name: 'Capacity' },
+    ]);
+    await page.keyboard.press('Escape');
+
+    await chooseMenuAction(page, 'More ways to add', 'Import from URL…');
+    await expectFields(tab.locator('form', { has: page.getByLabel('Agenda markdown URL') }), [
+      { name: 'Agenda markdown URL' },
+    ]);
+  });
+
+  test('so do a topic being written, a saved topic, and the form for restoring a queue', async ({ page }) => {
+    await createStartedMeeting(page);
+
+    await page.getByRole('button', { name: 'New Topic', exact: true }).click();
+    const topic = page.getByRole('textbox', { name: 'Topic description' });
+    await expect(topic).toBeFocused();
+    await expectFields(page.locator('form', { has: topic }), [{ name: 'Topic description' }]);
+    await page.keyboard.press('Escape');
+
+    await chooseFromQueueMenu(page, 'Restore queue');
+    const restore = page.getByRole('textbox', { name: /^Paste queue items/ });
+    await expectFields(page.getByRole('tabpanel', { name: 'Queue' }), [
+      { name: 'Paste queue items (one per line: "Type: topic")', label: true, tall: true },
+    ]);
+    await expect(restore).toBeFocused();
+
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await page.getByRole('menuitem', { name: 'Preferences' }).click();
+    const preferences = page.getByRole('dialog', { name: 'Preferences' });
+    await preferences.getByRole('button', { name: 'Add saved topic' }).click();
+    await expect(preferences.getByRole('textbox', { name: 'Saved topic text' }).last()).toBeFocused();
+    const heights = (await fieldsOf(preferences)).map(({ height }) => height);
+    expect(heights.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(heights)).toEqual(new Set([34]));
+  });
+
+  test('so does New meeting, on the home page', async ({ page }) => {
+    await page.goto('/');
+    await waitForHomePage(page);
+    const popover = await openNewMeeting(page);
+    await expectDialog(page.getByRole('button', { name: 'New meeting' }), popover, {
+      wayOut: 'Cancel',
+      check: () => expectFields(popover, [{ name: 'Title (optional)', label: true, hint: true }]),
+    });
+  });
+});
+
+test.describe('On a phone', () => {
+  // What Safari's own bars leave of an iPhone's screen.
+  test.use({ viewport: { width: 390, height: 664 } });
+
+  // With smaller text, iOS zooms the page into a field as it takes the focus.
+  test('fields are taller, with larger text', async ({ page }) => {
+    const expectTallFields = async (form: Locator) => {
+      await expect(form).toBeVisible();
+      const fields = await fieldsOf(form);
+      expect(fields.length).toBeGreaterThan(0);
+      for (const { name, height, text } of fields)
+        expect({ name, height, text }).toEqual({ name, height: 42, text: 16 });
+    };
+
+    await page.goto('/');
+    await waitForHomePage(page);
+    await expectTallFields(await openNewMeeting(page));
+
+    await createStartedMeeting(page);
+    const dialog = (name: string) => page.getByRole('dialog', { name, exact: true });
+    const dismiss = async (form: Locator) => {
+      await page.keyboard.press('Escape');
+      await expect(form).not.toBeVisible();
+    };
+
+    await page.getByRole('button', { name: 'E2E plenary, rename meeting' }).click();
+    await expectTallFields(dialog('Rename meeting'));
+    await dismiss(dialog('Rename meeting'));
+
+    await goToAgendaTab(page);
+    await chooseMenuAction(page, 'More ways to add', 'Add session');
+    await expectTallFields(dialog('New session'));
+    await dismiss(dialog('New session'));
+    await expectTallFields(await openManageChairs(page));
+  });
+
+  test('a poll’s options are no taller than at a computer, so that Start poll is in view', async ({ page }) => {
+    await createStartedMeeting(page);
+    await chooseChairAction(page, 'Create poll');
+    const form = page.getByRole('dialog', { name: 'Create poll' });
+    await expect(form.getByRole('button', { name: 'Start poll' })).toBeInViewport({ ratio: 1 });
+    expect(await fieldsOf(form)).toEqual([
+      { name: 'Poll topic', height: 42, text: 16 },
+      ...Array.from({ length: 7 }, () => ({ name: 'Option label', height: 34, text: 16 })),
+    ]);
+  });
+});

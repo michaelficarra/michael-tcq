@@ -7,7 +7,7 @@
 
 import { MAX_CONCLUSION_LENGTH } from '@tcq/shared';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
-import { phoneField, textField } from '../lib/inputStyles.js';
+import { fieldSize, textField } from '../lib/inputStyles.js';
 
 interface ConclusionFieldProps {
   value: string;
@@ -34,8 +34,7 @@ export function ConclusionField({ value, onChange, describedBy, sectionHeadingId
       placeholder="What was decided or concluded for this item?"
       rows={3}
       // Grows with its text, where the browser can do that by itself.
-      className={`${textField} ${phoneField} field-sizing-content max-h-96 min-h-18 w-full bg-white px-3 py-2
-                  max-sm:resize-none`}
+      className={`${textField} ${fieldSize} field-sizing-content max-h-96 min-h-18 w-full bg-white max-sm:resize-none`}
     />
   );
 }

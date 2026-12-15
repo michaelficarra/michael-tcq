@@ -20,7 +20,7 @@ import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useLastShown } from '../hooks/useLastShown.js';
-import { dialogTitleFocus, useOpenInTurn } from '../hooks/useNativeDialog.js';
+import { useOpenInTurn } from '../hooks/useNativeDialog.js';
 import {
   alreadyOnAgenda,
   countEntries,
@@ -34,6 +34,7 @@ import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { DialogError } from './DialogError.js';
+import { DialogHeader } from './DialogHeader.js';
 
 /** The dialog's title, and its accessible name. */
 const TITLE = 'Import agenda';
@@ -177,9 +178,7 @@ function Choices({ entries, agenda, choices, onChoose, sentWith, error, summaryI
 
   return (
     <form onSubmit={handleSubmit}>
-      <h2 {...dialogTitleFocus} className="mb-2 text-lg font-semibold text-stone-800 outline-none dark:text-stone-200">
-        {TITLE}
-      </h2>
+      <DialogHeader title={TITLE} />
       <p id={summaryId} className="mb-3 text-sm text-pretty text-stone-600 dark:text-stone-300">
         <strong className="font-semibold text-stone-800 dark:text-stone-100">{lead}</strong> {rest}
       </p>
