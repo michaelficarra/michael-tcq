@@ -445,9 +445,12 @@ const LogSectionView = memo(function LogSectionView({
       aria-labelledby={headingId}
       // Sections stand apart by margins, with a rule midway, so that the one
       // before is out of view once a link has scrolled to this one. The first
-      // of a group leaves its session's heading in view.
+      // of a group leaves its session's heading in view. What then comes first
+      // is as far from the top as the start of a page is.
       className={`break-inside-avoid border-stone-200 outline-none dark:border-stone-700 ${
-        headsGroup ? 'scroll-mt-15' : 'mt-5 scroll-mt-1 border-t pt-5'
+        headsGroup
+          ? 'scroll-mt-[calc(var(--spacing-page)+9*var(--spacing))]'
+          : 'mt-5 scroll-mt-[calc(var(--spacing-page)-5*var(--spacing))] border-t pt-5'
       }`}
     >
       <div className="flex flex-wrap break-after-avoid items-baseline justify-between gap-x-4 gap-y-1">

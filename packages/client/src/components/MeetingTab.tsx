@@ -16,15 +16,19 @@
  * While the meeting is presented, a tab with a layout for a room shows that
  * instead (`stage`). Its contents then count as hidden, and so are there only
  * while they hold a draft, which presenting doesn't lose.
+ *
+ * The panel is a page of the app, with the padding that every page has, except
+ * around a stage, which has its own (see `PageContent`).
  */
 
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { TabDraftsProvider, useHasTabDrafts, useTabHidden } from '../contexts/TabDraftsContext.js';
 import { TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
 import { TabBoundary } from './ErrorBoundary.js';
+import { PageContent } from './PageFrame.js';
 
-interface MeetingTabProps extends Omit<HTMLAttributes<HTMLDivElement>, 'id' | 'role' | 'hidden'> {
+interface MeetingTabProps extends Omit<ComponentProps<typeof PageContent>, 'id' | 'role' | 'hidden'> {
   tab: Tab;
   /** Whether another tab is shown. */
   hidden: boolean;
@@ -34,17 +38,24 @@ interface MeetingTabProps extends Omit<HTMLAttributes<HTMLDivElement>, 'id' | 'r
 }
 
 /** The panel of `tab`, with any other attributes for it, and its contents. */
-export function MeetingTab({ tab, hidden, stage, children, ...panel }: MeetingTabProps) {
+export function MeetingTab({ tab, hidden, stage, layout, children, ...panel }: MeetingTabProps) {
   const staged = stage !== undefined;
   return (
-    <div id={`panel-${tab}`} role="tabpanel" aria-label={TAB_LABELS[tab]} hidden={hidden} {...panel}>
+    <PageContent
+      id={`panel-${tab}`}
+      role="tabpanel"
+      aria-label={TAB_LABELS[tab]}
+      hidden={hidden}
+      layout={staged ? 'fill' : layout}
+      {...panel}
+    >
       {/* Before the contents, with which it can share element IDs (the now
           card's headings): a label refers to the first element with its ID. */}
       {staged && !hidden && <TabBoundary>{stage}</TabBoundary>}
       <TabDraftsProvider hidden={hidden || staged}>
         <TabContents staged={staged}>{children}</TabContents>
       </TabDraftsProvider>
-    </div>
+    </PageContent>
   );
 }
 

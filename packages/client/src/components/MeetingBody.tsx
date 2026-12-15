@@ -282,8 +282,7 @@ function MeetingBodyContents({
           tab="agenda"
           hidden={activeTab !== 'agenda'}
           stage={presenting ? <PresentedAgenda /> : undefined}
-          // The stage fills the page's scroller, and scrolls within itself.
-          className={presenting ? 'h-full' : 'tcq-poll-card-room p-4 sm:p-6'}
+          className={presenting ? '' : 'tcq-poll-card-room'}
         >
           <AgendaPanel loggedItemIds={loggedItemIds} />
         </MeetingTab>
@@ -305,7 +304,8 @@ function MeetingBodyContents({
           // own content in an inner element, beside which the agenda scrolls
           // on its own, and over the top of which the now strip is positioned
           // (hence `relative`) without scrolling away with it.
-          className="relative h-full flex"
+          layout="fill"
+          className="relative flex"
           {...queueLock}
         >
           <QueuePanel ref={queuePanelRef} agendaBeside={agendaBeside} log={log} pollRequestGuard={pollRequestGuard} />
@@ -316,15 +316,12 @@ function MeetingBodyContents({
         <MeetingTab
           tab="log"
           hidden={activeTab !== 'log'}
-          className="tcq-poll-card-room mx-auto max-w-3xl p-4 lg:has-[nav]:max-w-[68.5rem] sm:p-6 print:max-w-none! print:p-0"
+          layout="column"
+          className="tcq-poll-card-room lg:has-[nav]:max-w-[68.5rem] print:max-w-none! print:p-0"
         >
           <LogPanel log={log} status={logStatus} presenting={presenting} />
         </MeetingTab>
-        <MeetingTab
-          tab="help"
-          hidden={activeTab !== 'help'}
-          className="tcq-poll-card-room p-4 sm:p-6 max-w-3xl mx-auto"
-        >
+        <MeetingTab tab="help" hidden={activeTab !== 'help'} layout="column" className="tcq-poll-card-room">
           <HelpPanel showChairHelp={isChair} />
         </MeetingTab>
       </main>

@@ -57,6 +57,25 @@
 }
 
 /*
+ * What every page is framed by (see PageFrame), as steps of the spacing scale:
+ * the height of the bar along the top, its border included, as in `h-top-bar`,
+ * and how far a page's content starts from the bar and from the sides of the
+ * window, as in `p-page`. Both are smaller on phones. The presentation stage,
+ * which has no bar and a padding of its own, has no use for either.
+ */
+@theme {
+  --spacing-top-bar: 3rem;
+  --spacing-page: 1rem;
+}
+
+:root {
+  @variant sm {
+    --spacing-top-bar: 3.5rem;
+    --spacing-page: 1.5rem;
+  }
+}
+
+/*
  * The colours of borders and dividers, which Tailwind's `border-*` and
  * `divide-*` utilities read ahead of the ramps below. A stop such as
  * stone-200 is both a thin line and a broad fill, and needs to be a strong

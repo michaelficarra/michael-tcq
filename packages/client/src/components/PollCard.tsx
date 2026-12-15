@@ -69,10 +69,11 @@ function OpenPollCard({ cameFromRef, ...contents }: OpenPollCardProps) {
 
   return (
     // The card's place, whose padding is the gaps, and lets clicks through to
-    // the tab. The 6rem is for the nav bar and the gaps, in which a toast fits
-    // above the tallest card. Every tab but Queue has the points of order and
-    // the speaker strip below the nav bar, which the card mustn't cover either.
-    <div ref={placeRef} className="pointer-events-none absolute right-6 bottom-0 w-88 py-4">
+    // the tab. The tallest card leaves room for the top bar and 2.5rem, for the
+    // gaps, in all of which a toast fits above it. Every tab but Queue has the
+    // points of order and the speaker strip below the top bar, which the card
+    // mustn't cover either.
+    <div ref={placeRef} className="pointer-events-none absolute right-page bottom-0 w-88 py-4">
       <section
         aria-label={closed ? 'Closed poll' : 'Active poll'}
         onFocus={(e) => {
@@ -82,8 +83,8 @@ function OpenPollCard({ cameFromRef, ...contents }: OpenPollCardProps) {
           }
         }}
         className="pointer-events-auto flex
-                   max-h-[calc(100dvh-6rem-var(--tcq-top-strips-height,0px)-var(--tcq-dock-height,0px))] flex-col
-                   overflow-y-auto rounded-panel border border-stone-200 bg-white shadow-xl transition-[opacity,translate]
+                   max-h-[calc(100dvh-var(--spacing-top-bar)-2.5rem-var(--tcq-top-strips-height,0px)-var(--tcq-dock-height,0px))]
+                   flex-col overflow-y-auto rounded-panel border border-stone-200 bg-white shadow-xl transition-[opacity,translate]
                    duration-200 ease-out motion-reduce:transition-none dark:border-stone-700 dark:bg-stone-900
                    dark:shadow-stone-950/50 starting:translate-y-2 starting:opacity-0"
       >

@@ -40,6 +40,7 @@ import { queuedEntries } from '../lib/queueLayout.js';
 import { AgendaBeside } from './AgendaBeside.js';
 import { NowCard } from './NowCard.js';
 import { NOW_STRIP_HEIGHT_PX, NowStrip } from './NowStrip.js';
+import { PageContent } from './PageFrame.js';
 import { PointOfOrderOverlay, pointOfOrderLinesHeight, PointsOfOrderCard } from './PointsOfOrder.js';
 import { PollRequests } from './PollRequests.js';
 import { RestoreQueueForm } from './RestoreQueueForm.js';
@@ -163,10 +164,10 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: 
           It is `relative` so that it clips the entries' absolutely positioned
           (`sr-only`) text, which would otherwise hang below it and make the
           page's own scroller scroll too. */}
-        <div
+        <PageContent
           ref={setScroller}
           data-tab-scroller=""
-          className="tcq-poll-card-room relative flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-6"
+          className="tcq-poll-card-room relative flex-1 min-h-0 overflow-y-auto space-y-6"
           style={{ scrollPaddingTop: mostPinned > 0 ? mostPinned + PINNED_GAP_PX : undefined }}
         >
           <PointsOfOrderCard />
@@ -208,7 +209,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: 
               )}
             </section>
           )}
-        </div>
+        </PageContent>
       </div>
     </>
   );

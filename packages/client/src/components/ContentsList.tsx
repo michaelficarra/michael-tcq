@@ -39,9 +39,13 @@ interface ContentsListProps {
   children: ReactNode;
 }
 
-/** How the list sits beside the document. The heights are those of whatever is above and below the tab. */
+/**
+ * How the list sits beside the document. It stays where it starts, as far from
+ * the top as every page does, and ends at least twice as far from the bottom.
+ * The other heights are those of whatever is above and below the page.
+ */
 const BESIDE_DOCUMENT =
-  'md:sticky md:top-6 md:max-h-[calc(100dvh-8rem-var(--tcq-top-strips-height,0px)-var(--tcq-dock-height,0px))] ' +
+  'md:sticky md:top-page md:max-h-[calc(100dvh-3*var(--spacing-page)-var(--spacing-top-bar)-var(--tcq-top-strips-height,0px)-var(--tcq-dock-height,0px))] ' +
   'md:self-start md:overflow-y-auto';
 /** How it fills a `ContentsSheet` below the title. Scrolling past either end leaves the document where it is. */
 const IN_SHEET = 'min-h-0 overflow-y-auto overscroll-contain pb-2';

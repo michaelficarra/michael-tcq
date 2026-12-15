@@ -78,7 +78,7 @@ function SpeakerLine({ meeting }: { meeting: MeetingState }) {
 }
 
 /**
- * What a strip says, with the strip's padding. It fills the strip, so that the
+ * What a strip says, in line with the page below. It fills the strip, so that the
  * teal edge and tint that mark the viewer's own turn do too, as does any tint
  * that `className` gives it.
  */
@@ -87,8 +87,8 @@ function StripContent({ className = '', children }: { className?: string; childr
   return (
     <div
       data-own-turn={isOwnTurn || undefined}
-      className={`flex flex-1 flex-col justify-center gap-0.5 px-4 sm:px-6 ${
-        isOwnTurn ? `${ownTurn} pl-3.25 sm:pl-5.25` : ''
+      className={`flex flex-1 flex-col justify-center gap-0.5 px-page ${
+        isOwnTurn ? `${ownTurn} pl-[calc(var(--spacing-page)-3px)]` : ''
       } ${className}`}
     >
       {children}

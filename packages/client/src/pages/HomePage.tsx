@@ -27,6 +27,7 @@ import { HelpPanel } from '../components/HelpPanel.js';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts.js';
 import { JoinMeetingForm } from '../components/JoinMeetingForm.js';
 import { PlusIcon } from '../components/icons.js';
+import { PageFrame, PageMain } from '../components/PageFrame.js';
 import { TabLink } from '../components/TabLink.js';
 import { TopBar } from '../components/TopBar.js';
 import { Logo } from '../components/Logo.js';
@@ -115,10 +116,10 @@ export function HomePage() {
   );
 
   return (
-    <div className="h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 text-stone-900 dark:text-stone-100">
+    <PageFrame className="text-stone-900 dark:text-stone-100">
       <TopBar rowRef={rowRef} className="gap-3 sm:gap-6">
         {/* Branding */}
-        <span className="shrink-0 flex items-center py-3">
+        <span className="shrink-0 flex items-center">
           <Logo hideText={isShort('wordmark')} />
         </span>
 
@@ -154,16 +155,16 @@ export function HomePage() {
         </div>
       </TopBar>
 
-      <main className="flex-1 overflow-y-auto min-h-0">
+      <PageMain layout="column">
         {visibleTab === 'home' && <HomeTabContent />}
         {visibleTab === 'admin' && <AdminTab />}
-        {visibleTab === 'help' && <HelpTab />}
-      </main>
+        {visibleTab === 'help' && <HelpPanel showChairHelp={true} />}
+      </PageMain>
 
       {/* Registers the tab shortcuts plus the app-wide General group (`?` and
           `,`), and renders the help dialogue. */}
       <KeyboardShortcuts pageShortcuts={shortcuts} />
-    </div>
+    </PageFrame>
   );
 }
 
@@ -176,14 +177,14 @@ export function HomePage() {
  */
 function HomeTabContent() {
   return (
-    <div className="p-6 max-w-3xl mx-auto">
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+    <>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <JoinMeetingForm />
         <span className="hidden sm:inline text-sm text-stone-500 dark:text-stone-400">or</span>
         <NewMeetingButton />
       </div>
       <MyMeetingsPanel />
-    </div>
+    </>
   );
 }
 
@@ -191,21 +192,10 @@ function HomeTabContent() {
 
 function AdminTab() {
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="space-y-8">
       <AdminPanel />
       <PremiumUsersPanel />
       <DiagnosticsPanel />
-    </div>
-  );
-}
-
-// -- Help tab --
-
-/** The user guide, with the width and padding that a meeting's Help tab gives it (see MeetingBody). */
-function HelpTab() {
-  return (
-    <div className="p-4 sm:p-6 max-w-3xl mx-auto">
-      <HelpPanel showChairHelp={true} />
     </div>
   );
 }

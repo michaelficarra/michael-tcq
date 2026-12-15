@@ -136,9 +136,9 @@ export function NavBar({ activeTab, onTabChange, onShare, onPresent, compact = f
           titleYields ? '' : 'shrink-0 group-has-[[role=combobox]]/row:shrink'
         }`}
       >
-        {/* As with the tabs, the logo draws the link's focus ring, which the
-              bar would otherwise clip. */}
-        <Link to="/" className="group flex items-center py-3 focus-visible:outline-none">
+        {/* As with the tabs, the link spans the bar's height, and the logo
+              draws its focus ring, which the bar would otherwise clip. */}
+        <Link to="/" className="group flex items-center self-stretch focus-visible:outline-none">
           <Logo hideText className="text-xl sm:text-2xl rounded-control group-focus-visible:focus-ring" />
         </Link>
         <MeetingTitle />
