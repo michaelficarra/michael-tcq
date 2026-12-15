@@ -200,11 +200,15 @@ export function useMeetingNotifications(): void {
       }
     }
 
-    // 4. A point of order has been raised by someone other than you.
+    // 4. A point of order has been raised by someone other than you, since the
+    //    meeting last changed here. One that is new to this page can be older:
+    //    only chairs see those that are up while the meeting has concluded, and
+    //    if it is then continued, everyone is sent them.
     if (notificationPrefs.onPointOfOrder) {
       const prevIds = new Set(prev.pointsOfOrder?.map(({ id }) => id));
       for (const point of meeting.pointsOfOrder ?? []) {
         if (prevIds.has(point.id) || point.userId === me) continue;
+        if (point.raisedAt <= prev.operational.lastActivityTime) continue;
         const body = summaryOf(meeting, point, point.reason);
         notify(meeting.id, `point-of-order:${point.id}`, 'Point of order', body);
       }
