@@ -6058,6 +6058,40 @@ describe('Socket.IO integration', () => {
     });
   });
 
+  describe('a change that isn’t made', () => {
+    // A chair on 2 devices, who signed in on the other one before changing
+    // their name.
+    const renamed = { ...TEST_USER, name: 'New Name' };
+    const observer = githubUser({ id: 2, login: 'observer', name: '', organisation: '' });
+
+    it.each([
+      ['a conclusion saved as it was', 'conclusion:edit', { conclusion: 'Freeze in June' }, { ok: true }],
+      ['a conclusion edit that is refused', 'conclusion:edit', { latestId: 'stale', conclusion: 'No' }, { ok: false }],
+      ['an advance that is refused', 'meeting:nextAgendaItem', { nextItemId: 'no-such-item' }, { ok: false }],
+    ] as const)('leaves everyone with the same record of its sender, for %s', async (_, event, payload, answer) => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
+      const finishedId = finishCurrentItem(ctx.meetingManager, meeting.id, 'Freeze in June');
+      const before = await joinMeeting(meeting.id);
+      const since = await joinMeeting(meeting.id, renamed);
+      const watching = await joinWithSurrogate(meeting.id, observer);
+      const inStep = () => expect(normalise(watching.surrogate.state)).toEqual(normalise(meeting));
+      // Whatever they did last says what they are called.
+      const options = ['👍', '👎'].map((emoji) => ({ emoji, label: emoji }));
+      expect(await before.emitWithAck('poll:start', { topic: '', options })).toEqual({ ok: true });
+      await vi.waitFor(inStep);
+      expect(meeting.users[CHAIR].name).toBe(TEST_USER.name);
+
+      const { agendaItemId: currentAgendaItemId = null } = meeting.current;
+      const sent =
+        event === 'conclusion:edit'
+          ? since.emitWithAck(event, { finishedId, latestId: finishedId, ...payload })
+          : since.emitWithAck(event, { currentAgendaItemId, ...payload });
+      expect(await sent).toMatchObject(answer);
+      await vi.waitFor(inStep);
+    });
+  });
+
   describe('meeting:setTitle', () => {
     it('a chair sets the title, trimmed, and every client receives the delta', async () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
