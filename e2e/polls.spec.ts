@@ -462,6 +462,17 @@ test.describe('The running poll’s layout', () => {
     for (const name of ['Copy results', 'Stop poll']) {
       expect(await top(poll.getByRole('button', { name }))).toBeGreaterThan(await bottom(options));
     }
+    // The outlined button and the filled one line up. They are measured
+    // together, as the poll may still be sliding into place.
+    const [copy, stop] = await poll.evaluate((el) =>
+      ['Copy results', 'Stop poll'].map((label) => {
+        const button = [...el.querySelectorAll('button')].find(({ textContent }) => textContent === label)!;
+        const { top, bottom } = button.getBoundingClientRect();
+        return { top, bottom };
+      }),
+    );
+    expect(copy.top).toBeCloseTo(stop.top, 1);
+    expect(copy.bottom).toBeCloseTo(stop.bottom, 1);
     expect(await pollScrollbar(page)).toBe('none');
   });
 
@@ -1382,8 +1393,9 @@ test.describe('Poll requests', () => {
       const review = chairList.getByRole('button', { name: 'Review', exact: true });
       const dismiss = chairList.getByRole('button', { name: 'Dismiss', exact: true });
       await expect(review).toHaveCSS('opacity', '1');
+      // The height of every small button at a computer.
       for (const button of [review, dismiss]) {
-        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(28);
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(26);
       }
 
       // The topic isn't a button of its own, but a click on it opens the

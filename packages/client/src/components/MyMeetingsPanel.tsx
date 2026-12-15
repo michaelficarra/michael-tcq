@@ -18,6 +18,7 @@ import { Link } from 'react-router-dom';
 import { userKey, type MeetingStatus, type MyMeetingSummary } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { usePolled } from '../hooks/usePolled.js';
+import { neutralButton, primaryButton } from '../lib/buttonStyles.js';
 import { sectionHeading } from '../lib/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -211,15 +212,13 @@ function QuietMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
 /**
  * "Rejoin", drawn as a button but hidden from screen readers, because the
  * title's link already covers the whole row. A live meeting's is filled
- * teal; a quiet one's, less urgent, is outlined, at the same height.
- * `className` places it in its row.
+ * teal; a quiet one's, less urgent, is outlined. `className` places it in its
+ * row.
  */
 function RejoinButton({ live, className = '' }: { live: boolean; className?: string }) {
-  const colours = live
-    ? 'bg-teal-700 py-1 text-on-accent'
-    : 'border border-stone-300 bg-white py-[3px] text-label dark:border-stone-600 dark:bg-stone-900';
+  const look = live ? primaryButton : `${neutralButton} bg-white dark:bg-stone-900`;
   return (
-    <span aria-hidden="true" className={`shrink-0 rounded px-3 text-sm font-medium ${colours} ${className}`}>
+    <span aria-hidden="true" className={`shrink-0 ${look} ${className}`}>
       Rejoin
     </span>
   );

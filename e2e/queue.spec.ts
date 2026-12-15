@@ -1877,32 +1877,45 @@ test.describe('The footer in a narrowing window', () => {
     expect(widest.request).toBeGreaterThanOrEqual(widest.saved);
   });
 
-  test('keeps each of its rows to one line, inside the window, at every width', async ({ page }) => {
-    // 640px is the narrowest window that gets the full rows rather than a phone's.
-    for (let width = 900; width >= 640; width -= 20) {
-      await page.setViewportSize({ width, height: 700 });
-      // Retried, as the rows shorten once the browser reports the resize.
-      await expect(async () => {
-        const rows = await page.evaluate(() =>
-          ['Queue entry types', 'Chair controls'].map((name) => {
-            const boxes = [...document.querySelectorAll(`[aria-label="${name}"] button`)].map((button) =>
-              button.getBoundingClientRect(),
-            );
-            const tops = boxes.map((box) => box.top);
-            return {
-              name,
-              spread: Math.max(...tops) - Math.min(...tops),
-              right: Math.max(...boxes.map((box) => box.right)),
-            };
-          }),
-        );
-        for (const { name, spread, right } of rows) {
-          expect(spread, `${name}: spread of tops at ${width}px`).toBeLessThanOrEqual(1);
-          expect(right, `${name}: right edge at ${width}px`).toBeLessThanOrEqual(width);
-        }
-      }).toPass({ timeout: 5_000 });
-    }
-  });
+  // 640px is the narrowest window that gets the full rows rather than a phone's.
+  for (const { rows, widest, narrowest } of [
+    { rows: 'full', widest: 900, narrowest: 640 },
+    { rows: 'phone’s', widest: 620, narrowest: 320 },
+  ]) {
+    test(`keeps each of the ${rows} rows to one line of equally tall buttons, inside the window, at every width`, async ({
+      page,
+    }) => {
+      // The height that the buttons have in every window, whether or not there
+      // is room for their key hints, and whether they are filled or outlined.
+      let expectedHeight: number | undefined;
+      for (let width = widest; width >= narrowest; width -= 20) {
+        await page.setViewportSize({ width, height: 700 });
+        // Retried, as the rows shorten once the browser reports the resize.
+        await expect(async () => {
+          const measured = await page.evaluate(() =>
+            ['Queue entry types', 'Chair controls'].map((name) => {
+              const boxes = [...document.querySelectorAll(`[aria-label="${name}"] button`)].map((button) =>
+                button.getBoundingClientRect(),
+              );
+              const tops = boxes.map((box) => box.top);
+              return {
+                name,
+                spread: Math.max(...tops) - Math.min(...tops),
+                heights: [...new Set(boxes.map((box) => Math.round(box.height)))],
+                right: Math.max(...boxes.map((box) => box.right)),
+              };
+            }),
+          );
+          for (const { name, spread, heights, right } of measured) {
+            expect(spread, `${name}: spread of tops at ${width}px`).toBeLessThan(0.5);
+            expect(heights, `${name}: heights at ${width}px`).toEqual([expectedHeight ?? heights[0]]);
+            expect(right, `${name}: right edge at ${width}px`).toBeLessThanOrEqual(width);
+          }
+          expectedHeight ??= measured[0].heights[0];
+        }).toPass({ timeout: 5_000 });
+      }
+    });
+  }
 
   test('shortens its buttons to make room, and restores them as the window widens', async ({ page }) => {
     const entryTypes = page.getByRole('group', { name: 'Queue entry types' });

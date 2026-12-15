@@ -56,23 +56,26 @@ export function NextItemSelect({ meeting, chosen, onChoose }: NextItemSelectProp
   const byAgenda = next?.id ?? END_OF_SESSION;
 
   return (
-    <div
-      className={`${neutralButton} relative mt-2 w-fit bg-white px-3 py-1 has-[>select:focus-visible]:focus-ring
-                  max-sm:py-2 dark:bg-transparent`}
-    >
-      <span aria-hidden="true">Change…</span>
-      {/* Firefox gives its list the colours of the `<select>`, so it has some
-          though it can't be seen. */}
-      <select
-        value={chosen?.id ?? byAgenda}
-        onChange={({ target: { value } }) => onChoose(value === byAgenda ? undefined : value)}
-        aria-label="Change what comes next"
-        className="tcq-next-item-select absolute inset-0 h-full w-full cursor-pointer appearance-none bg-white
-                   text-sm text-title opacity-0 dark:bg-stone-800"
+    // Gives the button a line of its own, below whatever comes next.
+    <div className="mt-2 flex">
+      <div
+        className={`${neutralButton} relative bg-white has-[>select:focus-visible]:focus-ring max-sm:py-2
+                    dark:bg-transparent`}
       >
-        {!next && <option value={END_OF_SESSION}>End of session</option>}
-        {options}
-      </select>
+        <span aria-hidden="true">Change…</span>
+        {/* Firefox gives its list the colours of the `<select>`, so it has some
+            though it can't be seen. */}
+        <select
+          value={chosen?.id ?? byAgenda}
+          onChange={({ target: { value } }) => onChoose(value === byAgenda ? undefined : value)}
+          aria-label="Change what comes next"
+          className="tcq-next-item-select absolute inset-0 h-full w-full cursor-pointer appearance-none bg-white
+                     text-sm text-title opacity-0 dark:bg-stone-800"
+        >
+          {!next && <option value={END_OF_SESSION}>End of session</option>}
+          {options}
+        </select>
+      </div>
     </div>
   );
 }

@@ -40,7 +40,7 @@ import { useFragmentTab } from '../hooks/useFragmentTab.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { fieldSize, textField } from '../lib/inputStyles.js';
-import { outlineButton, primaryButton, textButton } from '../lib/buttonStyles.js';
+import { matchingField, outlineButton, primaryButton, textButton } from '../lib/buttonStyles.js';
 import { userBadgeContent } from '../lib/userNames.js';
 
 type HomeTab = 'home' | 'admin' | 'help';
@@ -306,7 +306,7 @@ function NewMeetingButton() {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
-        className={`${outlineButton} inline-flex items-center justify-center gap-1.5 px-4 py-2`}
+        className={`${outlineButton} ${matchingField}`}
       >
         <PlusIcon className="h-4 w-4" />
         New meeting
@@ -353,7 +353,7 @@ function NewMeetingButton() {
               <ActionButton
                 type="submit"
                 unavailable={loading ? 'Your meeting is being created' : undefined}
-                className={`${primaryButton} px-4 py-1.5`}
+                className={primaryButton}
               >
                 {loading ? 'Creating…' : 'Start meeting'}
               </ActionButton>

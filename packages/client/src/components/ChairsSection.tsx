@@ -27,7 +27,7 @@ import { Field } from './Field.js';
 import { RemoveButton } from './RemoveButton.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
-import { primaryButton } from '../lib/buttonStyles.js';
+import { filledButton, primaryButton } from '../lib/buttonStyles.js';
 
 /** Why no more chairs can be added. */
 const CHAIRS_FULL_MESSAGE = `A meeting can have at most ${MAX_CHAIRS} chairs`;
@@ -122,7 +122,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
         {meeting.chairIds.map((chairId) => {
           const chair = meeting.users[chairId];
           return (
-            <li key={chairId} data-focus-home="" className="flex items-center gap-3 py-1.5 min-h-10 text-sm">
+            <li key={chairId} data-focus-home="" className="flex items-center gap-3 py-0.5 min-h-10 text-sm">
               {confirming === chairId ? (
                 <>
                   <span className="flex-1 text-label">Remove {nameIn(meeting.users, chairId)} as a chair?</span>
@@ -131,8 +131,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                     autoFocus
                     onClick={() => remove(chair)}
                     unavailable={disconnected}
-                    className="bg-danger not-aria-disabled:hover:bg-danger-hover text-on-accent px-3 py-1 rounded font-medium
-                               cursor-pointer aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                    className={`${filledButton} bg-danger not-aria-disabled:hover:bg-danger-hover`}
                   >
                     Remove
                   </ActionButton>
@@ -182,7 +181,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
       </Field>
 
       <div className="flex justify-end">
-        <button type="button" onClick={onClose} className={`${primaryButton} px-4 py-1.5`}>
+        <button type="button" onClick={onClose} className={primaryButton}>
           Done
         </button>
       </div>

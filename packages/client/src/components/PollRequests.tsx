@@ -17,6 +17,7 @@ import { UserBadge } from './UserBadge.js';
 import { LazyPollSetup } from './LazyPollSetup.js';
 import { sectionHeading } from '../lib/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
+import { rowButton } from '../lib/buttonStyles.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import type { Unavailable } from '../lib/unavailable.js';
@@ -178,13 +179,8 @@ interface PollRequestRowProps {
   dismissUnavailable: Unavailable;
 }
 
-/**
- * The shape both of a poll request's buttons share: 28px tall at the end of
- * its row on wider screens, and on a phone 36px tall, splitting the card's
- * last line between them.
- */
-const POLL_REQUEST_BUTTON_CLASSES = `inline-flex h-7 items-center justify-center rounded border bg-white px-2.5 text-xs
-  font-medium transition-colors max-sm:h-9 max-sm:flex-1 max-sm:text-sm dark:bg-stone-900`;
+/** What both of a poll request's buttons share. On a phone, they split the card's last line between them. */
+const POLL_REQUEST_BUTTON_CLASSES = `${rowButton} bg-white max-sm:flex-1 dark:bg-stone-900`;
 
 /**
  * One pending poll request: who asked, the topic on a single truncated
@@ -255,9 +251,8 @@ function PollRequestRow({
           onClick={onOpen}
           aria-describedby={describedBy}
           unavailable={openUnavailable}
-          className={`${POLL_REQUEST_BUTTON_CLASSES} cursor-pointer border-teal-600 text-teal-700
-                      not-aria-disabled:hover:bg-teal-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50
-                      dark:border-teal-500 dark:text-teal-400 dark:not-aria-disabled:hover:bg-teal-950/40`}
+          className={`${POLL_REQUEST_BUTTON_CLASSES} border-teal-600 text-teal-700
+                      not-aria-disabled:hover:bg-teal-50 dark:border-teal-500 dark:text-teal-400 dark:not-aria-disabled:hover:bg-teal-950/40`}
         >
           {isChair ? 'Review' : 'Edit'}
         </ActionButton>
@@ -266,8 +261,7 @@ function PollRequestRow({
           aria-describedby={describedBy}
           unavailable={dismissUnavailable}
           data-dismiss-request
-          className={`${POLL_REQUEST_BUTTON_CLASSES} cursor-pointer border-stone-300 text-body
-                      not-aria-disabled:hover:bg-stone-100 aria-disabled:cursor-not-allowed aria-disabled:opacity-50
+          className={`${POLL_REQUEST_BUTTON_CLASSES} border-stone-300 text-body not-aria-disabled:hover:bg-stone-100
                       dark:border-stone-600 dark:not-aria-disabled:hover:bg-stone-800`}
         >
           {isChair ? 'Dismiss' : 'Withdraw'}

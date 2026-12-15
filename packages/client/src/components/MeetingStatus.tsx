@@ -26,7 +26,7 @@ import { nextAgendaItem, sessionOf } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { neutralButton } from '../lib/buttonStyles.js';
+import { neutralButton, primaryButton } from '../lib/buttonStyles.js';
 import { subheading } from '../lib/headingStyles.js';
 import { IDLE_STATUS_HEADINGS, type IdleStatus } from '../lib/idleStatus.js';
 import { exportLog } from '../lib/logMarkdown.js';
@@ -199,7 +199,7 @@ function LogActions({ meeting, log }: { meeting: MeetingState; log: readonly Log
         onClick={() => exportLog(meeting, log)}
         unavailable={loaded ? undefined : 'The log hasn’t loaded yet'}
         title="Download the log as a Markdown file"
-        className={`${neutralButton} px-3 py-1.5`}
+        className={neutralButton}
       >
         Export
       </ActionButton>
@@ -215,11 +215,7 @@ function LogActions({ meeting, log }: { meeting: MeetingState; log: readonly Log
  */
 function TabLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a
-      href={href}
-      className="presentation-hidden inline-flex items-center gap-1.5 rounded border border-transparent bg-teal-700 px-3
-                 py-1.5 text-sm font-medium text-on-accent transition-colors hover:bg-teal-800"
-    >
+    <a href={href} className={`${primaryButton} presentation-hidden`}>
       {children} <span aria-hidden="true">&rarr;</span>
     </a>
   );

@@ -275,17 +275,24 @@ test.describe('Home Page', () => {
     const [field, joinBox, newBox] = await Promise.all(
       [joinField(page), join, newMeetingButton(page)].map((locator) => locator.boundingBox()),
     );
-    const middle = (box: typeof field) => box!.y + box!.height / 2;
-    expect(Math.abs(middle(joinBox) - middle(field))).toBeLessThanOrEqual(1);
-    expect(Math.abs(middle(newBox) - middle(field))).toBeLessThanOrEqual(1);
+    for (const box of [joinBox, newBox]) {
+      expect(box!.y).toBeCloseTo(field!.y, 1);
+      expect(box!.height).toBeCloseTo(field!.height, 1);
+    }
     expect(newBox!.x).toBeGreaterThan(joinBox!.x);
   });
 
   test('on a phone, New meeting moves below the field without widening the page', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await waitForHomePage(page);
-    const [field, newBox] = await Promise.all([joinField(page).boundingBox(), newMeetingButton(page).boundingBox()]);
+    const join = page.getByRole('button', { name: 'Join' });
+    const [field, joinBox, newBox] = await Promise.all(
+      [joinField(page), join, newMeetingButton(page)].map((locator) => locator.boundingBox()),
+    );
     expect(newBox!.y).toBeGreaterThanOrEqual(field!.y + field!.height);
+    // All 3 are as tall as fields are on phones.
+    expect(joinBox!.height).toBeCloseTo(field!.height, 1);
+    expect(newBox!.height).toBeCloseTo(field!.height, 1);
     // It spans the row, beneath the field and Join.
     expect(newBox!.x).toBeCloseTo(field!.x, 0);
     const main = page.getByRole('main');

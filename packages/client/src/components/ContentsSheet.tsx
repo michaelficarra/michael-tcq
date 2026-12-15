@@ -43,7 +43,7 @@ export function ContentsSheet({ children }: { children: ReactNode }) {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className={headingButton}>
-        <ListIcon className="mr-1 inline-block size-3 align-[-0.125em]" />
+        <ListIcon className="size-3" />
         Contents
       </button>
       <Dialog

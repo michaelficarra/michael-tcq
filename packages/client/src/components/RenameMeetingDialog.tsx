@@ -74,7 +74,7 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onClose }: 
           <button type="button" onClick={onClose} className={textButton}>
             Cancel
           </button>
-          <ActionButton type="submit" unavailable={disconnected} className={`${primaryButton} px-4 py-1.5`}>
+          <ActionButton type="submit" unavailable={disconnected} className={primaryButton}>
             Save
           </ActionButton>
         </div>

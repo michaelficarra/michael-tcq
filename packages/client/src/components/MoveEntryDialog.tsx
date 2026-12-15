@@ -177,11 +177,7 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
           <button type="button" onClick={onClose} className={textButton}>
             Cancel
           </button>
-          <ActionButton
-            type="submit"
-            unavailable={disconnected ?? holdReason}
-            className={`${primaryButton} px-4 py-1.5`}
-          >
+          <ActionButton type="submit" unavailable={disconnected ?? holdReason} className={primaryButton}>
             Move
           </ActionButton>
         </div>

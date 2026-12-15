@@ -53,6 +53,7 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { useReasonHint } from '../hooks/useReasonHint.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
+import { button, filledButton, neutralButton } from '../lib/buttonStyles.js';
 import { tabLinkClick } from '../lib/meetingTabs.js';
 import { choicesAllowed, POLL_JUST_CLOSED, POLL_JUST_OPENED, pollResultsAsText } from '../lib/poll.js';
 import { ActionButton } from './ActionButton.js';
@@ -87,7 +88,7 @@ const UNSELECTED_ROW =
 // Filled, and without an icon: an outline around a lone symbol would look like
 // a shortcut's keycap (see `KeyHint`).
 const HIDE_BUTTON =
-  'contrast-edge shrink-0 cursor-pointer rounded bg-stone-100 px-3 py-1 text-sm font-medium text-label transition-colors ' +
+  `${button} contrast-edge shrink-0 border-transparent bg-stone-100 text-label ` +
   'hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700';
 /** As in `DialogHeader`. */
 const CLOSE_BUTTON =
@@ -215,15 +216,20 @@ export function PollReactions({
               {poll.topic ? <InlineMarkdown>{poll.topic}</InlineMarkdown> : 'Poll'}
             </h2>
           </ScrollPane>
-          {/* One button, so that it keeps the focus as the poll closes. */}
-          <button
-            type="button"
-            onClick={onHide}
-            aria-label={closed ? 'Close' : undefined}
-            className={closed ? CLOSE_BUTTON : HIDE_BUTTON}
-          >
-            {closed ? '✕' : 'Hide'}
-          </button>
+          {/* As tall as a line of the title, which the button is centred on.
+              Hide and the ✕ are both taller, so nothing below moves as the
+              poll closes. */}
+          <div className={`flex shrink-0 items-center ${compact ? 'h-6' : 'h-7'}`}>
+            {/* One button, so that it keeps the focus as the poll closes. */}
+            <button
+              type="button"
+              onClick={onHide}
+              aria-label={closed ? 'Close' : undefined}
+              className={closed ? CLOSE_BUTTON : HIDE_BUTTON}
+            >
+              {closed ? '✕' : 'Hide'}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -350,11 +356,7 @@ export function PollReactions({
         >
           {closed && <span className="mr-auto text-sm text-body">Kept in the Log</span>}
           {isChair && (
-            <CopyButton
-              getText={() => pollResultsAsText(poll)}
-              className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm
-                         text-label hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
-            >
+            <CopyButton getText={() => pollResultsAsText(poll)} className={neutralButton}>
               Copy results
             </CopyButton>
           )}
@@ -382,9 +384,7 @@ export function PollReactions({
             <ActionButton
               onClick={() => socket?.emit('poll:stop')}
               unavailable={disconnected}
-              className="bg-danger not-aria-disabled:hover:bg-danger-hover
-                         text-on-accent rounded px-3 py-1 text-sm transition-colors cursor-pointer
-                         aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              className={`${filledButton} bg-danger not-aria-disabled:hover:bg-danger-hover`}
             >
               Stop poll
             </ActionButton>

@@ -29,6 +29,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefCall
 import type { Toast, ToastAction, ToastVariant } from '../contexts/ToastContext.js';
 import { Countdown, useCountdown, useCountdownHold } from '../hooks/useCountdown.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
+import { button } from '../lib/buttonStyles.js';
 import { CountdownBar } from './CountdownBar.js';
 import { KeyHint } from './KeyHint.js';
 
@@ -242,8 +243,7 @@ function ToastActionButton({ action }: { action: ToastAction }) {
       type="button"
       onClick={action.onAction}
       {...(action.shortcut ? shortcutProps : {})}
-      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-current/60 px-2.5 py-1
-                 contrast-more:border-current font-medium transition-colors hover:bg-white/10"
+      className={`${button} shrink-0 border-current/60 hover:bg-white/10 contrast-more:border-current`}
     >
       {action.label}
       {action.shortcut && <KeyHint shortcut={action.shortcut} />}

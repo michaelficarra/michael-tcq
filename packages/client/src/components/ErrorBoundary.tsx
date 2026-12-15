@@ -71,7 +71,7 @@ export function ErrorPage() {
     >
       <h1 className="text-xl font-semibold text-title mb-2">Something went wrong</h1>
       <p className="text-body mb-4">TCQ couldn’t show this page. Reloading may fix it.</p>
-      <button type="button" onClick={() => window.location.reload()} className={`${primaryButton} px-4 py-1.5`}>
+      <button type="button" onClick={() => window.location.reload()} className={primaryButton}>
         Reload
       </button>
     </main>

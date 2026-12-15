@@ -91,7 +91,7 @@ import { Field } from './Field.js';
 import { ChartBarIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { NextItemSelect } from './NextItemSelect.js';
-import { outlineButton, primaryButton, textButton } from '../lib/buttonStyles.js';
+import { noticeButton, outlineButton, primaryButton, textButton } from '../lib/buttonStyles.js';
 
 interface AdvanceAgendaConfirmProps {
   /** The meeting, on the item that confirming finishes. */
@@ -305,7 +305,7 @@ export function AdvanceAgendaConfirm({
           <ActionButton
             onClick={addContinuation}
             unavailable={cannotContinue}
-            className={`${outlineButton} px-3.5 py-1.25 max-sm:order-first max-sm:basis-full`}
+            className={`${outlineButton} max-sm:order-first max-sm:basis-full`}
           >
             Add continuation…
           </ActionButton>
@@ -315,7 +315,7 @@ export function AdvanceAgendaConfirm({
           onClick={() => onConfirm(nextChoice)}
           unavailable={disconnected}
           aria-describedby={consequenceIds.join(' ') || undefined}
-          className={`${primaryButton} px-4 py-1.5`}
+          className={primaryButton}
         >
           {agendaStepConfirmLabel(starting, pauses)}
         </ActionButton>
@@ -420,11 +420,7 @@ function Consequence({ id, icon, children, getCopyText, copyLabel }: Consequence
       <div id={id} className="min-w-0 flex-1 wrap-break-word">
         {children}
       </div>
-      <CopyButton
-        getText={getCopyText}
-        className="text-sm font-medium border border-amber-400 dark:border-amber-600 rounded px-2 py-0.5
-                   hover:bg-amber-100 dark:hover:bg-amber-800/50 transition-colors cursor-pointer"
-      >
+      <CopyButton getText={getCopyText} className={noticeButton}>
         {copyLabel}
       </CopyButton>
     </div>

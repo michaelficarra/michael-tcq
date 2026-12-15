@@ -51,6 +51,7 @@ import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { barIconButton, button, inBar, primaryButton } from '../lib/buttonStyles.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { nameIn } from '../lib/userNames.js';
@@ -61,18 +62,11 @@ import { ChevronDownIcon, EllipsisHorizontalIcon } from './icons.js';
 import { KeyHint } from './KeyHint.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 
-/** The teal chrome of the leading button: Next speaker, or Start or Resume meeting while no item is current. */
-const PRIMARY_BUTTON =
-  'inline-flex items-center gap-2 whitespace-nowrap rounded bg-teal-700 px-4 py-1.5 text-sm font-semibold text-on-accent transition-colors ' +
-  'cursor-pointer not-aria-disabled:hover:bg-teal-800 aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
+/** The leading button: Next speaker, or Start or Resume meeting while no item is current. */
+const PRIMARY_BUTTON = `${primaryButton} ${inBar}`;
 
-/** The outlined chrome of the dock's secondary buttons, less their padding. */
-const SECONDARY_CHROME =
-  'inline-flex items-center gap-1 whitespace-nowrap rounded border text-sm font-medium transition-colors ' +
-  'cursor-pointer aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
-
-/** The dock's secondary buttons. */
-const SECONDARY_BUTTON = `${SECONDARY_CHROME} px-3 py-1.5`;
+/** The dock's secondary buttons, less their colours. */
+const SECONDARY_BUTTON = `${button} ${inBar}`;
 
 /** Neutral colours for a secondary button. */
 const SECONDARY_NEUTRAL =
@@ -83,9 +77,6 @@ const SECONDARY_NEUTRAL =
 const SECONDARY_CLOSED =
   'border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100 ' +
   'dark:border-amber-500/60 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950/70';
-
-/** The size of the compact dock's two buttons, fit for a fingertip. */
-const COMPACT_HEIGHT = 'h-9';
 
 /**
  * The agenda step for the current state (see `agendaStepLabel`), or Start or
@@ -233,11 +224,7 @@ export function ChairDock({
       <div className="flex items-center gap-2 px-3 py-2">
         {/* Named by its label alone, and described by the preview inside it,
             as the full dock's button is by the preview beside it. */}
-        <ActionButton
-          {...leadProps}
-          aria-labelledby={labelId}
-          className={`${PRIMARY_BUTTON} ${COMPACT_HEIGHT} min-w-0 flex-1 justify-center`}
-        >
+        <ActionButton {...leadProps} aria-labelledby={labelId} className={`${PRIMARY_BUTTON} min-w-0 flex-1`}>
           <span id={labelId} className="shrink-0">
             {leadLabel}
           </span>
@@ -248,7 +235,6 @@ export function ChairDock({
         {running && (
           <DockMenu
             variant="chair"
-            compact
             leadingItems={menuItems}
             getQueueText={getQueueText}
             onOpenRestore={onOpenRestore}
@@ -264,8 +250,8 @@ export function ChairDock({
     <div className="px-6 py-2.5">
       {/* Until the menu is folded, nothing here wraps or shrinks, so that a
           dock too narrow for it overflows, which useStepsToFit looks for.
-          The row is always as tall as the outlined buttons, so that nothing
-          shifts as they come and go. */}
+          The row is always as tall as the buttons, so that nothing shifts as
+          they come and go. */}
       <div ref={rowRef} className={`flex min-h-8.5 items-center gap-x-3 gap-y-2 ${folded ? 'flex-wrap' : ''}`}>
         <div className={`flex flex-1 items-center gap-3 ${folded ? 'min-w-0 basis-56' : ''}`}>
           <ActionButton {...leadProps} className={`shrink-0 ${PRIMARY_BUTTON}`}>
@@ -347,8 +333,6 @@ interface DockMenuProps {
    * too, and whose button says "Closed" while the queue is.
    */
   variant: 'queue' | 'chair';
-  /** Size the ⋯ button for the compact dock rather than the full one. */
-  compact?: boolean;
   /** Actions listed before the queue's, set apart from them. */
   leadingItems?: DockMenuAction[];
   getQueueText: () => string;
@@ -363,7 +347,7 @@ interface DockMenuProps {
  * from the bottom of the screen that puts it above the button. Items that
  * can't be used right now stay listed, greyed out.
  */
-function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, onOpenRestore }: DockMenuProps) {
+function DockMenu({ variant, leadingItems = [], getQueueText, onOpenRestore }: DockMenuProps) {
   const { meeting } = useMeetingState();
   const socket = useSocket();
   const disconnected = useDisconnectedReason();
@@ -386,9 +370,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
           {...buttonProps}
           // The state is in the name as well as in the colour and the word.
           aria-label={closed ? 'Chair actions, queue closed' : 'Chair actions'}
-          className={`${SECONDARY_CHROME} ${compact ? COMPACT_HEIGHT : 'h-8.5'} shrink-0 justify-center ${
-            closed ? 'px-2' : compact ? 'w-9' : 'w-8.5'
-          } ${colours}`}
+          className={`${closed ? `${SECONDARY_BUTTON} max-sm:px-2` : barIconButton} shrink-0 ${colours}`}
         >
           {closed && 'Closed'}
           <EllipsisHorizontalIcon className="h-5 w-5" />

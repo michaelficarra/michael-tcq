@@ -71,7 +71,7 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
           // Above the button, the confirmation would cover the dialog's
           // close button.
           confirmationPlacement="below"
-          className={`${primaryButton} shrink-0 px-4 py-2`}
+          className={`${primaryButton} shrink-0`}
         >
           Copy link
         </CopyButton>

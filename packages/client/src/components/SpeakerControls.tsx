@@ -75,43 +75,35 @@ import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { ADDABLE_EMOJI, type AddableType } from '../lib/addable.js';
+import { barIconButton, button, inBar } from '../lib/buttonStyles.js';
 import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
 import { entryTitle } from '../lib/entryTitle.js';
 import { POINT_OF_ORDER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
-/** The chrome of the neutral buttons in the row: the common entry types, Saved, and Request poll. */
-const NEUTRAL_CHROME = `rounded-md border border-stone-300 dark:border-stone-600
-  bg-white dark:bg-stone-900 text-sm font-medium text-label
-  transition-colors not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800
-  contrast-more:not-aria-disabled:hover:bg-stone-100
-  cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed`;
+/** The colours of the neutral buttons in the row: the common entry types, Saved, and Request poll. */
+const NEUTRAL_COLOURS = `border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 text-label
+  not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800
+  contrast-more:not-aria-disabled:hover:bg-stone-100`;
 
-/** The chrome of Point of Order, in red and pushed to the end of the row. */
-const POINT_OF_ORDER_CHROME = `ml-auto rounded-md border border-red-300 dark:border-red-800
-  bg-white dark:bg-stone-900 text-sm font-medium text-red-700 dark:text-red-400
-  transition-colors not-aria-disabled:hover:bg-red-50 dark:not-aria-disabled:hover:bg-red-950
-  cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed`;
+/** The colours of Point of Order. */
+const POINT_OF_ORDER_COLOURS = `border-red-300 dark:border-red-800
+  bg-white dark:bg-stone-900 text-red-700 dark:text-red-400
+  not-aria-disabled:hover:bg-red-50 dark:not-aria-disabled:hover:bg-red-950`;
 
 /**
- * The shape of every labelled button in the row, which sizes them all alike:
- * an icon in its tile, then a label. It neither shrinks nor wraps, so that a
+ * Every labelled button in the row: an icon in its tile, with less room around
+ * it than a label has, then a label. It neither shrinks nor wraps, so that a
  * row too narrow for its buttons overflows, which `useStepsToFit` looks for.
  */
-const BUTTON_SHAPE = 'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap py-1 pl-1 pr-2';
-
-/** The shape of an icon-only button in the row: a square as tall as the labelled ones. */
-const SQUARE_SHAPE = 'flex h-8.5 w-8.5 shrink-0 items-center justify-center';
+const LABELLED_BUTTON = `${button} ${inBar} shrink-0 pl-1 pr-2`;
 
 /**
- * The shape of a labelled button in the compact row. Each starts as wide as
- * its content and shares out any room left over. Whether it may also give up
- * width, its label truncating, depends on the row (see `mayShrink`).
+ * A labelled button in the compact row. Each starts as wide as its content and
+ * shares out any room left over. Whether it may also give up width, its label
+ * truncating, depends on the row (see `mayShrink`).
  */
-const COMPACT_BUTTON_SHAPE = 'flex h-9 grow items-center gap-1 pl-1 pr-1.5';
-
-/** The shape of an icon-only button in the compact row. */
-const COMPACT_SQUARE_SHAPE = 'flex h-9 w-9 shrink-0 items-center justify-center';
+const COMPACT_LABELLED_BUTTON = `${button} ${inBar} grow justify-start pl-1 pr-1.5 max-sm:gap-1`;
 
 /** The tile an icon sits in at the start of a labelled button. */
 const ICON_TILE_CLASSES = 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded';
@@ -276,14 +268,12 @@ export function SpeakerControls({
               unavailable={cannotAdd}
               blockReason={blockReason}
               iconOnly={isShort('saved')}
-              compact={compact}
             />
             {hasRequestPoll && (
               <RequestPollButton
                 onClick={onRequestPoll}
                 unavailable={disconnected ?? (meeting.poll ? 'A poll is already running' : undefined)}
                 iconOnly={isShort('request-poll')}
-                compact={compact}
               />
             )}
           </>
@@ -293,7 +283,6 @@ export function SpeakerControls({
           unavailable={blockReason('point-of-order')}
           iconOnly={isShort('point-of-order')}
           keyHint={!isShort('key-hints')}
-          compact={compact}
         />
       </div>
     </div>
@@ -401,7 +390,7 @@ function EntryTypeButton({
         {...button}
         // With no label showing, a tooltip with nothing else to say names the button.
         title={title ?? label}
-        className={`${compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE} ${NEUTRAL_CHROME}`}
+        className={`${barIconButton} ${NEUTRAL_COLOURS}`}
       >
         <Icon className={`h-4 w-4 ${text}`} />
       </ActionButton>
@@ -412,7 +401,7 @@ function EntryTypeButton({
     <ActionButton
       {...button}
       title={title}
-      className={`${compact ? `${COMPACT_BUTTON_SHAPE} ${mayShrink ? 'min-w-0' : 'shrink-0'}` : BUTTON_SHAPE} ${NEUTRAL_CHROME}`}
+      className={`${compact ? `${COMPACT_LABELLED_BUTTON} ${mayShrink ? 'min-w-0' : 'shrink-0'}` : LABELLED_BUTTON} ${NEUTRAL_COLOURS}`}
     >
       <span aria-hidden="true" className={`${compact ? COMPACT_ICON_TILE_CLASSES : ICON_TILE_CLASSES} ${tile} ${text}`}>
         <Icon className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
@@ -431,12 +420,10 @@ interface PointOfOrderButtonProps {
   iconOnly: boolean;
   /** Show its key, while shortcuts are enabled. */
   keyHint: boolean;
-  /** Size the button for the compact row, where it is always an icon alone. */
-  compact: boolean;
 }
 
 /** Raises a point of order, at any time, whether or not the queue can be joined. */
-function PointOfOrderButton({ onRaise, unavailable, iconOnly, keyHint, compact }: PointOfOrderButtonProps) {
+function PointOfOrderButton({ onRaise, unavailable, iconOnly, keyHint }: PointOfOrderButtonProps) {
   const keyShortcutProps = useKeyShortcutProps(POINT_OF_ORDER_SHORTCUT_KEY);
   return (
     <ActionButton
@@ -449,7 +436,7 @@ function PointOfOrderButton({ onRaise, unavailable, iconOnly, keyHint, compact }
       aria-label={POINT_OF_ORDER_LABEL}
       title={iconOnly ? POINT_OF_ORDER_LABEL : undefined}
       {...keyShortcutProps}
-      className={`${iconOnly ? (compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE) : BUTTON_SHAPE} ${POINT_OF_ORDER_CHROME}`}
+      className={`ml-auto ${iconOnly ? barIconButton : LABELLED_BUTTON} ${POINT_OF_ORDER_COLOURS}`}
     >
       {iconOnly ? (
         <FlagIcon className="h-4 w-4" />
@@ -472,19 +459,17 @@ interface RequestPollButtonProps {
   unavailable: string | undefined;
   /** Show the button as a bar chart alone. */
   iconOnly: boolean;
-  /** Size the button for the compact row, where it is always an icon alone. */
-  compact: boolean;
 }
 
 /** Opens the poll setup form for a participant to propose a poll. */
-function RequestPollButton({ onClick, unavailable, iconOnly, compact }: RequestPollButtonProps) {
+function RequestPollButton({ onClick, unavailable, iconOnly }: RequestPollButtonProps) {
   return (
     <ActionButton
       onClick={onClick}
       unavailable={unavailable}
       aria-label="Request poll"
       title={iconOnly ? 'Request poll' : undefined}
-      className={`${iconOnly ? (compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE) : BUTTON_SHAPE} ${NEUTRAL_CHROME}`}
+      className={`${iconOnly ? barIconButton : LABELLED_BUTTON} ${NEUTRAL_COLOURS}`}
     >
       {iconOnly ? (
         <ChartBarIcon className="h-4 w-4 text-teal-700 dark:text-teal-300" />
@@ -513,11 +498,9 @@ interface SavedTopicButtonProps {
   blockReason: (type: AddableType) => string | undefined;
   /** Show the button as a star alone. */
   iconOnly: boolean;
-  /** Size the button for the compact row, where it is always a star alone. */
-  compact: boolean;
 }
 
-function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly, compact }: SavedTopicButtonProps) {
+function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly }: SavedTopicButtonProps) {
   const { topics } = useSavedTopics();
   const { openPreferences } = usePreferences();
   const { open, close, buttonProps, menuProps } = useMenuButton('start');
@@ -542,9 +525,7 @@ function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly, compac
         aria-label="Saved topics"
         title={iconOnly ? 'Saved topics' : undefined}
         // A meta control rather than an entry type, so its icon is neutral.
-        className={`${
-          iconOnly ? (compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE) : `${BUTTON_SHAPE} pr-1`
-        } ${NEUTRAL_CHROME}`}
+        className={`${iconOnly ? barIconButton : LABELLED_BUTTON} ${NEUTRAL_COLOURS}`}
       >
         {iconOnly ? (
           <StarIcon className="h-4 w-4 text-body" />
