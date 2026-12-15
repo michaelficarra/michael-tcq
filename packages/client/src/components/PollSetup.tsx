@@ -41,7 +41,7 @@ import { UserBadge } from './UserBadge.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { randomEmoji } from '../lib/randomEmoji.js';
 import { fieldSize, textField } from '../lib/inputStyles.js';
-import { primaryButton, textButton } from '../lib/buttonStyles.js';
+import { noticeButton, primaryButton, textButton } from '../lib/buttonStyles.js';
 import type { Unavailable } from '../lib/unavailable.js';
 
 /** A draft option being configured before the poll starts. */
@@ -273,12 +273,7 @@ export function PollSetup({
                      bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
         >
           <span className="flex-1">{notice.text}</span>
-          <button
-            type="button"
-            onClick={notice.onAction}
-            className="text-sm font-medium border border-amber-400 dark:border-amber-600 rounded px-2 py-0.5
-                       hover:bg-amber-100 dark:hover:bg-amber-800/50 transition-colors cursor-pointer"
-          >
+          <button type="button" onClick={notice.onAction} className={noticeButton}>
             {notice.actionLabel}
           </button>
         </div>
@@ -387,7 +382,7 @@ export function PollSetup({
         unavailable={
           options.length >= MAX_POLL_OPTIONS ? `A poll can have at most ${MAX_POLL_OPTIONS} options` : undefined
         }
-        className="text-sm text-teal-700 dark:text-teal-400 not-aria-disabled:hover:text-teal-800
+        className="text-sm font-medium text-teal-700 dark:text-teal-400 not-aria-disabled:hover:text-teal-800
                    dark:not-aria-disabled:hover:text-teal-300 transition-colors cursor-pointer mb-3
                    contrast-underline aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
       >
@@ -428,7 +423,7 @@ export function PollSetup({
               submitDisabledReason ??
               (validOptions.length < MIN_POLL_OPTIONS ? `Give at least ${MIN_POLL_OPTIONS} options a label` : undefined)
             }
-            className={`${primaryButton} px-4 py-1.5`}
+            className={primaryButton}
           >
             {submitLabel}
           </ActionButton>

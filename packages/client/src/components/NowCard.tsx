@@ -386,7 +386,7 @@ function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
           unavailable={disconnected}
           onClick={() => setEditing(true)}
           aria-label="Edit your topic"
-          className={`${outlineButton} px-3 py-1`}
+          className={outlineButton}
         >
           Edit
         </ActionButton>

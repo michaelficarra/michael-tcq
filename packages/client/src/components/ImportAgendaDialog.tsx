@@ -209,7 +209,7 @@ function Choices({ entries, agenda, choices, onChoose, sentWith, error, summaryI
         <button type="button" onClick={onCancel} className={textButton}>
           Cancel
         </button>
-        <ActionButton type="submit" unavailable={unavailable} className={`${primaryButton} px-4 py-1.5`}>
+        <ActionButton type="submit" unavailable={unavailable} className={primaryButton}>
           {sentWith ? 'Adding…' : `Add ${countEntries(chosen)}`.trim()}
         </ActionButton>
       </div>

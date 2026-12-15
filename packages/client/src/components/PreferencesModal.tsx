@@ -19,6 +19,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 import { usePreferences, type NotificationPrefs } from '../contexts/PreferencesContext.js';
 import { ADDABLE_EMOJI, ADDABLE_LABELS, ADDABLE_TYPES, type AddableType } from '../lib/addable.js';
+import { smallButton } from '../lib/buttonStyles.js';
 import { THEMES, type Theme } from '../lib/theme.js';
 import { fieldSize, selectSize } from '../lib/inputStyles.js';
 import { notificationsSupported } from '../lib/notifications.js';
@@ -235,10 +236,8 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
       <ActionButton
         onClick={handleAdd}
         unavailable={topics.length >= max ? `You can have at most ${max} saved topics` : undefined}
-        className="mt-2 border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-xs font-medium
-                   text-body transition-colors cursor-pointer
-                   not-aria-disabled:hover:bg-stone-100 dark:not-aria-disabled:hover:bg-stone-800
-                   aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+        className={`${smallButton} mt-2 border-stone-300 text-body not-aria-disabled:hover:bg-stone-100
+                    dark:border-stone-600 dark:not-aria-disabled:hover:bg-stone-800`}
       >
         Add saved topic
       </ActionButton>

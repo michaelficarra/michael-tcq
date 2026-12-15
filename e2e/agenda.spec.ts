@@ -724,6 +724,24 @@ test.describe('Agenda tab', () => {
       await expect(agendaRows(page)).toContainText(order);
     });
 
+    test('the button that changes which item starts is below its name, even with no presenters between them', async ({
+      page,
+    }) => {
+      await createMeeting(page);
+      await importAgenda(page, importedItems(3));
+      await startMeeting(page);
+
+      await page.getByRole('button', { name: 'Next agenda item' }).click();
+      const starting = page.getByRole('dialog').getByRole('group', { name: 'Starting' });
+      await expect(starting).toContainText('Item 2');
+      // Measured together, as the dialog may still be opening.
+      const [nameBottom, buttonTop] = await starting.evaluate((row) => [
+        row.firstElementChild!.getBoundingClientRect().bottom,
+        row.querySelector('select')!.getBoundingClientRect().top,
+      ]);
+      expect(buttonTop).toBeGreaterThanOrEqual(nameBottom);
+    });
+
     test('chair can record a conclusion when advancing past an agenda item, and it shows in the log and agenda', async ({
       page,
     }) => {

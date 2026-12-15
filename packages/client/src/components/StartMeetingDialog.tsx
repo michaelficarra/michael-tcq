@@ -71,7 +71,7 @@ export function StartMeetingDialog({ open, onClose }: StartMeetingDialogProps) {
               // server refuses if another chair has started the meeting first.
               onClick={() => submit('meeting:nextAgendaItem', { currentAgendaItemId: null }, onClose)}
               unavailable={disconnected}
-              className={`${primaryButton} px-4 py-1.5`}
+              className={primaryButton}
             >
               Start meeting
             </ActionButton>

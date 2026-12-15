@@ -27,6 +27,7 @@ import { POINT_OF_ORDER_LABEL, userKey } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { editorEntryOf, usePointsOfOrder } from '../contexts/PointsOfOrderContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
+import { rowButton } from '../lib/buttonStyles.js';
 import { subheadingType } from '../lib/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { spacing } from '../lib/spacing.js';
@@ -75,10 +76,8 @@ const moreLabel = (count: number) => `${count} more ${count === 1 ? 'point' : 'p
 /** Heads the points of order, however they are shown. */
 const headingOf = (count: number) => (count === 1 ? POINT_OF_ORDER_LABEL : `Points of Order · ${count}`);
 
-const BUTTON = `inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded border border-red-300
-  bg-white px-2.5 text-xs font-medium text-red-800 transition-colors not-aria-disabled:hover:bg-red-100
-  aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-sm:h-9 max-sm:px-3 max-sm:text-sm dark:border-red-800
-  dark:bg-stone-900 dark:text-red-300 dark:not-aria-disabled:hover:bg-red-950`;
+const BUTTON = `${rowButton} shrink-0 border-red-300 bg-white text-red-800 not-aria-disabled:hover:bg-red-100
+  dark:border-red-800 dark:bg-stone-900 dark:text-red-300 dark:not-aria-disabled:hover:bg-red-950`;
 
 interface ActionsProps {
   point: PointOfOrder;

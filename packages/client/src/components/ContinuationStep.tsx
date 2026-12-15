@@ -155,7 +155,7 @@ export function ContinuationStep({
           type="submit"
           unavailable={disconnected ?? unavailable}
           aria-describedby={pauses ? `${summaryId} ${pauseNoteId}` : summaryId}
-          className={`${primaryButton} px-4 py-1.5`}
+          className={primaryButton}
         >
           {agendaStepConfirmLabel(starting, pauses)}
         </ActionButton>

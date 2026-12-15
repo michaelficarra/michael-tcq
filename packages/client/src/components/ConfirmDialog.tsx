@@ -9,7 +9,7 @@ import { useId, type ReactNode } from 'react';
 import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { DialogHeader } from './DialogHeader.js';
-import { textButton } from '../lib/buttonStyles.js';
+import { filledButton, textButton } from '../lib/buttonStyles.js';
 import type { Unavailable } from '../lib/unavailable.js';
 
 interface ConfirmDialogProps {
@@ -53,12 +53,7 @@ export function ConfirmDialog({
         <button type="button" onClick={onCancel} className={textButton}>
           Cancel
         </button>
-        <ActionButton
-          onClick={onConfirm}
-          unavailable={unavailable}
-          className={`${confirmClasses} text-on-accent px-4 py-1.5 rounded text-sm font-medium transition-colors
-                      cursor-pointer aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
-        >
+        <ActionButton onClick={onConfirm} unavailable={unavailable} className={`${filledButton} ${confirmClasses}`}>
           {confirmLabel}
         </ActionButton>
       </div>

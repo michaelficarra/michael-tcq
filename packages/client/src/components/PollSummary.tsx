@@ -26,6 +26,7 @@ import { useId, type RefObject } from 'react';
 import { countVoters } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
+import { primaryButton } from '../lib/buttonStyles.js';
 import { subheadingType } from '../lib/headingStyles.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -87,8 +88,7 @@ export function PollBar({ onShow, presenting, voteRef }: PollBarProps) {
           type="button"
           onClick={onShow}
           aria-describedby={question ? `${labelId} ${questionId}` : labelId}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded bg-teal-700 px-4 py-1.5 text-sm
-                     font-semibold text-on-accent transition-colors group-hover/bar:bg-teal-800 max-sm:px-3"
+          className={`${primaryButton} shrink-0 group-hover/bar:bg-teal-800`}
         >
           Vote
           {/* Points up: the sheet rises from here. */}

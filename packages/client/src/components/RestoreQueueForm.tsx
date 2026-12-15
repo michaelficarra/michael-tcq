@@ -64,7 +64,7 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
             disconnected ??
             (restoring ? QUEUE_BEING_RESTORED : restoreText.trim() ? undefined : 'Paste at least 1 entry to add')
           }
-          className={`${primaryButton} px-4 py-1.5`}
+          className={primaryButton}
         >
           Add to queue
         </ActionButton>

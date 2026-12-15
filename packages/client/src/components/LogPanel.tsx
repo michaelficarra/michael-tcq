@@ -60,6 +60,7 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { QUEUE_BEING_RESTORED, useRestoreQueue } from '../hooks/useRestoreQueue.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { smallButton } from '../lib/buttonStyles.js';
 import { sectionHeading } from '../lib/headingStyles.js';
 import { IDLE_STATUS_HEADINGS } from '../lib/idleStatus.js';
 import { exportLog } from '../lib/logMarkdown.js';
@@ -109,8 +110,7 @@ const MUTED = 'text-body';
 
 /** The buttons on an item's remaining queue. */
 const REMAINING_QUEUE_BUTTON =
-  'cursor-pointer rounded border border-field px-2 py-0.5 text-xs font-medium text-label transition-colors ' +
-  'not-aria-disabled:hover:bg-stone-100 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ' +
+  `${smallButton} border-field text-label not-aria-disabled:hover:bg-stone-100 ` +
   'dark:not-aria-disabled:hover:bg-stone-800';
 
 /**

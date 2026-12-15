@@ -36,11 +36,15 @@ export function InlineFormActions({
       <ActionButton
         type="submit"
         unavailable={sendsNothing ? undefined : disconnected}
-        className={`${primaryButton} px-4 py-1.5 max-sm:h-11 max-sm:flex-1`}
+        className={`${primaryButton} max-sm:min-h-11 max-sm:flex-1`}
       >
         {submitLabel}
       </ActionButton>
-      <button type="button" onClick={onCancel} className={inSheet ? `${neutralButton} h-11 px-6` : textButton}>
+      <button
+        type="button"
+        onClick={onCancel}
+        className={inSheet ? `${neutralButton} max-sm:min-h-11 max-sm:px-6` : textButton}
+      >
         Cancel
       </button>
       <span className="ml-auto text-xs text-body max-sm:hidden">

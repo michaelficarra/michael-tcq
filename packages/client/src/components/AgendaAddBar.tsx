@@ -40,7 +40,7 @@ import { ActionButton } from './ActionButton.js';
 import { DropdownMenu } from './DropdownMenu.js';
 import { ChevronDownIcon, DocumentTextIcon, LinkIcon, PlusIcon } from './icons.js';
 import { ImportAgendaDialog } from './ImportAgendaDialog.js';
-import { primaryButton, textButton } from '../lib/buttonStyles.js';
+import { matchingField, primaryButton, textButton } from '../lib/buttonStyles.js';
 import { AGENDA_FULL } from '../lib/unavailable.js';
 
 interface AgendaAddBarProps {
@@ -178,15 +178,13 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
         </ActionButton>
       ) : (
         // Split button: the common case on the left, the rest behind ▾.
-        <div className="inline-flex rounded shadow-sm">
+        <div className="inline-flex rounded-control shadow-sm">
           <ActionButton
             onClick={() => onAdd('item')}
             unavailable={fullReason}
             // Raised while focused, so that its ring isn't painted over by
             // the ▾ beside it, which comes later.
-            className="inline-flex items-center gap-1.5 bg-teal-700 text-on-accent pl-3 pr-3.5 py-1.5 rounded-l text-sm font-medium
-                       not-aria-disabled:hover:bg-teal-800 transition-colors cursor-pointer
-                       aria-disabled:opacity-50 aria-disabled:cursor-not-allowed focus-visible:relative focus-visible:z-10"
+            className={`${primaryButton} rounded-r-none focus-visible:relative focus-visible:z-10`}
           >
             <PlusIcon className="w-4 h-4" />
             Add item
@@ -200,7 +198,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
               { label: 'Import from URL…', onSelect: openUrlImport, unavailable: importingReason },
               { label: 'Import from file…', onSelect: chooseImportFile, unavailable: importingReason },
             ]}
-            triggerClassName="inline-flex items-center bg-teal-700 text-on-accent px-1.5 rounded-r border-l border-teal-900/40
+            triggerClassName="inline-flex items-center bg-teal-700 text-on-accent px-1.5 rounded-r-control border-l border-teal-900/40
                               hover:bg-teal-800 transition-colors cursor-pointer"
           >
             <ChevronDownIcon />
@@ -237,7 +235,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
             aria-label="Agenda markdown URL"
             className={`${textField} ${fieldSize} flex-1 min-w-[200px] ${inputValidation}`}
           />
-          <ActionButton type="submit" unavailable={importingReason} className={`${primaryButton} px-3 py-1`}>
+          <ActionButton type="submit" unavailable={importingReason} className={`${primaryButton} ${matchingField}`}>
             {importing ? 'Reading…' : 'Import'}
           </ActionButton>
           <button type="button" onClick={cancelUrlImport} className={textButton}>
