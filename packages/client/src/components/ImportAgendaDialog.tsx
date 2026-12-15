@@ -184,10 +184,12 @@ function Choices({ entries, agenda, choices, onChoose, sentWith, error, summaryI
         <strong className="font-semibold text-stone-800 dark:text-stone-100">{lead}</strong> {rest}
       </p>
 
-      {/* Only the list scrolls, to keep the buttons in view. */}
+      {/* Only the list scrolls, to keep the buttons in view. It is `relative` so
+          that its rows' absolutely positioned (`sr-only`) text scrolls with
+          them, rather than making the dialog taller. */}
       <fieldset
-        className="mb-4 max-h-[calc(100dvh-20rem)] min-h-24 min-w-0 divide-y divide-stone-200 overflow-y-auto rounded-lg
-                   border border-stone-200 dark:divide-stone-700 dark:border-stone-700"
+        className="relative mb-4 max-h-[calc(100dvh-20rem)] min-h-24 min-w-0 divide-y divide-stone-200 overflow-y-auto
+                   rounded-lg border border-stone-200 dark:divide-stone-700 dark:border-stone-700"
       >
         <legend className="sr-only">What to add</legend>
         {rows.map((i) => (
