@@ -49,17 +49,20 @@ export function useCopyConfirmation(placement: MenuSide = 'above'): {
   // While the confirmation is up, dismiss it on a scroll that moves its
   // anchor, which would leave it detached. Following the anchor for the ~1.5s
   // it shows isn't worth it. Other scrolls leave the anchor in place and are
-  // ignored; one arrives right after a copy in WebKit, which scrolls a text
-  // field back to its start as focus leaves it for the copy button.
+  // ignored. A browser makes one when something is added above what is being
+  // read, to keep that where it is, and WebKit makes one right after a copy,
+  // putting a text field back to its start as focus leaves it for the button.
   useEffect(() => {
-    if (!shown) return;
-    const dismiss = (e: Event) => {
-      const anchor = anchorRef.current;
-      if (anchor && e.target instanceof Element && !e.target.contains(anchor)) return;
-      setCopied(null);
+    const anchor = anchorRef.current;
+    if (!shown || !anchor) return;
+    const start = anchor.getBoundingClientRect();
+    const onScroll = () => {
+      const { top, left } = anchor.getBoundingClientRect();
+      // Less than a pixel is only the browser's rounding.
+      if (Math.hypot(top - start.top, left - start.left) >= 1) setCopied(null);
     };
-    window.addEventListener('scroll', dismiss, { capture: true });
-    return () => window.removeEventListener('scroll', dismiss, { capture: true });
+    window.addEventListener('scroll', onScroll, { capture: true });
+    return () => window.removeEventListener('scroll', onScroll, { capture: true });
   }, [shown]);
 
   // Clear any pending auto-hide timer on unmount.
