@@ -293,9 +293,12 @@ export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean
   );
 }
 
-/** What every line has: its place in the list, its red edge and tint, and a background that the tint goes over. */
-const LINE_CLASSES = `flex gap-2.5 border-b border-l-3 border-red-300 border-l-red-600 bg-red-50 pr-4
-  pl-3.25 text-sm text-red-950 sm:pr-6 sm:pl-5.25 dark:border-red-900 dark:border-l-red-500 dark:bg-red-950/50
+/**
+ * What every line has: its place in the list, in line with the page below, its
+ * red edge and tint, and a background that the tint goes over.
+ */
+const LINE_CLASSES = `flex gap-2.5 border-b border-l-3 border-red-300 border-l-red-600 bg-red-50 pr-page
+  pl-[calc(var(--spacing-page)-3px)] text-sm text-red-950 dark:border-red-900 dark:border-l-red-500 dark:bg-red-950/50
   dark:text-red-100`;
 
 interface LineProps {

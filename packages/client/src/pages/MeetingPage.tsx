@@ -48,6 +48,7 @@ import {
   UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
 } from '../lib/shortcutKeys.js';
 import { NavBar } from '../components/NavBar.js';
+import { PageFrame, PageMain } from '../components/PageFrame.js';
 import { BottomTabBar } from '../components/BottomTabBar.js';
 import { ShareMeetingDialog } from '../components/ShareMeetingDialog.js';
 import { MeetingBody } from '../components/MeetingBody.js';
@@ -316,26 +317,28 @@ function MeetingPageInner() {
   if (error) {
     // Error state — show the reason with a link back to the home page
     content = (
-      <main className="flex-1 overflow-y-auto min-h-0 p-6 max-w-xl mx-auto text-center mt-12">
-        <h1 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-4">{error}</h1>
-        <Link
-          to="/"
-          className="text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium transition-colors contrast-underline"
-        >
-          Back to home
-        </Link>
-      </main>
+      <PageMain>
+        <div className="mx-auto max-w-xl text-center">
+          <h1 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-4">{error}</h1>
+          <Link
+            to="/"
+            className="text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium transition-colors contrast-underline"
+          >
+            Back to home
+          </Link>
+        </div>
+      </PageMain>
     );
   } else if (!meeting) {
     // Loading state — haven't received meeting data yet
     content = (
-      <main className="flex-1 overflow-y-auto min-h-0 p-6">
+      <PageMain>
         {!connected ? (
           <p className="text-stone-500 dark:text-stone-400">Connecting&hellip;</p>
         ) : (
           <p className="text-stone-500 dark:text-stone-400">Loading meeting&hellip;</p>
         )}
-      </main>
+      </PageMain>
     );
   } else {
     content = (
@@ -367,9 +370,9 @@ function MeetingPageInner() {
     <>
       {/* On paper, the page is as tall as the tab that is open, and that tab,
           in <main>, is all there is of it: the bars around it are left out. */}
-      <div
-        className={`h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 print:block print:h-auto print:bg-transparent
-                    print:*:not-[main]:hidden ${presenting ? 'presentation-mode' : ''}`}
+      <PageFrame
+        className={`print:block print:h-auto print:bg-transparent print:*:not-[main]:hidden
+                    ${presenting ? 'presentation-mode' : ''}`}
       >
         {/* Navigation and controls are hidden in presentation mode. On a
             phone, the tabs and the ≡ menu move to a bar along the bottom. */}
@@ -397,7 +400,7 @@ function MeetingPageInner() {
           </div>
         )}
         {presenting && <PresentingHint onStop={stopPresenting} />}
-      </div>
+      </PageFrame>
       {/* Registers the meeting shortcuts plus the app-wide General group, and
           renders the help dialogue. */}
       <KeyboardShortcuts pageShortcuts={shortcuts} isChair={isChair} />

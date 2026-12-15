@@ -120,7 +120,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
   }
 
   return (
-    <aside aria-labelledby="agenda-beside-heading" className="flex w-96 shrink-0 py-6 pl-6">
+    <aside aria-labelledby="agenda-beside-heading" className="flex w-96 shrink-0 py-page pl-page">
       <div
         className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-stone-200 bg-white shadow-sm
                    dark:border-stone-700 dark:bg-stone-900"

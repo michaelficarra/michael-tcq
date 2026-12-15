@@ -21,6 +21,7 @@ import type { MeetingPreview } from '@tcq/shared';
 import { Logo } from '../components/Logo.js';
 import { GitHubMark, OrcidMark, DiscordMark, GoogleMark, MicrosoftMark, DevMark } from '../components/BrandLogos.js';
 import { MeetingLiveStatus } from '../components/ConnectionStatus.js';
+import { PageFrame } from '../components/PageFrame.js';
 
 interface AuthProvider {
   id: string;
@@ -210,9 +211,9 @@ export function LoginPage() {
   }, []);
 
   return (
-    <div className="h-dvh bg-stone-50 dark:bg-stone-900 text-stone-900 dark:text-stone-100 flex flex-col">
-      <header className="shrink-0 border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-6 py-3">
-        <Logo className="text-2xl" />
+    <PageFrame className="text-stone-900 dark:text-stone-100">
+      <header className="flex h-top-bar shrink-0 items-center border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 sm:px-6">
+        <Logo />
       </header>
 
       {/*
@@ -223,7 +224,7 @@ export function LoginPage() {
        * title on 2 lines, or on 1 with how many are connected. A window too
        * short for all of it scrolls.
        */}
-      <main className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 grid-rows-[1fr_auto_1fr] justify-items-center px-6 text-center">
+      <main className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 grid-rows-[1fr_auto_1fr] justify-items-center px-page text-center">
         <div className="flex min-h-44 w-full max-w-xl flex-col justify-end self-end pt-8 pb-6">
           <Welcome linked={linked} meetingId={meetingId} />
         </div>
@@ -247,6 +248,6 @@ export function LoginPage() {
           })}
         </div>
       </main>
-    </div>
+    </PageFrame>
   );
 }

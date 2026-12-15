@@ -47,7 +47,7 @@ export function TabBoundary({ children }: { children: ReactNode }) {
     <ErrorBoundary
       resetKey={meeting}
       fallback={
-        <div className="w-full p-4 sm:p-6">
+        <div className="w-full p-page">
           <div role="alert" className="max-w-xl mx-auto mt-12 text-center">
             <h2 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-2">This tab can’t be shown</h2>
             <p className="text-stone-600 dark:text-stone-400">

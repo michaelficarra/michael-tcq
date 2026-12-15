@@ -1,6 +1,8 @@
 /**
- * The bar along the top of every page, holding the logo, whatever tabs the
- * page has, and the user menu, in a row.
+ * The bar along the top of every page (see `PageFrame`), holding the logo,
+ * whatever tabs the page has, and the user menu, in a row. It is as tall on
+ * every page, whatever is in it, which either fills that height or is centred
+ * in it.
  *
  * The bar has to fit: one that can scroll sideways does so as its ≡ takes
  * focus, which closes the menu that ≡ has just opened. So each page shortens
@@ -27,7 +29,7 @@ interface TopBarProps {
 export function TopBar({ rowRef, className, children }: TopBarProps) {
   return (
     <nav
-      className="scrollbar-hide z-50 flex shrink-0 overflow-x-auto border-b border-stone-200 bg-white px-3 shadow-md
+      className="scrollbar-hide z-50 flex h-top-bar shrink-0 overflow-x-auto border-b border-stone-200 bg-white px-3 shadow-md
                  sm:px-6 dark:border-stone-700 dark:bg-stone-900"
       aria-label="Main navigation"
     >

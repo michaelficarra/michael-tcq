@@ -836,7 +836,7 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
                   id={id}
                   data-contents-section={id}
                   aria-labelledby={`${id}-heading`}
-                  className="mb-8 scroll-mt-6"
+                  className="mb-8 scroll-mt-page"
                 >
                   <h4 id={`${id}-heading`} className="mb-2 text-lg font-semibold text-stone-800 dark:text-stone-200">
                     <span className={NUMBER}>{SECTIONS.get(section.id)!.number}</span> {section.title}

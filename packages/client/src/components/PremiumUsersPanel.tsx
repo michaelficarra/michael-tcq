@@ -114,7 +114,7 @@ export function PremiumUsersPanel() {
   if (status === 'loading') return null;
 
   return (
-    <div className="mt-8">
+    <div>
       <h2 className={`mb-3 ${sectionHeading}`}>Premium users</h2>
 
       <div className="bg-white dark:bg-stone-900 rounded-card shadow-sm dark:shadow-stone-950/50 border border-stone-200 dark:border-stone-700 p-4 space-y-3">

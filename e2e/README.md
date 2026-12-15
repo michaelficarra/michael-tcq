@@ -19,6 +19,7 @@ Each test file corresponds to a section of the PRD:
 | `auth-and-home.spec.ts`             | Authentication, Home Page, Navigation (user menu), Admin Tools                                                                                       |
 | `multi-tab-auth.spec.ts`            | Authentication (Cross-Tab Session Sync)                                                                                                              |
 | `meetings-and-navigation.spec.ts`   | Meetings, Meeting Flow, Navigation                                                                                                                   |
+| `page-frame.spec.ts`                | Navigation, for what every page has in common                                                                                                        |
 | `meeting-title-and-share.spec.ts`   | Meetings (Meeting Title, Sharing a Meeting)                                                                                                          |
 | `agenda.spec.ts`                    | Agenda (including Chair Management, Import & Export, and Sessions)                                                                                   |
 | `pause-between-sessions.spec.ts`    | Meetings (Pausing Between Sessions), Agenda (Where the Meeting Paused)                                                                               |

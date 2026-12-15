@@ -54,7 +54,7 @@ export function DiagnosticsPanel() {
   }
 
   return (
-    <div className="mt-8">
+    <div>
       <h2 className={`mb-3 ${sectionHeading}`}>Diagnostics</h2>
 
       <div className="bg-white dark:bg-stone-900 rounded-card shadow-sm dark:shadow-stone-950/50 border border-stone-200 dark:border-stone-700 overflow-hidden">

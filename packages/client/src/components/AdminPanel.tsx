@@ -73,7 +73,7 @@ export function AdminPanel() {
   }
 
   return (
-    <div className="mt-8">
+    <div>
       <h2 className={`mb-3 ${sectionHeading}`}>Active meetings</h2>
 
       {meetings.length === 0 ? (
