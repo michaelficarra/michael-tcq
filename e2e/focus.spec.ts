@@ -174,6 +174,105 @@ test.describe('When somebody else takes away the control that has the focus', ()
   });
 });
 
+test.describe('When somebody else moves the rows around what has the focus', () => {
+  /** The participant whose focus it is, with an entry of theirs, "Mine", in the queue. `page` is the chair's. */
+  let participant: Page;
+  let close: () => Promise<void>;
+
+  const entry = (on: Page, topic: string) => queued(on).filter({ hasText: topic });
+
+  /** Add the participant's entry, whose row has the focus once they have saved it. */
+  async function addMine() {
+    await entryButtons(participant).getByRole('button', { name: 'New Topic' }).click();
+    await participant.getByLabel('Topic description').fill('Mine');
+    await participant.keyboard.press('Enter');
+    await expect(entry(participant, 'Mine')).toBeFocused();
+  }
+
+  /** Put the participant's entry in the queue, between 2 of the chair's. */
+  async function addMineBetween2(page: Page) {
+    await addQueueEntry(page, 'New Topic', 'Alpha');
+    await addMine();
+    await addQueueEntry(page, 'New Topic', 'Bravo');
+    await expect(queued(participant)).toHaveCount(3);
+  }
+
+  test.beforeEach(async ({ page, browser }) => {
+    const meetingId = await createStartedMeeting(page);
+    const { page: other, context } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    await goToQueueTab(other);
+    participant = other;
+    close = () => context.close();
+  });
+  test.afterEach(() => close());
+
+  test('a row keeps it, whichever way it is moved', async ({ page }) => {
+    await addMineBetween2(page);
+    for (const [end, place] of [
+      ['top', 0],
+      ['bottom', 2],
+    ] as const) {
+      await entryAction(entry(page, 'Mine'), `To the ${end} of New Topics`);
+      await expect(queued(participant).nth(place)).toContainText('Mine');
+      await expect(entry(participant, 'Mine')).toBeFocused();
+    }
+  });
+
+  /** Open the menu of the participant's entry. Returns it, and a check that it is beside its button. */
+  async function openMenu() {
+    const button = entry(participant, 'Mine').getByRole('button', { name: /^Actions for: / });
+    await button.click();
+    const menu = participant.getByRole('menu');
+    await expect(menu.getByRole('menuitem').first()).toBeFocused();
+    const expectBesideButton = async () => {
+      await drawn(participant);
+      const [from, to] = [(await button.boundingBox())!, (await menu.boundingBox())!];
+      // Their right edges line up, and it is just below the button, or above it.
+      expect(Math.abs(to.x + to.width - from.x - from.width)).toBeLessThanOrEqual(1);
+      const gap = Math.max(to.y - from.y - from.height, from.y - to.y - to.height);
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThan(10);
+    };
+    await expectBesideButton();
+    return { menu, expectBesideButton };
+  }
+
+  for (const [what, topic, end, order] of [
+    ['its row is moved', 'Mine', 'bottom', ['Alpha', 'Bravo', 'Mine']],
+    ['another is moved past its row', 'Bravo', 'top', ['Bravo', 'Alpha', 'Mine']],
+  ] as const) {
+    test(`a menu stays open beside its button, and keeps it, as ${what}`, async ({ page }) => {
+      await addMineBetween2(page);
+      const { menu, expectBesideButton } = await openMenu();
+      await entryAction(entry(page, topic), `To the ${end} of New Topics`);
+      await expect(queued(participant)).toContainText([...order]);
+      await expect(menu.getByRole('menuitem').first()).toBeFocused();
+      await expectBesideButton();
+      // It is as it was to whoever is using it, too.
+      await participant.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+    });
+  }
+
+  test('a menu stays open as the tab scrolls to keep its place', async ({ page }) => {
+    await chooseFromQueueMenu(page, 'Restore Queue');
+    const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
+    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    await expect(queued(participant)).toHaveCount(24);
+    await addMine();
+    const { menu, expectBesideButton } = await openMenu();
+    const scrolledTo = () =>
+      entry(participant, 'Mine').evaluate((row) => row.closest('[data-tab-scroller]')!.scrollTop);
+    const before = await scrolledTo();
+    await addQueueEntry(page, 'Clarifying Question', 'Which draft?');
+    await expect(queued(participant).first()).toContainText('Which draft?');
+    await expectBesideButton();
+    expect(await scrolledTo()).toBeGreaterThan(before);
+    await expect(menu.getByRole('menuitem').first()).toBeFocused();
+  });
+});
+
 test.describe('Closing an editor', () => {
   test('on a phone leaves the focus on the tab if what opened it has gone', async ({ page, browser }) => {
     const meetingId = await createStartedMeeting(page);

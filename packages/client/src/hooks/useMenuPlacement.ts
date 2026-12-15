@@ -11,12 +11,15 @@
  * sets its fixed position — all in a layout effect, before the browser
  * paints, so the menu never appears in the wrong place first.
  *
+ * A popover in a list's row can be hidden and shown again as rows are moved (see
+ * `KeepPlace`), and is then placed afresh, as its button may have moved.
+ *
  * For a popover that points at its button, it also says where that is: the
  * side of the button that the popover is on, as `data-side`, and how far along
  * the popover the button's centre is, as the CSS variable `--tcq-anchor-x`.
  */
 
-import { useLayoutEffect, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 import { menuPosition, type MenuAlign, type MenuSide } from '../lib/menuPosition.js';
 
 interface MenuPlacementOptions {
@@ -37,6 +40,8 @@ interface MenuPlacementOptions {
  * @param menuRef - The menu element (usePopover's `popoverElementRef`).
  * @param triggerRef - The button that opens the menu.
  * @param align - Line the menu up with the button's left (`start`) or right (`end`) edge, or its centre.
+ * @returns Whether the button has moved away from the menu since that was placed. Something scrolling doesn't mean
+ *   that it has: browsers, and `KeepPlace`, scroll to keep what is being read where it is as others change the page.
  */
 export function useMenuPlacement(
   open: boolean,
@@ -44,7 +49,10 @@ export function useMenuPlacement(
   triggerRef: RefObject<HTMLElement | null>,
   align: MenuAlign,
   { follow = false, prefer = 'below' }: MenuPlacementOptions = {},
-): void {
+): () => boolean {
+  // Where the button was when the menu was last placed.
+  const placedByRef = useRef<DOMRect | null>(null);
+
   useLayoutEffect(() => {
     const menu = menuRef.current;
     const trigger = triggerRef.current;
@@ -58,6 +66,7 @@ export function useMenuPlacement(
     const place = () => {
       const { width, height } = menu.getBoundingClientRect();
       const anchor = trigger.getBoundingClientRect();
+      placedByRef.current = anchor;
       const { top, left } = menuPosition(
         anchor,
         { width, height },
@@ -71,14 +80,29 @@ export function useMenuPlacement(
       menu.style.setProperty('--tcq-anchor-x', `${(anchor.left + anchor.right) / 2 - left}px`);
     };
     place();
-    if (!follow) return;
 
-    // Captured, to catch scrolling containers as well as the window.
-    window.addEventListener('scroll', place, { capture: true, passive: true });
-    window.addEventListener('resize', place);
+    // It can be measured only once it is shown, which is just after this event,
+    // and is placed before the browser next paints.
+    const onBeforeToggle = (e: Event) => {
+      if ((e as ToggleEvent).newState === 'open') queueMicrotask(place);
+    };
+    menu.addEventListener('beforetoggle', onBeforeToggle);
+    if (follow) {
+      // Captured, to catch scrolling containers as well as the window.
+      window.addEventListener('scroll', place, { capture: true, passive: true });
+      window.addEventListener('resize', place);
+    }
     return () => {
+      menu.removeEventListener('beforetoggle', onBeforeToggle);
       window.removeEventListener('scroll', place, { capture: true });
       window.removeEventListener('resize', place);
     };
   }, [open, menuRef, triggerRef, align, follow, prefer]);
+
+  return useCallback(() => {
+    const from = placedByRef.current;
+    const to = triggerRef.current?.getBoundingClientRect();
+    // Less than a pixel is only the browser's rounding.
+    return !from || !to || Math.hypot(to.top - from.top, to.left - from.left) >= 1;
+  }, [triggerRef]);
 }

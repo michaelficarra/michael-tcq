@@ -44,7 +44,7 @@ export function useCopyConfirmation(placement: MenuSide = 'above'): {
   // The element the current confirmation is anchored to.
   const anchorRef = useRef<HTMLElement | null>(null);
   const shown = copied !== null;
-  useMenuPlacement(shown, popoverRef, anchorRef, 'centre', { prefer: placement });
+  const hasAnchorMoved = useMenuPlacement(shown, popoverRef, anchorRef, 'centre', { prefer: placement });
 
   // While the confirmation is up, dismiss it on a scroll that moves its
   // anchor, which would leave it detached. Following the anchor for the ~1.5s
@@ -53,17 +53,13 @@ export function useCopyConfirmation(placement: MenuSide = 'above'): {
   // read, to keep that where it is, and WebKit makes one right after a copy,
   // putting a text field back to its start as focus leaves it for the button.
   useEffect(() => {
-    const anchor = anchorRef.current;
-    if (!shown || !anchor) return;
-    const start = anchor.getBoundingClientRect();
+    if (!shown) return;
     const onScroll = () => {
-      const { top, left } = anchor.getBoundingClientRect();
-      // Less than a pixel is only the browser's rounding.
-      if (Math.hypot(top - start.top, left - start.left) >= 1) setCopied(null);
+      if (hasAnchorMoved()) setCopied(null);
     };
     window.addEventListener('scroll', onScroll, { capture: true });
     return () => window.removeEventListener('scroll', onScroll, { capture: true });
-  }, [shown]);
+  }, [shown, hasAnchorMoved]);
 
   // Clear any pending auto-hide timer on unmount.
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
