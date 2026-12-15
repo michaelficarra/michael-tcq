@@ -45,6 +45,9 @@ function makeMeeting(overrides: Partial<MeetingState> = {}): MeetingState {
   });
 }
 
+/** A time that many seconds after the test meeting last changed. */
+const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)).toISOString();
+
 /** Where a click on a notification about the test meeting should lead. */
 const MEETING_DATA = { url: '/meeting/m' };
 
@@ -556,7 +559,7 @@ describe('useMeetingNotifications', () => {
       id: 'p1',
       userId: 'github:bob',
       reason: 'No sound',
-      raisedAt: '2026-01-01T00:00:00.000Z',
+      raisedAt: at(1),
     };
     rerender(<Scene meeting={makeMeeting({ pointsOfOrder: [point] })} />);
     expect(notificationCtor).toHaveBeenCalledExactlyOnceWith('Point of order', {
@@ -579,7 +582,7 @@ describe('useMeetingNotifications', () => {
       id: 'p1',
       userId: asUserKey('github:bob'),
       reason: 'Point of order',
-      raisedAt: '2026-01-01T00:00:00.000Z',
+      raisedAt: at(1),
       pending: true,
     };
     rerender(<Scene meeting={makeMeeting({ pointsOfOrder: [point] })} />);
@@ -598,10 +601,47 @@ describe('useMeetingNotifications', () => {
       id: 'p1',
       userId: 'github:alice',
       reason: 'No sound',
-      raisedAt: '2026-01-01T00:00:00.000Z',
+      raisedAt: at(1),
     };
     rerender(<Scene meeting={makeMeeting({ pointsOfOrder: [point] })} />);
     expect(notificationCtor).not.toHaveBeenCalled();
+  });
+
+  it('doesn’t fire again as a concluded meeting is continued, nor for those raised while only chairs could see them', () => {
+    seedPreferences({
+      enabled: true,
+      prefs: { onPointOfOrder: true, onAgendaAdvance: false, onMeetingStarted: false },
+    });
+    const raised = (id: string, seconds: number): PointOfOrder => ({
+      id,
+      userId: 'github:bob',
+      reason: `Point ${id}`,
+      raisedAt: at(seconds),
+    });
+    const agenda: AgendaItem[] = [{ kind: 'item', id: 'a', name: 'A', presenterIds: [] }];
+    const startedAt = at(0);
+    const running = { topicSpeakers: [], startedAt, agendaItemId: 'a' };
+    const concluded = { topicSpeakers: [], startedAt };
+    /** The meeting as Alice’s page has it, last changed that many seconds in. */
+    const changed = (seconds: number, current: MeetingState['current'], pointsOfOrder?: PointOfOrder[]) =>
+      buildMeeting(
+        { agenda, current, pointsOfOrder, operational: { lastActivityTime: at(seconds) } },
+        { id: 'm', users: { 'github:alice': alice, 'github:bob': bob } },
+      );
+    const bodies = () => notificationCtor.mock.calls.map(([, { body }]) => body);
+
+    const { rerender } = render(<Scene meeting={changed(0, running)} />);
+    rerender(<Scene meeting={changed(1, running, [raised('p1', 1)])} />);
+    expect(bodies()).toEqual(['Bob · Point p1']);
+
+    rerender(<Scene meeting={changed(2, concluded)} />);
+    // Another is raised, of which her page hears only that something changed.
+    rerender(<Scene meeting={changed(3, concluded)} />);
+    rerender(<Scene meeting={changed(4, pausedAfter('a'), [raised('p1', 1), raised('p2', 3)])} />);
+    expect(bodies()).toEqual(['Bob · Point p1']);
+
+    rerender(<Scene meeting={changed(5, pausedAfter('a'), [raised('p1', 1), raised('p2', 3), raised('p3', 5)])} />);
+    expect(bodies()).toEqual(['Bob · Point p1', 'Bob · Point p3']);
   });
 
   // Undoing Next Speaker returns the current speaker's entry to the queue.
