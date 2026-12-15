@@ -47,12 +47,19 @@ export const RATE_LIMITS = {
    */
   socketEvents: { limit: 40, windowMs: 10 * SECOND },
   /**
-   * Points of order that a user raises in a meeting, and rewordings of them
-   * once they have been written. Each can move whatever is below the points of
-   * order on everyone else's page, so one person mustn't be able to keep it
-   * moving.
+   * Points of order that a user raises in a meeting, each including the first
+   * writing of its reason. Each can move whatever is below the points of order
+   * on everyone else's page, so one person mustn't be able to keep it moving.
    */
-  pointsOfOrder: { limit: 5, windowMs: 5 * MINUTE },
+  pointsOfOrder: { limit: 10, windowMs: 5 * MINUTE },
+  /**
+   * Rewordings by a user of their points of order in a meeting. One moves
+   * other people's pages only on the Queue tab, and only if the reason takes
+   * more or fewer lines than it did, so many more are allowed. They are counted
+   * apart from `pointsOfOrder`, so that correcting a reason never uses up the
+   * chance to report another problem.
+   */
+  pointOfOrderEdits: { limit: 50, windowMs: 5 * MINUTE },
   /** User lookups that spend the app's shared GitHub/ORCID credentials. */
   providerLookups: { limit: 250, windowMs: HOUR },
   /** Starts of an OAuth login, per client IP. */

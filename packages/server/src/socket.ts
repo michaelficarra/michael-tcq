@@ -624,10 +624,11 @@ export function registerSocketHandlers(
   meetingManager: MeetingManager,
   appSettings: AppSettingsManager,
 ): void {
-  // All are keyed per user, the second in each meeting apart, and shared by all
+  // All are keyed per user, the last 2 in each meeting apart, and shared by all
   // of a user's sockets, so opening more tabs doesn't buy a bigger budget.
   const eventLimiter = new RateLimiter({ name: 'socket_events', ...RATE_LIMITS.socketEvents });
   const pointOfOrderLimiter = new RateLimiter({ name: 'points_of_order', ...RATE_LIMITS.pointsOfOrder });
+  const pointOfOrderEditLimiter = new RateLimiter({ name: 'point_of_order_edits', ...RATE_LIMITS.pointOfOrderEdits });
   const connectionsPerUser = new Map<UserKey, number>();
 
   /**
@@ -1804,18 +1805,6 @@ export function registerSocketHandlers(
       accept();
     });
 
-    /**
-     * Whether this user may raise or reword a point of order in `meetingId`
-     * once more, refusing if they have done so too often lately.
-     */
-    const mayChangePointsOfOrder = (meetingId: string, event: string, refuse: (message: string) => void): boolean => {
-      const result = consumeLimit(pointOfOrderLimiter, `${meetingId} ${userKey(user)}`, event);
-      if (!result.allowed) {
-        refuse(`You're changing points of order too often. Try again in ${formatRetryAfter(result.retryAfterMs)}.`);
-      }
-      return result.allowed;
-    };
-
     // --- pointOfOrder:raise ---
     // Anyone who doesn't have one up already can raise a point of order,
     // whatever the state of the meeting and its queue. Without a reason, its
@@ -1835,7 +1824,11 @@ export function registerSocketHandlers(
         refuse(blocked);
         return;
       }
-      if (!mayChangePointsOfOrder(joinedMeetingId, 'pointOfOrder:raise', refuse)) return;
+      const limit = consumeLimit(pointOfOrderLimiter, `${joinedMeetingId} ${userKey(user)}`, 'pointOfOrder:raise');
+      if (!limit.allowed) {
+        refuse(`You're raising points of order too often. Try again in ${formatRetryAfter(limit.retryAfterMs)}.`);
+        return;
+      }
 
       const pointOfOrder = meetingManager.raisePointOfOrder(joinedMeetingId, user, parsed.reason);
       if (!pointOfOrder) {
@@ -1871,7 +1864,13 @@ export function registerSocketHandlers(
         return;
       }
       // Writing its reason for the first time is part of raising it, which was counted.
-      if (!existing.pending && !mayChangePointsOfOrder(joinedMeetingId, 'pointOfOrder:edit', refuse)) return;
+      if (!existing.pending) {
+        const limit = consumeLimit(pointOfOrderEditLimiter, `${joinedMeetingId} ${userKey(user)}`, 'pointOfOrder:edit');
+        if (!limit.allowed) {
+          refuse(`You're editing your point of order too often. Try again in ${formatRetryAfter(limit.retryAfterMs)}.`);
+          return;
+        }
+      }
 
       const pointOfOrder = meetingManager.editPointOfOrder(joinedMeetingId, parsed.id, parsed.reason);
       if (!pointOfOrder) return;

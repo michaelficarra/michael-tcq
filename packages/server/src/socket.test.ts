@@ -1,4 +1,4 @@
-import { describe, it, expect, expectTypeOf, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, expectTypeOf, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import express from 'express';
 import session from 'express-session';
 import { createServer, type Server as HttpServer } from 'node:http';
@@ -4791,12 +4791,12 @@ describe('Socket.IO integration', () => {
       expect(meeting.operational.version).toBe(version);
     });
 
-    it('can be raised or reworded only so often by each person, though one that is up can always be finished', async () => {
-      const { writer, watcher, shown } = await openMeeting();
+    it('can be raised only so often by each person, though one that is up can always be finished and reworded', async () => {
+      const { chair, writer, watcher, shown } = await openMeeting();
       const tooOften = {
         ok: false,
         error: expect.stringMatching(
-          /^You're changing points of order too often\. Try again in \d+ (minute|second)s?\.$/,
+          /^You're raising points of order too often\. Try again in \d+ (minute|second)s?\.$/,
         ),
       };
       const raiseAndFinish = async () => {
@@ -4807,19 +4807,63 @@ describe('Socket.IO integration', () => {
         return id;
       };
       for (let i = 1; i < RATE_LIMITS.pointsOfOrder.limit; i++) {
-        await send(writer, 'pointOfOrder:remove', { id: await raiseAndFinish() });
+        // By a chair, as the raiser can send only so many messages of any kind.
+        await send(chair, 'pointOfOrder:remove', { id: await raiseAndFinish() });
       }
       const id = await raiseAndFinish();
 
-      expect(await writer.emitWithAck('pointOfOrder:edit', { id, reason: 'No video' })).toEqual(tooOften);
+      expect(await writer.emitWithAck('pointOfOrder:edit', { id, reason: 'No video' })).toEqual({ ok: true });
       expect(await send(writer, 'pointOfOrder:remove', { id })).toBeNull();
       expect(await raise(writer)).toEqual(tooOften);
-      expect(await raise(watcher, 'No video')).toMatchObject({ ok: true });
-      expect((await shown())!.map(({ reason }) => reason)).toEqual(['No video']);
+      expect(await raise(watcher, 'No slides')).toMatchObject({ ok: true });
+      expect((await shown())!.map(({ reason }) => reason)).toEqual(['No slides']);
 
       // It is counted in each meeting apart, as that is where the changes are felt.
       const another = await joinMeeting(createRunningMeeting([TEST_USER]).id, raiser);
       expect(await raise(another)).toMatchObject({ ok: true });
+    });
+
+    it('can be reworded only so often by each person, though they can still raise and finish another', async () => {
+      const { writer, watcher, shown } = await openMeeting();
+      const tooOften = {
+        ok: false,
+        error: expect.stringMatching(
+          /^You're editing your point of order too often\. Try again in \d+ (minute|second)s?\.$/,
+        ),
+      };
+      const reword = (client: TypedClientSocket, id: string, reason: string) =>
+        client.emitWithAck('pointOfOrder:edit', { id, reason });
+
+      const { pointOfOrderId: first } = await raise(writer, 'No sound');
+      // At half the rate that the limit on messages of any kind allows, so that it isn't reached first. Much
+      // slower, and by this clock the client would have missed a ping for so long that it would disconnect.
+      const pace = (2 * RATE_LIMITS.socketEvents.windowMs) / RATE_LIMITS.socketEvents.limit;
+      const start = Date.now();
+      const clock = vi.spyOn(Date, 'now');
+      onTestFinished(() => clock.mockRestore());
+      for (let i = 1; i <= RATE_LIMITS.pointOfOrderEdits.limit; i++) {
+        clock.mockReturnValue(start + i * pace);
+        expect(await reword(writer, first!, `No sound (${i})`)).toEqual({ ok: true });
+      }
+      expect(await reword(writer, first!, 'No video')).toEqual(tooOften);
+      expect((await shown())!.map(({ reason }) => reason)).toEqual([
+        `No sound (${RATE_LIMITS.pointOfOrderEdits.limit})`,
+      ]);
+
+      // Writing the reason of another is part of raising it, but rewording that is not.
+      expect(await send(writer, 'pointOfOrder:remove', { id: first })).toBeNull();
+      const { pointOfOrderId: second } = await raise(writer);
+      expect(await reword(writer, second!, 'No video')).toEqual({ ok: true });
+      expect(await reword(writer, second!, 'No slides')).toEqual(tooOften);
+
+      const { pointOfOrderId: theirs } = await raise(watcher, 'No captions');
+      expect(await reword(watcher, theirs!, 'No subtitles')).toEqual({ ok: true });
+      expect((await shown())!.map(({ reason }) => reason)).toEqual(['No video', 'No subtitles']);
+
+      // It is counted in each meeting apart, as raising them is.
+      const another = await joinMeeting(createRunningMeeting([TEST_USER]).id, raiser);
+      const { pointOfOrderId: elsewhere } = await raise(another, 'No sound');
+      expect(await reword(another, elsewhere!, 'No video')).toEqual({ ok: true });
     });
 
     it('never waits for a meeting that has yet to start, or has concluded, or whose queue is closed', async () => {
