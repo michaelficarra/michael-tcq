@@ -4,7 +4,7 @@
  */
 
 import type { ComponentProps, ReactNode } from 'react';
-import type { useMenuButton } from '../hooks/useMenuButton.js';
+import type { useMenuButton } from '../../hooks/useMenuButton.js';
 import { ActionButton, type ActionButtonProps } from './ActionButton.js';
 
 interface MenuPanelProps {
@@ -58,7 +58,7 @@ type MenuItemProps = {
   /** One of a group of choices (`menuitemradio`), rather than an action. */
   role?: 'menuitem' | 'menuitemradio';
 } & (
-  | ({ href?: undefined } & Omit<ActionButtonProps, 'role' | 'type'>)
+  | ({ href?: undefined } & Omit<ActionButtonProps, 'role' | 'type' | 'look' | 'size'>)
   | ({ href: string } & Omit<ComponentProps<'a'>, 'role'>)
 );
 
@@ -66,7 +66,7 @@ type MenuItemProps = {
 export function MenuItem({ tone = 'default', role = 'menuitem', className = '', ...props }: MenuItemProps) {
   const classes = `${ITEM_CLASSES} ${TONE_CLASSES[tone]} ${className}`;
   if (props.href !== undefined) return <a {...props} role={role} className={classes} />;
-  return <ActionButton {...props} role={role} className={classes} />;
+  return <ActionButton {...props} look="custom" role={role} className={classes} />;
 }
 
 /** A rule between groups of a menu's items. */

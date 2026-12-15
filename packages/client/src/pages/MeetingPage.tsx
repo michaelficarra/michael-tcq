@@ -48,7 +48,7 @@ import {
   UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
 } from '../lib/shortcutKeys.js';
 import { NavBar } from '../components/NavBar.js';
-import { PageFrame, PageMain } from '../components/PageFrame.js';
+import { PageFrame, PageMain } from '../components/ui/PageFrame.js';
 import { BottomTabBar } from '../components/BottomTabBar.js';
 import { ShareMeetingDialog } from '../components/ShareMeetingDialog.js';
 import { MeetingBody } from '../components/MeetingBody.js';

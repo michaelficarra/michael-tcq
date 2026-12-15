@@ -26,13 +26,13 @@ import { useId, type RefObject } from 'react';
 import { countVoters } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
-import { primaryButton } from '../lib/buttonStyles.js';
-import { subheadingType } from '../lib/headingStyles.js';
+import { subheadingType } from './ui/headingStyles.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { ChartBarIcon, ChevronDownIcon } from './icons.js';
 import { SheetHandle } from './SheetHandle.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 interface PollBarProps {
   /** Show the hidden poll. */
@@ -83,17 +83,17 @@ export function PollBar({ onShow, presenting, voteRef }: PollBarProps) {
             <CountUpTimer since={poll.startTime} className="" /> · {countVoters(poll)} voted
           </span>
         </p>
-        <button
+        <ActionButton
           ref={voteRef}
-          type="button"
           onClick={onShow}
           aria-describedby={question ? `${labelId} ${questionId}` : labelId}
-          className={`${primaryButton} shrink-0 group-hover/bar:bg-teal-800`}
+          look="primary"
+          className="shrink-0 group-hover/bar:bg-teal-800"
         >
           Vote
           {/* Points up: the sheet rises from here. */}
           <ChevronDownIcon className="h-4 w-4 rotate-180 sm:hidden" />
-        </button>
+        </ActionButton>
       </div>
     </section>
   );

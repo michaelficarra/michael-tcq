@@ -9,7 +9,7 @@
  */
 
 import { ActionButton, type ActionButtonProps } from './ActionButton.js';
-import { XMarkIcon } from './icons.js';
+import { XMarkIcon } from '../icons.js';
 
 /** The button, and the ✕ in it. The small one fits in a pill within a text field. */
 const SIZES = {
@@ -17,7 +17,7 @@ const SIZES = {
   small: { button: 'size-4 pointer-coarse:-m-1 pointer-coarse:size-6', icon: 'size-3.5' },
 };
 
-interface RemoveButtonProps extends Omit<ActionButtonProps, 'children'> {
+interface RemoveButtonProps extends Omit<ActionButtonProps, 'children' | 'look' | 'size'> {
   /** Says what it removes, as a ✕ can't. */
   'aria-label': string;
   size?: keyof typeof SIZES;
@@ -27,6 +27,7 @@ export function RemoveButton({ size = 'normal', className = '', ...props }: Remo
   return (
     <ActionButton
       {...props}
+      look="custom"
       className={`${SIZES[size].button} inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full
                   text-stone-500 transition-colors not-aria-disabled:hover:text-red-600 aria-disabled:cursor-not-allowed
                   aria-disabled:opacity-50 dark:text-stone-400 dark:not-aria-disabled:hover:text-red-400 ${className}`}

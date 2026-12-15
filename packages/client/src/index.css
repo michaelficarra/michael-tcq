@@ -47,13 +47,31 @@
  *   toast.
  * - `rounded-card`: a box that stands on the page, such as the now card.
  *
- * Circles, pills, and bars are `rounded-full`. Key caps, chips, and the tiles
- * behind icons are too small for any of these, and have corners of their own.
+ * - `rounded-chip`: what is too small for any of these, such as a key cap, a tag,
+ *   or the tile behind an icon.
+ *
+ * Circles, pills, and bars are `rounded-full`. These take the place of Tailwind's
+ * own corner sizes, such as `rounded-lg`, which are left out of the theme, so
+ * that editors don't suggest them and they do nothing.
  */
 @theme {
+  --radius-*: initial;
+  --radius-chip: 4px;
   --radius-control: 6px;
   --radius-panel: 8px;
   --radius-card: 12px;
+}
+
+/*
+ * 2 text sizes besides Tailwind's, whose smallest are `text-xs`, at 12px, and
+ * `text-sm`, at 14px: `text-tiny`, at 11px, for a few letters that only label
+ * what they are in or beside, such as a key cap's, and `text-caption`, at 13px,
+ * for a line of details below what it is about.
+ */
+@theme {
+  --text-tiny: 0.6875rem;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: calc(1.25 / 0.8125);
 }
 
 /*
@@ -91,9 +109,10 @@
  *   paired so.
  * - The fill of a text field or select, as `bg-field`. In the dark theme it is
  *   a well, darker than whatever the field is in, so that a field can't pass
- *   for a button. Most fields have no fill in the light theme, and take this as
- *   `dark:bg-field`. `bg-field-invalid` is the same, tinted red, for what can't
- *   be accepted.
+ *   for a button. `bg-field-invalid` is the same, tinted red, for what can't
+ *   be accepted. What is written in either is `text-field`, which is as strong
+ *   as `text-strong` in the light theme, but not in the dark one, where that
+ *   would glare against the well.
  * - The fill of a button that deletes something, or ends it for everybody, as
  *   `bg-danger`, with `bg-danger-hover` under the pointer.
  */
@@ -102,6 +121,7 @@
   --text-color-label: var(--color-stone-700);
   --text-color-title: var(--color-stone-800);
   --text-color-strong: var(--color-stone-900);
+  --text-color-field: var(--color-stone-900);
   --background-color-field: var(--color-white);
   --background-color-field-invalid: var(--color-red-50);
   --background-color-danger: var(--color-red-600);
@@ -232,6 +252,7 @@
     --text-color-label: var(--color-stone-200);
     --text-color-title: var(--color-stone-100);
     --text-color-strong: var(--color-stone-50);
+    --text-color-field: var(--color-stone-100);
     --background-color-field: var(--color-stone-950);
     --background-color-field-invalid: color-mix(in oklab, var(--color-red-900) 20%, var(--color-stone-950));
     --background-color-danger: var(--color-red-700);
@@ -842,7 +863,9 @@ abbr {
 .tcq-stage {
   --tcq-stage-rem: max(0.75rem, min(calc(100vw * 16 / 1024), calc(100vh * 16 / 576)));
   --spacing: calc(var(--tcq-stage-rem) * 0.25);
+  --text-tiny: calc(var(--tcq-stage-rem) * 0.6875);
   --text-xs: calc(var(--tcq-stage-rem) * 0.75);
+  --text-caption: calc(var(--tcq-stage-rem) * 0.8125);
   --text-sm: calc(var(--tcq-stage-rem) * 0.875);
   --text-base: var(--tcq-stage-rem);
   --text-lg: calc(var(--tcq-stage-rem) * 1.125);
@@ -854,10 +877,7 @@ abbr {
   --text-6xl: calc(var(--tcq-stage-rem) * 3.75);
   --text-7xl: calc(var(--tcq-stage-rem) * 4.5);
   --text-8xl: calc(var(--tcq-stage-rem) * 6);
-  --radius-sm: calc(var(--tcq-stage-rem) * 0.25);
-  --radius-md: calc(var(--tcq-stage-rem) * 0.375);
-  --radius-lg: calc(var(--tcq-stage-rem) * 0.5);
-  --radius-xl: calc(var(--tcq-stage-rem) * 0.75);
+  --radius-chip: calc(var(--tcq-stage-rem) * 0.25);
   --radius-control: calc(var(--tcq-stage-rem) * 0.375);
   --radius-panel: calc(var(--tcq-stage-rem) * 0.5);
   --radius-card: calc(var(--tcq-stage-rem) * 0.75);

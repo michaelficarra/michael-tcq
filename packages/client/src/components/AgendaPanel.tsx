@@ -53,7 +53,7 @@ import { serializeAgenda } from '../lib/agendaExport.js';
 import { AT_START, agendaGroups, agendaMoves } from '../lib/agendaMoves.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { AGENDA_SECTION_ID_PREFIX, sessionSectionId } from '../lib/agendaSections.js';
-import { subheadingType } from '../lib/headingStyles.js';
+import { subheadingType } from './ui/headingStyles.js';
 import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { downloadFile } from '../lib/download.js';
 import type { GroupEnd } from '../lib/moves.js';

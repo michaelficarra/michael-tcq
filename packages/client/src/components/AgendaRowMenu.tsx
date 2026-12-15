@@ -5,7 +5,7 @@
  */
 
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { DropdownMenu, type DropdownMenuEntry } from './DropdownMenu.js';
+import { DropdownMenu, type DropdownMenuEntry } from './ui/DropdownMenu.js';
 import { EllipsisHorizontalIcon } from './icons.js';
 import { moveMenuEntries } from './moveMenuEntries.js';
 import type { GroupEnd, GroupEnds } from '../lib/moves.js';

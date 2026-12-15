@@ -4,12 +4,12 @@
  * export the same way. Hidden in presentation mode, and on paper.
  */
 
-import { headingButton } from '../lib/buttonStyles.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 export function ExportButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={headingButton}>
+    <ActionButton onClick={onClick} look="neutral" size="small" className="shrink-0 presentation-hidden">
       Export
-    </button>
+    </ActionButton>
   );
 }

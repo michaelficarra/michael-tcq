@@ -47,6 +47,7 @@ const PLAIN_BLOCK_CLASSES = {
   h3: 'text-base font-semibold text-strong mt-2 mb-1 first:mt-0',
   h4: 'text-sm font-semibold text-strong mt-2 mb-1 first:mt-0',
   h5: 'text-sm font-medium text-strong mt-2 mb-1 first:mt-0',
+  // eslint-disable-next-line no-restricted-syntax -- too small to stand out from the text below it otherwise
   h6: 'text-xs font-medium uppercase tracking-wide text-label mt-2 mb-1 first:mt-0',
   p: 'mb-2 last:mb-0',
   ul: 'list-disc pl-6 mb-2 last:mb-0 space-y-0.5',

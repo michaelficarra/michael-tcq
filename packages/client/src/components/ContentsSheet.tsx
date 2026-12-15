@@ -13,10 +13,10 @@ import { flushSync } from 'react-dom';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
-import { headingButton, textButton } from '../lib/buttonStyles.js';
-import { Dialog } from './Dialog.js';
+import { Dialog } from './ui/Dialog.js';
 import { ListIcon } from './icons.js';
 import { SheetHandle } from './SheetHandle.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 /** `children` is the list, a `ContentsList` with `inSheet`. It is rendered only while the dialog is open. */
 export function ContentsSheet({ children }: { children: ReactNode }) {
@@ -42,10 +42,16 @@ export function ContentsSheet({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className={headingButton}>
+      <ActionButton
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        look="neutral"
+        size="small"
+        className="shrink-0 presentation-hidden"
+      >
         <ListIcon className="size-3" />
         Contents
-      </button>
+      </ActionButton>
       <Dialog
         open={open}
         onClose={close}
@@ -63,9 +69,9 @@ export function ContentsSheet({ children }: { children: ReactNode }) {
                 Contents
               </h2>
               {/* The padding, which the margins make up for, gives a finger more to press. */}
-              <button type="button" onClick={close} className={`-my-3 -mr-3 p-3 ${textButton}`}>
+              <ActionButton onClick={close} look="text" className="-my-3 -mr-3 p-3">
                 Close
-              </button>
+              </ActionButton>
             </div>
           </div>
           {children}

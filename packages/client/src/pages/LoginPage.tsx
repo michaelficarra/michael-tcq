@@ -21,7 +21,7 @@ import type { MeetingPreview } from '@tcq/shared';
 import { Logo } from '../components/Logo.js';
 import { GitHubMark, OrcidMark, DiscordMark, GoogleMark, MicrosoftMark, DevMark } from '../components/BrandLogos.js';
 import { MeetingLiveStatus } from '../components/ConnectionStatus.js';
-import { PageFrame } from '../components/PageFrame.js';
+import { PageFrame } from '../components/ui/PageFrame.js';
 
 interface AuthProvider {
   id: string;

@@ -67,9 +67,8 @@ import { useAbandonEntry } from '../hooks/useAbandonEntry.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useIsOwnTurn } from '../hooks/useIsOwnTurn.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { outlineButton } from '../lib/buttonStyles.js';
 import { calledHint } from '../lib/calledHint.js';
-import { subheading, subheadingType } from '../lib/headingStyles.js';
+import { subheading, subheadingType } from './ui/headingStyles.js';
 import { idleStatus } from '../lib/idleStatus.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { ownTurn } from '../lib/rowStyles.js';
@@ -78,7 +77,7 @@ import { speakerHeading } from '../lib/speakerHeading.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { nameIn } from '../lib/userNames.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { AgendaProgress } from './AgendaProgress.js';
 import { AgendaSwitch } from './AgendaSwitch.js';
 import { CountUpTimer } from './CountUpTimer.js';
@@ -386,7 +385,7 @@ function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
           unavailable={disconnected}
           onClick={() => setEditing(true)}
           aria-label="Edit your topic"
-          className={outlineButton}
+          look="outline"
         >
           Edit
         </ActionButton>

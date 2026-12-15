@@ -8,7 +8,7 @@
  * which is short of space.
  */
 
-import { usePreferences } from '../contexts/PreferencesContext.js';
+import { usePreferences } from '../../contexts/PreferencesContext.js';
 
 /**
  * The key, drawn as a small keycap inside its control. It takes the
@@ -22,8 +22,8 @@ export function KeyHint({ shortcut }: { shortcut: string }) {
   return (
     <kbd
       aria-hidden="true"
-      className="pointer-coarse:hidden max-sm:hidden ml-0.5 inline-block min-w-4 rounded border border-current/35 px-1
-                 contrast-more:border-current font-mono text-[0.6875rem] leading-4 text-center"
+      className="pointer-coarse:hidden max-sm:hidden ml-0.5 inline-block min-w-4 rounded-chip border border-current/35 px-1
+                 contrast-more:border-current font-mono text-tiny leading-4 text-center"
     >
       {shortcut.toUpperCase()}
     </kbd>

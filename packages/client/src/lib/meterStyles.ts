@@ -17,3 +17,7 @@ export const meterTrack =
  * colour otherwise.
  */
 export const meterFill = 'forced-colors:bg-[CanvasText]';
+
+/** The fill of the part of a meter that is past what it should be, such as an item's estimate. */
+// eslint-disable-next-line no-restricted-syntax -- a meter's red, which is brighter in the dark theme than a button's
+export const meterOver = 'bg-red-600 dark:bg-red-500';

@@ -1,5 +1,6 @@
 import type { ReactNode, RefCallback } from 'react';
-import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
+import { dialogTitleFocus } from '../../hooks/useNativeDialog.js';
+import { ActionButton } from './ActionButton.js';
 
 interface DialogHeaderProps {
   title: ReactNode;
@@ -36,18 +37,16 @@ export function DialogHeader({
         {title}
       </h2>
       {onClose && (
-        <button
-          type="button"
+        <ActionButton
+          look="close"
           onClick={onClose}
           aria-label="Close"
           // Taller than the title's line, which the margins hide, so that the
           // space below the title is the same without it.
-          className="-my-0.5 -mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-control text-lg leading-none
-                     cursor-pointer text-stone-500 dark:text-stone-400 hover:bg-stone-100 hover:text-title
-                     dark:hover:bg-stone-800 transition-colors"
+          className="-my-0.5 -mr-1.5"
         >
           ✕
-        </button>
+        </ActionButton>
       )}
     </div>
   );

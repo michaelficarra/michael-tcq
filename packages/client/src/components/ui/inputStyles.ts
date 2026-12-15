@@ -22,11 +22,10 @@ export const inputValidation = [
 
 /**
  * The look of every text or number field, short of its width, which depends on
- * where it is, and its size (see `fieldSize`). In the light theme it has no
- * fill, and so shows what it is on: a caller adds `bg-white` where that isn't
- * white.
+ * where it is, and its size (see `fieldSize`). With `selectSize`, it is the look
+ * of a list of choices too.
  */
-export const textField = 'border border-field rounded-control text-sm dark:bg-field dark:text-stone-100';
+export const textField = 'border border-field rounded-control bg-field text-sm text-field';
 
 /**
  * What a field has besides on phones: room for a fingertip, and 16px text. iOS

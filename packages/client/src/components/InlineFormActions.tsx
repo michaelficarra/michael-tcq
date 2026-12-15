@@ -1,7 +1,6 @@
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { neutralButton, primaryButton, textButton } from '../lib/buttonStyles.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 interface InlineFormActionsProps {
   /** What submitting the form does, as its button says. */
@@ -36,17 +35,21 @@ export function InlineFormActions({
       <ActionButton
         type="submit"
         unavailable={sendsNothing ? undefined : disconnected}
-        className={`${primaryButton} max-sm:min-h-11 max-sm:flex-1`}
+        look="primary"
+        size="sheet"
+        className="max-sm:flex-1"
       >
         {submitLabel}
       </ActionButton>
-      <button
-        type="button"
-        onClick={onCancel}
-        className={inSheet ? `${neutralButton} max-sm:min-h-11 max-sm:px-6` : textButton}
-      >
-        Cancel
-      </button>
+      {inSheet ? (
+        <ActionButton look="neutral" size="sheet" className="max-sm:px-6" onClick={onCancel}>
+          Cancel
+        </ActionButton>
+      ) : (
+        <ActionButton look="text" onClick={onCancel}>
+          Cancel
+        </ActionButton>
+      )}
       <span className="ml-auto text-xs text-body max-sm:hidden">
         {multiline ? 'Ctrl/Cmd+Enter to save' : 'Enter to save · Esc to cancel'}
       </span>

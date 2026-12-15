@@ -26,13 +26,13 @@ import { nextAgendaItem, sessionOf } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { neutralButton, primaryButton } from '../lib/buttonStyles.js';
-import { subheading } from '../lib/headingStyles.js';
+import { buttonClasses } from './ui/buttonStyles.js';
+import { subheading } from './ui/headingStyles.js';
 import { IDLE_STATUS_HEADINGS, type IdleStatus } from '../lib/idleStatus.js';
 import { exportLog } from '../lib/logMarkdown.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { spacing } from '../lib/spacing.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { AgendaSwitch } from './AgendaSwitch.js';
 import { TimeAndDay } from './ClockTime.js';
 import { DurationPill } from './DurationPill.js';
@@ -199,7 +199,7 @@ function LogActions({ meeting, log }: { meeting: MeetingState; log: readonly Log
         onClick={() => exportLog(meeting, log)}
         unavailable={loaded ? undefined : 'The log hasn’t loaded yet'}
         title="Download the log as a Markdown file"
-        className={neutralButton}
+        look="neutral"
       >
         Export
       </ActionButton>
@@ -215,7 +215,7 @@ function LogActions({ meeting, log }: { meeting: MeetingState; log: readonly Log
  */
 function TabLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a href={href} className={`${primaryButton} presentation-hidden`}>
+    <a href={href} className={`${buttonClasses('primary')} presentation-hidden`}>
       {children} <span aria-hidden="true">&rarr;</span>
     </a>
   );

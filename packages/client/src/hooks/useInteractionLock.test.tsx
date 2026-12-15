@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { ActionButton } from '../components/ActionButton.js';
+import { ActionButton } from '../components/ui/ActionButton.js';
 import { useInteractionLock } from './useInteractionLock.js';
 
 const LOCKED = 'Poll requests just changed. Try again in a moment.';
@@ -12,7 +12,9 @@ function Harness({ reason, onPress }: { reason?: string; onPress?: () => void })
     <>
       <div {...lockProps}>
         <button onClick={onPress}>Delete</button>
-        <ActionButton unavailable="The queue is empty">Copy</ActionButton>
+        <ActionButton look="neutral" unavailable="The queue is empty">
+          Copy
+        </ActionButton>
         <input aria-label="Topic" />
       </div>
       {hint}

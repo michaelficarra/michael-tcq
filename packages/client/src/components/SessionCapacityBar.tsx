@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { AgendaItem } from '@tcq/shared';
 import { formatShortDuration, roundToMinutes } from '@tcq/shared';
 import { capacityBarLayout, type CapacityBarPiece } from '../lib/capacityBar.js';
-import { meterFill, meterTrack } from '../lib/meterStyles.js';
+import { meterFill, meterOver, meterTrack } from '../lib/meterStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
 interface SessionCapacityBarProps {
@@ -24,7 +24,7 @@ const FILLS = {
    * Time past the capacity or the current item's estimate: red, and striped so
    * that it shows without telling colours apart.
    */
-  over: 'bg-red-600 dark:bg-red-500 tcq-hatch',
+  over: `${meterOver} tcq-hatch`,
   /**
    * The current item: the teal that stands out most against the track in each
    * theme, darker than the other pieces in light mode and lighter in dark
@@ -145,7 +145,7 @@ export function SessionCapacityBar({
           <div style={{ flex: `0 ${100 / capacityPct} ${capacityPct}%` }} />
           {/* 1px to the left, as the mark is 2px wide and ends at the capacity. */}
           <div
-            className="mr-px -ml-px flex-none text-[0.7rem] leading-none font-semibold tabular-nums whitespace-nowrap
+            className="mr-px -ml-px flex-none text-tiny leading-none font-semibold tabular-nums whitespace-nowrap
                        text-label"
           >
             {formatShortDuration(capacity)}

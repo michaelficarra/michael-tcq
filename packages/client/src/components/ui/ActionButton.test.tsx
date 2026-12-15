@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ActionButton } from './ActionButton.js';
-import type { Unavailable } from '../lib/unavailable.js';
-import { expectAvailable, expectUnavailable } from '../test/availability.js';
+import type { Unavailable } from '../../lib/unavailable.js';
+import { expectAvailable, expectUnavailable } from '../../test/availability.js';
 
 const REASON = 'The queue is empty';
 
@@ -25,7 +25,7 @@ function Harness({ unavailable, onClick, onSubmit, onAncestorClick }: HarnessPro
         }}
       >
         <input aria-label="Field" />
-        <ActionButton type="submit" unavailable={unavailable} onClick={onClick} title="Copies the queue">
+        <ActionButton look="primary" type="submit" unavailable={unavailable} onClick={onClick} title="Copies the queue">
           Copy
         </ActionButton>
       </form>

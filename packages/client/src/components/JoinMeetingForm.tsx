@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { MEETING_NOT_FOUND_ERROR } from '@tcq/shared';
 import { useToast } from '../contexts/ToastContext.js';
-import { fieldSize, inputValidation, textField } from '../lib/inputStyles.js';
+import { fieldSize, inputValidation, textField } from './ui/inputStyles.js';
 import { meetingIdFromInput } from '../lib/meetingLink.js';
 import { LinkIcon } from './icons.js';
-import { primaryButton } from '../lib/buttonStyles.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 interface JoinMeetingFormProps {
   /** What the field holds to begin with, such as a mistyped meeting ID to correct. */
@@ -84,13 +84,13 @@ export function JoinMeetingForm({ initialInput = '' }: JoinMeetingFormProps) {
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          className={`${textField} ${fieldSize} w-full bg-white pl-9 text-stone-900 ${inputValidation}`}
+          className={`${textField} ${fieldSize} w-full pl-9 ${inputValidation}`}
         />
       </div>
 
-      <button type="submit" className={primaryButton}>
+      <ActionButton type="submit" look="primary">
         Join
-      </button>
+      </ActionButton>
     </form>
   );
 }

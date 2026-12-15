@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { subheading } from '../lib/headingStyles.js';
+import { subheading } from './ui/headingStyles.js';
 
 /**
  * Matches windows with room for a contents list beside the minutes or the

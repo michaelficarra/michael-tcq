@@ -679,9 +679,9 @@ describe('MeetingPage shortcuts that talk to the server', () => {
       act(() => dialog.close());
       return keys;
     };
-    expect(listed()).toEqual(['n', 'r', 'c', 'p', 's', 'u', 'a', 'f', '1', '2', '3', '4', '?', ',']);
+    expect(listed()).toEqual(['N', 'R', 'C', 'P', 'S', 'U', 'A', 'F', '1', '2', '3', '4', '?', ',']);
     press(PRESENT_SHORTCUT_KEY);
-    expect(listed()).toEqual(['f', '1', '2', '3', '4', '?', ',']);
+    expect(listed()).toEqual(['F', '1', '2', '3', '4', '?', ',']);
   });
 
   it('pressing "u" undoes an advance while presenting only for as long as a toast offers to', () => {

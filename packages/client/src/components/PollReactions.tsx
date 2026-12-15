@@ -53,13 +53,13 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { useReasonHint } from '../hooks/useReasonHint.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
-import { button, filledButton, neutralButton } from '../lib/buttonStyles.js';
+import { buttonClasses } from './ui/buttonStyles.js';
 import { tabLinkClick } from '../lib/meetingTabs.js';
 import { choicesAllowed, POLL_JUST_CLOSED, POLL_JUST_OPENED, pollResultsAsText } from '../lib/poll.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { CountdownBar } from './CountdownBar.js';
 import { CountUpTimer, formatElapsed } from './CountUpTimer.js';
-import { CopyButton } from './CopyButton.js';
+import { CopyButton } from './ui/CopyButton.js';
 import { CHIP_CLASSES } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
@@ -87,14 +87,14 @@ const UNSELECTED_ROW =
 
 // Filled, and without an icon: an outline around a lone symbol would look like
 // a shortcut's keycap (see `KeyHint`).
-const HIDE_BUTTON =
-  `${button} contrast-edge shrink-0 border-transparent bg-stone-100 text-label ` +
-  'hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700';
-/** As in `DialogHeader`. */
-const CLOSE_BUTTON =
-  '-mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-lg leading-none ' +
-  'text-stone-500 transition-colors hover:bg-stone-100 hover:text-title dark:text-stone-400 ' +
-  'dark:hover:bg-stone-800';
+const HIDE_BUTTON = {
+  look: 'custom',
+  size: 'regular',
+  className:
+    'contrast-edge shrink-0 border-transparent bg-stone-100 text-label hover:bg-stone-200 dark:bg-stone-800 ' +
+    'dark:hover:bg-stone-700',
+} as const;
+const CLOSE_BUTTON = { look: 'close', className: '-mr-1.5' } as const;
 
 interface PollReactionsProps {
   /** Put the poll away for this viewer: hide it while it runs, and close it once it has closed. */
@@ -221,14 +221,13 @@ export function PollReactions({
               poll closes. */}
           <div className={`flex shrink-0 items-center ${compact ? 'h-6' : 'h-7'}`}>
             {/* One button, so that it keeps the focus as the poll closes. */}
-            <button
-              type="button"
+            <ActionButton
+              {...(closed ? CLOSE_BUTTON : HIDE_BUTTON)}
               onClick={onHide}
               aria-label={closed ? 'Close' : undefined}
-              className={closed ? CLOSE_BUTTON : HIDE_BUTTON}
             >
               {closed ? '✕' : 'Hide'}
-            </button>
+            </ActionButton>
           </div>
         </div>
       </div>
@@ -333,6 +332,7 @@ export function PollReactions({
               </div>
             ) : (
               <ActionButton
+                look="custom"
                 key={option.id}
                 onClick={() => handleReact(option.id, !isSelected)}
                 unavailable={cannotVote ?? (votesHeld ? POLL_JUST_OPENED : undefined)}
@@ -356,7 +356,7 @@ export function PollReactions({
         >
           {closed && <span className="mr-auto text-sm text-body">Kept in the Log</span>}
           {isChair && (
-            <CopyButton getText={() => pollResultsAsText(poll)} className={neutralButton}>
+            <CopyButton getText={() => pollResultsAsText(poll)} look="neutral">
               Copy results
             </CopyButton>
           )}
@@ -374,18 +374,12 @@ export function PollReactions({
               }}
               aria-disabled={justClosed || undefined}
               // Presentation mode has no links between its tabs.
-              className="presentation-hidden ml-1 text-sm font-medium text-teal-700 transition-colors hover:text-teal-800
-                         contrast-underline aria-disabled:cursor-not-allowed
-                         aria-disabled:opacity-50 dark:text-teal-400 dark:hover:text-teal-300"
+              className={`${buttonClasses('link')} presentation-hidden ml-1`}
             >
               Log <span aria-hidden="true">→</span>
             </a>
           ) : (
-            <ActionButton
-              onClick={() => socket?.emit('poll:stop')}
-              unavailable={disconnected}
-              className={`${filledButton} bg-danger not-aria-disabled:hover:bg-danger-hover`}
-            >
+            <ActionButton onClick={() => socket?.emit('poll:stop')} unavailable={disconnected} look="danger">
               Stop poll
             </ActionButton>
           )}

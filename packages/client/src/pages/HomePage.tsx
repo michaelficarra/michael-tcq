@@ -18,16 +18,16 @@ import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useToast } from '../contexts/ToastContext.js';
-import { ActionButton } from '../components/ActionButton.js';
+import { ActionButton } from '../components/ui/ActionButton.js';
 import { AdminPanel } from '../components/AdminPanel.js';
 import { DiagnosticsPanel } from '../components/DiagnosticsPanel.js';
-import { Field } from '../components/Field.js';
+import { Field } from '../components/ui/Field.js';
 import { PremiumUsersPanel } from '../components/PremiumUsersPanel.js';
 import { HelpPanel } from '../components/HelpPanel.js';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts.js';
 import { JoinMeetingForm } from '../components/JoinMeetingForm.js';
 import { PlusIcon } from '../components/icons.js';
-import { PageFrame, PageMain } from '../components/PageFrame.js';
+import { PageFrame, PageMain } from '../components/ui/PageFrame.js';
 import { TabLink } from '../components/TabLink.js';
 import { TopBar } from '../components/TopBar.js';
 import { Logo } from '../components/Logo.js';
@@ -39,8 +39,7 @@ import { usePopover } from '../hooks/usePopover.js';
 import { useFragmentTab } from '../hooks/useFragmentTab.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
-import { fieldSize, textField } from '../lib/inputStyles.js';
-import { matchingField, outlineButton, primaryButton, textButton } from '../lib/buttonStyles.js';
+import { fieldSize, textField } from '../components/ui/inputStyles.js';
 import { userBadgeContent } from '../lib/userNames.js';
 
 type HomeTab = 'home' | 'admin' | 'help';
@@ -298,19 +297,19 @@ function NewMeetingButton() {
 
   return (
     <>
-      <button
+      <ActionButton
         ref={buttonRef}
-        type="button"
         onClick={toggle}
         {...triggerProps}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
-        className={`${outlineButton} ${matchingField}`}
+        look="outline"
+        size="field"
       >
         <PlusIcon className="h-4 w-4" />
         New meeting
-      </button>
+      </ActionButton>
       {open && (
         // Rendered right after its button, so Tab moves from the button into the form. On
         // the narrowest phones its width is capped to keep `menuPosition`'s 8px margin on
@@ -342,18 +341,18 @@ function NewMeetingButton() {
                   // covers the buttons below, swallowing a click meant for them.
                   autoComplete="off"
                   placeholder="e.g. TC39 112th plenary"
-                  className={`${textField} ${fieldSize} w-full bg-white text-stone-900`}
+                  className={`${textField} ${fieldSize} w-full`}
                 />
               )}
             </Field>
             <div className="flex justify-end gap-3">
-              <button type="button" onClick={close} className={textButton}>
+              <ActionButton onClick={close} look="text">
                 Cancel
-              </button>
+              </ActionButton>
               <ActionButton
                 type="submit"
                 unavailable={loading ? 'Your meeting is being created' : undefined}
-                className={primaryButton}
+                look="primary"
               >
                 {loading ? 'Creating…' : 'Start meeting'}
               </ActionButton>

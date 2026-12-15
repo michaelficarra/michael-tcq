@@ -60,8 +60,7 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { QUEUE_BEING_RESTORED, useRestoreQueue } from '../hooks/useRestoreQueue.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { smallButton } from '../lib/buttonStyles.js';
-import { sectionHeading } from '../lib/headingStyles.js';
+import { sectionHeading } from './ui/headingStyles.js';
 import { IDLE_STATUS_HEADINGS } from '../lib/idleStatus.js';
 import { exportLog } from '../lib/logMarkdown.js';
 import type { LogGroup, LogOrder, LogSection, SectionEvent } from '../lib/logSections.js';
@@ -80,11 +79,11 @@ import { choicesAllowed } from '../lib/poll.js';
 import { parseRestoreText } from '../lib/queueText.js';
 import { formatDateRange, formatDuration, formatLongDate, isSameDay, timeZoneName } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { ClockTime } from './ClockTime.js';
 import { CONTENTS_MEDIA_QUERY, ContentsGroup, ContentsLink, ContentsList, ContentsNow } from './ContentsList.js';
 import { ContentsSheet } from './ContentsSheet.js';
-import { CopyButton } from './CopyButton.js';
+import { CopyButton } from './ui/CopyButton.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
@@ -107,11 +106,6 @@ const TURN_LABELS: Record<QueueEntryType, string> = { ...QUEUE_ENTRY_LABELS, top
 
 /** Muted text for times, durations, and other annotations. */
 const MUTED = 'text-body';
-
-/** The buttons on an item's remaining queue. */
-const REMAINING_QUEUE_BUTTON =
-  `${smallButton} border-field text-label not-aria-disabled:hover:bg-stone-100 ` +
-  'dark:not-aria-disabled:hover:bg-stone-800';
 
 /**
  * Text for what is still running: the current item's times and the current
@@ -261,7 +255,7 @@ function TurnRow({ speaker, users, introduction, live, composing, disconnected }
             </>
           )}
         </p>
-        <div className={`mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.8125rem]/5 ${MUTED}`}>
+        <div className={`mt-0.5 flex flex-wrap items-center gap-x-2 text-caption ${MUTED}`}>
           <UserBadge user={users[speaker.userId]} size={20} />
           <LoggedSupport speaker={speaker} users={users} />
         </div>
@@ -540,10 +534,12 @@ function RemainingQueueActions({ text, headingId }: { text: string; headingId: s
 
   return (
     <div className="mt-1.5 flex gap-2 print:hidden">
-      <CopyButton getText={() => text} aria-describedby={headingId} className={REMAINING_QUEUE_BUTTON}>
+      <CopyButton look="neutral" size="small" getText={() => text} aria-describedby={headingId}>
         Copy queue
       </CopyButton>
       <ActionButton
+        look="neutral"
+        size="small"
         onClick={handleRestore}
         unavailable={
           disconnected ??
@@ -551,7 +547,6 @@ function RemainingQueueActions({ text, headingId }: { text: string; headingId: s
           (restoring ? QUEUE_BEING_RESTORED : undefined)
         }
         aria-describedby={headingId}
-        className={REMAINING_QUEUE_BUTTON}
       >
         Restore queue
       </ActionButton>
@@ -680,7 +675,7 @@ interface PrintedTitleProps {
 function PrintedTitle({ title, start, end }: PrintedTitleProps) {
   return (
     <header className="mb-4 hidden border-b border-stone-300 pb-3 print:block">
-      <h1 className="text-2xl font-bold text-stone-900">{title}</h1>
+      <h1 className="text-2xl font-bold text-strong">{title}</h1>
       <p className={`mt-1 text-sm ${MUTED}`}>
         {start !== undefined &&
           `${end === undefined ? `Started on ${formatLongDate(start)}` : formatDateRange(start, end)} · `}

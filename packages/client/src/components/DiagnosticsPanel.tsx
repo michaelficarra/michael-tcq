@@ -7,7 +7,7 @@
 
 import { formatDuration } from '@tcq/shared';
 import { usePolled } from '../hooks/usePolled.js';
-import { sectionHeading, subheading } from '../lib/headingStyles.js';
+import { sectionHeading, subheading } from './ui/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 
 interface ProcessInfo {
@@ -234,7 +234,7 @@ function ErrorsSection({ totalSinceStart, recent }: { totalSinceStart: number; r
             {recent.map((e, i) => (
               <li key={i} className="px-2 py-1.5 flex gap-2 even:bg-stone-100 dark:even:bg-stone-800/50">
                 <span
-                  className={`shrink-0 font-medium uppercase ${
+                  className={`shrink-0 font-medium ${
                     e.severity === 'CRITICAL' ? 'text-red-700 dark:text-red-300' : 'text-red-700 dark:text-red-400'
                   }`}
                   aria-label={`severity ${e.severity}`}

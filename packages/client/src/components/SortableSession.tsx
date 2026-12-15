@@ -13,7 +13,7 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useReasonOnPress } from '../hooks/useReasonHint.js';
 import { menuButtonIn, useReturnFocus } from '../hooks/useReturnFocus.js';
 import { sessionSectionId } from '../lib/agendaSections.js';
-import { sectionHeading } from '../lib/headingStyles.js';
+import { sectionHeading } from './ui/headingStyles.js';
 import { liftedRow, slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { InlineMarkdown } from './InlineMarkdown.js';

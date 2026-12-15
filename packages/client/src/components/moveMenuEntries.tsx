@@ -7,7 +7,7 @@
  */
 
 import type { GroupEnd, GroupEnds } from '../lib/moves.js';
-import type { DropdownMenuEntry } from './DropdownMenu.js';
+import type { DropdownMenuEntry } from './ui/DropdownMenu.js';
 import { ArrowDownToBarIcon, ArrowUpToBarIcon } from './icons.js';
 
 interface EntryMoveHandlers {

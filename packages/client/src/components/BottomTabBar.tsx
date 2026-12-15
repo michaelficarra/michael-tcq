@@ -26,7 +26,8 @@ import { useStowOnScroll } from '../hooks/useStowOnScroll.js';
 import { TAB_LABELS, tabLinkClick, type Tab } from '../lib/meetingTabs.js';
 import { AppMenuItems } from './UserMenu.js';
 import { CalendarDaysIcon, ChatBubbleLeftRightIcon, EllipsisHorizontalIcon, NotepadIcon } from './icons.js';
-import { MenuPanel } from './Menu.js';
+import { MenuPanel } from './ui/Menu.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 /** The views with a tab of their own, and each one's icon. */
 const TABS = [
@@ -128,10 +129,10 @@ function MoreMenu({ helpOpen, onHelp, onShare, onPresent }: MoreMenuProps) {
 
   return (
     <>
-      <button {...buttonProps} data-active={helpOpen || undefined} className={ITEM_CLASSES}>
+      <ActionButton look="custom" {...buttonProps} data-active={helpOpen || undefined} className={ITEM_CLASSES}>
         <EllipsisHorizontalIcon className="h-5 w-5" />
         More
-      </button>
+      </ActionButton>
       {open && (
         <MenuPanel menuProps={menuProps} label="More" className="min-w-44">
           <AppMenuItems onHelp={onHelp} onShare={onShare} onPresent={onPresent} close={close} />

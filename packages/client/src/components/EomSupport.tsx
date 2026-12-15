@@ -2,7 +2,7 @@ import type { User, UserKey } from '@tcq/shared';
 import { MAX_SUPPORTERS } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import type { Unavailable } from '../lib/unavailable.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { AvatarStack } from './AvatarStack.js';
 import type { ImageSize } from './UserBadge.js';
 
@@ -125,6 +125,7 @@ export function EomSupport({
     }
     return (
       <ActionButton
+        look="custom"
         {...button}
         aria-label={empty ? name : `${name} (${supporters.length} so far)`}
         className={`${pill} cursor-pointer transition-colors select-none aria-disabled:cursor-not-allowed
@@ -142,6 +143,7 @@ export function EomSupport({
       </span>
       {onToggle ? (
         <ActionButton
+          look="custom"
           {...button}
           aria-label={name}
           className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-xs leading-4 transition-colors

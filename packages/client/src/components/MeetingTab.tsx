@@ -26,7 +26,7 @@ import { useMeetingState } from '../contexts/MeetingContext.js';
 import { TabDraftsProvider, useHasTabDrafts, useTabHidden } from '../contexts/TabDraftsContext.js';
 import { TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
 import { TabBoundary } from './ErrorBoundary.js';
-import { PageContent } from './PageFrame.js';
+import { PageContent } from './ui/PageFrame.js';
 
 interface MeetingTabProps extends Omit<ComponentProps<typeof PageContent>, 'id' | 'role' | 'hidden'> {
   tab: Tab;

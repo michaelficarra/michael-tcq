@@ -10,14 +10,13 @@ import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { POLL_REQUEST_COOLDOWN_REASON, type PollRequestGuard } from '../hooks/usePollRequestGuard.js';
-import { ActionButton } from './ActionButton.js';
-import { Dialog } from './Dialog.js';
+import { ActionButton } from './ui/ActionButton.js';
+import { Dialog } from './ui/Dialog.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { UserBadge } from './UserBadge.js';
 import { LazyPollSetup } from './LazyPollSetup.js';
-import { sectionHeading } from '../lib/headingStyles.js';
+import { sectionHeading } from './ui/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
-import { rowButton } from '../lib/buttonStyles.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import type { Unavailable } from '../lib/unavailable.js';
@@ -179,9 +178,6 @@ interface PollRequestRowProps {
   dismissUnavailable: Unavailable;
 }
 
-/** What both of a poll request's buttons share. On a phone, they split the card's last line between them. */
-const POLL_REQUEST_BUTTON_CLASSES = `${rowButton} bg-white max-sm:flex-1 dark:bg-stone-900`;
-
 /**
  * One pending poll request: who asked, the topic on a single truncated
  * line, the option emoji, how long ago, and 2 buttons. **Review** (**Edit**
@@ -246,23 +242,26 @@ function PollRequestRow({
         {request.options.map((o) => o.emoji).join(' ')}
       </span>
       <RelativeTime timestamp={request.requestedAt} className="shrink-0 text-xs text-body" />
+      {/* On a phone, the 2 split the card's last line between them. */}
       <div className="flex shrink-0 gap-2 max-sm:basis-full">
         <ActionButton
+          look="outline"
+          size="row"
+          className="max-sm:flex-1"
           onClick={onOpen}
           aria-describedby={describedBy}
           unavailable={openUnavailable}
-          className={`${POLL_REQUEST_BUTTON_CLASSES} border-teal-600 text-teal-700
-                      not-aria-disabled:hover:bg-teal-50 dark:border-teal-500 dark:text-teal-400 dark:not-aria-disabled:hover:bg-teal-950/40`}
         >
           {isChair ? 'Review' : 'Edit'}
         </ActionButton>
         <ActionButton
+          look="neutral"
+          size="row"
+          className="max-sm:flex-1"
           onClick={onDismiss}
           aria-describedby={describedBy}
           unavailable={dismissUnavailable}
           data-dismiss-request
-          className={`${POLL_REQUEST_BUTTON_CLASSES} border-stone-300 text-body not-aria-disabled:hover:bg-stone-100
-                      dark:border-stone-600 dark:not-aria-disabled:hover:bg-stone-800`}
         >
           {isChair ? 'Dismiss' : 'Withdraw'}
         </ActionButton>

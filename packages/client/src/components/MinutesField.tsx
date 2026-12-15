@@ -1,5 +1,5 @@
 import { MAX_AGENDA_MINUTES } from '@tcq/shared';
-import { fieldSize, inputValidation, textField } from '../lib/inputStyles.js';
+import { fieldSize, inputValidation, textField } from './ui/inputStyles.js';
 
 interface MinutesFieldProps {
   /** The number of minutes, as typed. */

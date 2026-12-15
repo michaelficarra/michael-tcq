@@ -7,8 +7,9 @@
  */
 
 import type { ReactNode } from 'react';
-import { useMenuButton } from '../hooks/useMenuButton.js';
+import { useMenuButton } from '../../hooks/useMenuButton.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
+import { ActionButton } from './ActionButton.js';
 
 /** One action in a menu. */
 interface DropdownMenuItem {
@@ -78,9 +79,9 @@ export function DropdownMenu({
 
   return (
     <>
-      <button {...buttonProps} aria-label={label} className={triggerClassName}>
+      <ActionButton look="custom" {...buttonProps} aria-label={label} className={triggerClassName}>
         {children}
-      </button>
+      </ActionButton>
       {open && (
         <MenuPanel menuProps={menuProps} label={label} className="min-w-40">
           <DropdownMenuItems items={items} unavailable={unavailable} close={close} />

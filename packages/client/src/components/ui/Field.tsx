@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { fieldLabel } from '../lib/inputStyles.js';
+import { fieldLabel } from './inputStyles.js';
 
 interface FieldProps {
   label: string;

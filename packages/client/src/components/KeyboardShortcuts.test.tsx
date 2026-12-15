@@ -92,7 +92,7 @@ describe('KeyboardShortcuts', () => {
       pressKey('?');
 
       const keys = [...shortcutsDialog()!.querySelectorAll('kbd')].map((el) => el.textContent);
-      expect(keys).toEqual(['n', 's', '?', ',']);
+      expect(keys).toEqual(['N', 'S', '?', ',']);
     });
 
     it('hides chair-only shortcuts from non-chairs', () => {

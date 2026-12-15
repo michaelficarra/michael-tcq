@@ -19,9 +19,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 import { usePreferences, type NotificationPrefs } from '../contexts/PreferencesContext.js';
 import { ADDABLE_EMOJI, ADDABLE_LABELS, ADDABLE_TYPES, type AddableType } from '../lib/addable.js';
-import { smallButton } from '../lib/buttonStyles.js';
 import { THEMES, type Theme } from '../lib/theme.js';
-import { fieldSize, selectSize } from '../lib/inputStyles.js';
+import { fieldSize, selectSize, textField } from './ui/inputStyles.js';
 import { notificationsSupported } from '../lib/notifications.js';
 import { useReasonHint } from '../hooks/useReasonHint.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
@@ -33,13 +32,13 @@ import { restrictToList } from '../lib/restrictToList.js';
 import { slidesAside } from '../lib/rowStyles.js';
 import { isComposing } from '../lib/typing.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-import { ActionButton } from './ActionButton.js';
-import { Dialog } from './Dialog.js';
+import { ActionButton } from './ui/ActionButton.js';
+import { Dialog } from './ui/Dialog.js';
 import { DragHandle } from './DragHandle.js';
-import { DialogHeader } from './DialogHeader.js';
+import { DialogHeader } from './ui/DialogHeader.js';
 import { KeyboardShortcutsSwitch } from './KeyboardShortcutsDialog.js';
-import { RemoveButton } from './RemoveButton.js';
-import { SettingSwitch } from './SettingSwitch.js';
+import { RemoveButton } from './ui/RemoveButton.js';
+import { SettingSwitch } from './ui/SettingSwitch.js';
 
 // Exhaustive by construction: a new entry in THEMES won't type-check until it
 // is given a label here, and the picker renders straight from THEMES.
@@ -118,7 +117,7 @@ export function PreferencesModal() {
             <select
               value={theme}
               onChange={(e) => setTheme(e.target.value as Theme)}
-              className={`${selectSize} cursor-pointer rounded-control border border-field bg-field text-sm text-label`}
+              className={`${textField} ${selectSize} cursor-pointer`}
             >
               {THEMES.map((value) => (
                 <option key={value} value={value}>
@@ -234,10 +233,11 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
         </SortableContext>
       </DndContext>
       <ActionButton
+        look="neutral"
+        size="small"
         onClick={handleAdd}
         unavailable={topics.length >= max ? `You can have at most ${max} saved topics` : undefined}
-        className={`${smallButton} mt-2 border-stone-300 text-body not-aria-disabled:hover:bg-stone-100
-                    dark:border-stone-600 dark:not-aria-disabled:hover:bg-stone-800`}
+        className="mt-2"
       >
         Add saved topic
       </ActionButton>
@@ -345,7 +345,7 @@ function SortableSavedTopicRow({
         aria-label="Saved topic text"
         placeholder="Saved topic text"
         maxLength={MAX_QUEUE_TOPIC_LENGTH}
-        className={`${fieldSize} min-w-0 flex-1 rounded-control border border-field bg-field text-sm text-label`}
+        className={`${textField} ${fieldSize} min-w-0 flex-1`}
       />
       {/* Priority selector. Shows the entry-type emoji only to stay compact;
           the human label rides along as each option's accessible name/title. */}
@@ -354,7 +354,7 @@ function SortableSavedTopicRow({
         onChange={(e) => onTypeChange(e.target.value as AddableType)}
         aria-label="Saved topic priority"
         title={ADDABLE_LABELS[topic.type]}
-        className={`${selectSize} shrink-0 cursor-pointer rounded-control border border-field bg-field text-sm text-label`}
+        className={`${textField} ${selectSize} shrink-0 cursor-pointer`}
       >
         {ADDABLE_TYPES.map((type) => (
           <option key={type} value={type} aria-label={ADDABLE_LABELS[type]} title={ADDABLE_LABELS[type]}>

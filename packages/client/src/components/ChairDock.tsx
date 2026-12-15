@@ -51,30 +51,18 @@ import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { barIconButton, button, inBar, primaryButton } from '../lib/buttonStyles.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { nameIn } from '../lib/userNames.js';
 import { QUEUE_EMPTY, type Unavailable } from '../lib/unavailable.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { ChevronDownIcon, EllipsisHorizontalIcon } from './icons.js';
-import { KeyHint } from './KeyHint.js';
-import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
-
-/** The leading button: Next speaker, or Start or Resume meeting while no item is current. */
-const PRIMARY_BUTTON = `${primaryButton} ${inBar}`;
-
-/** The dock's secondary buttons, less their colours. */
-const SECONDARY_BUTTON = `${button} ${inBar}`;
-
-/** Neutral colours for a secondary button. */
-const SECONDARY_NEUTRAL =
-  'border-stone-300 bg-white text-label not-aria-disabled:hover:bg-stone-100 ' +
-  'dark:border-stone-600 dark:bg-stone-900 dark:not-aria-disabled:hover:bg-stone-800';
+import { KeyHint } from './ui/KeyHint.js';
+import { MenuItem, MenuPanel, MenuSeparator } from './ui/Menu.js';
 
 /** Amber colours for the button of the menu holding Open queue, while the queue is closed. */
-const SECONDARY_CLOSED =
+const CLOSED_COLOURS =
   'border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100 ' +
   'dark:border-amber-500/60 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950/70';
 
@@ -224,7 +212,7 @@ export function ChairDock({
       <div className="flex items-center gap-2 px-3 py-2">
         {/* Named by its label alone, and described by the preview inside it,
             as the full dock's button is by the preview beside it. */}
-        <ActionButton {...leadProps} aria-labelledby={labelId} className={`${PRIMARY_BUTTON} min-w-0 flex-1`}>
+        <ActionButton look="primary" size="bar" {...leadProps} aria-labelledby={labelId} className="min-w-0 flex-1">
           <span id={labelId} className="shrink-0">
             {leadLabel}
           </span>
@@ -254,7 +242,7 @@ export function ChairDock({
           they come and go. */}
       <div ref={rowRef} className={`flex min-h-8.5 items-center gap-x-3 gap-y-2 ${folded ? 'flex-wrap' : ''}`}>
         <div className={`flex flex-1 items-center gap-3 ${folded ? 'min-w-0 basis-56' : ''}`}>
-          <ActionButton {...leadProps} className={`shrink-0 ${PRIMARY_BUTTON}`}>
+          <ActionButton look="primary" size="bar" {...leadProps} className="shrink-0">
             {leadLabel}
             {!start && <KeyHint shortcut={NEXT_SPEAKER_SHORTCUT_KEY} />}
           </ActionButton>
@@ -267,20 +255,12 @@ export function ChairDock({
         {running && (
           <div className={`ml-auto flex items-center gap-2 ${folded ? 'flex-wrap' : 'shrink-0'}`}>
             {advance && (
-              <ActionButton
-                onClick={advance.onClick}
-                unavailable={advance.unavailable}
-                className={`${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL}`}
-              >
+              <ActionButton look="neutral" size="bar" onClick={advance.onClick} unavailable={advance.unavailable}>
                 {advance.label}
               </ActionButton>
             )}
             {createPoll && !folded && (
-              <ActionButton
-                onClick={createPoll.onClick}
-                unavailable={createPoll.unavailable}
-                className={`${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL}`}
-              >
+              <ActionButton look="neutral" size="bar" onClick={createPoll.onClick} unavailable={createPoll.unavailable}>
                 {createPoll.label}
               </ActionButton>
             )}
@@ -360,27 +340,30 @@ function DockMenu({ variant, leadingItems = [], getQueueText, onOpenRestore }: D
 
   const closed = meeting.queue.closed;
   const empty = meeting.queue.orderedIds.length === 0;
-  const colours = closed ? SECONDARY_CLOSED : SECONDARY_NEUTRAL;
+  const look = closed ? 'custom' : 'neutral';
+  const colours = closed ? CLOSED_COLOURS : undefined;
   const menuName = variant === 'chair' ? 'Chair actions' : 'Queue';
 
   return (
     <>
       {variant === 'chair' ? (
-        <button
+        <ActionButton
+          look={look}
+          size={closed ? 'bar' : 'bar-icon'}
           {...buttonProps}
           // The state is in the name as well as in the colour and the word.
           aria-label={closed ? 'Chair actions, queue closed' : 'Chair actions'}
-          className={`${closed ? `${SECONDARY_BUTTON} max-sm:px-2` : barIconButton} shrink-0 ${colours}`}
+          className={closed ? `shrink-0 max-sm:px-2 ${colours}` : undefined}
         >
           {closed && 'Closed'}
           <EllipsisHorizontalIcon className="h-5 w-5" />
-        </button>
+        </ActionButton>
       ) : (
-        <button {...buttonProps} className={`${SECONDARY_BUTTON} ${colours}`}>
+        <ActionButton look={look} size="bar" {...buttonProps} className={colours}>
           {queueMenuLabel(meeting)}
           {/* Points up: the menu opens above the dock. */}
           <ChevronDownIcon className="h-4 w-4 rotate-180" />
-        </button>
+        </ActionButton>
       )}
       {open && (
         // Rendered in place, right after its button, so Tab flows into the

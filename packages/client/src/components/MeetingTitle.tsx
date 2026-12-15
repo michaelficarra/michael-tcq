@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { RenameMeetingDialog } from './RenameMeetingDialog.js';
 
 export function MeetingTitle() {
@@ -37,6 +37,7 @@ export function MeetingTitle() {
   return (
     <>
       <ActionButton
+        look="custom"
         onClick={() => setRenaming(true)}
         unavailable={disconnected}
         title={title}

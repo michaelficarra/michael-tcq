@@ -38,9 +38,9 @@ import {
 } from 'react';
 import { normaliseGithubUsername, userDisplayName, userKey, MAX_USER_HANDLE_LENGTH } from '@tcq/shared';
 import type { DirectorySuggestion, User, UserSelection } from '@tcq/shared';
-import { fieldSize } from '../lib/inputStyles.js';
+import { fieldSize } from './ui/inputStyles.js';
 import { isComposing } from '../lib/typing.js';
-import { RemoveButton } from './RemoveButton.js';
+import { RemoveButton } from './ui/RemoveButton.js';
 import { UserAvatar } from './UserBadge.js';
 
 /**
@@ -460,7 +460,7 @@ function MultiCombobox({
       <div
         ref={anchorRef}
         className={`flex flex-wrap items-center gap-1 border border-field rounded-control
-                    dark:bg-field has-[input:focus-visible]:focus-ring
+                    bg-field has-[input:focus-visible]:focus-ring
                     ${fieldSize}`}
       >
         {values.map((v, i) => {
@@ -840,7 +840,8 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
             )}
             {suggestion.badge && (
               <span
-                className={`contrast-edge ml-auto text-[10px] uppercase tracking-wide px-1 py-0.5 rounded shrink-0 ${
+                // eslint-disable-next-line no-restricted-syntax -- a tag, in capitals to stand apart from the names
+                className={`contrast-edge ml-auto text-tiny uppercase tracking-wide px-1 py-0.5 rounded-chip shrink-0 ${
                   suggestion.badge === 'meeting'
                     ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
                     : 'bg-stone-100 text-body dark:bg-stone-700'

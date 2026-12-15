@@ -31,17 +31,16 @@ import type { PollRequest, User } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { usePopover } from '../hooks/usePopover.js';
 import { useSubmission } from '../hooks/useSubmission.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { AutoGrowTextarea } from './AutoGrowTextarea.js';
-import { DialogError } from './DialogError.js';
-import { DialogHeader } from './DialogHeader.js';
+import { DialogError } from './ui/DialogError.js';
+import { DialogHeader } from './ui/DialogHeader.js';
 import { EMOJI_PICKER_HEIGHT, EmojiPicker } from './EmojiPicker.js';
-import { RemoveButton } from './RemoveButton.js';
+import { RemoveButton } from './ui/RemoveButton.js';
 import { UserBadge } from './UserBadge.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { randomEmoji } from '../lib/randomEmoji.js';
-import { fieldSize, textField } from '../lib/inputStyles.js';
-import { noticeButton, primaryButton, textButton } from '../lib/buttonStyles.js';
+import { fieldSize, textField } from './ui/inputStyles.js';
 import type { Unavailable } from '../lib/unavailable.js';
 
 /** A draft option being configured before the poll starts. */
@@ -273,9 +272,9 @@ export function PollSetup({
                      bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
         >
           <span className="flex-1">{notice.text}</span>
-          <button type="button" onClick={notice.onAction} className={noticeButton}>
+          <ActionButton onClick={notice.onAction} look="notice" size="small">
             {notice.actionLabel}
-          </button>
+          </ActionButton>
         </div>
       )}
       {initial && (
@@ -307,18 +306,17 @@ export function PollSetup({
         {options.map((opt) => (
           <div key={opt.key} className="flex items-start gap-2 relative">
             {/* Emoji picker button, drawn as a field to match the label beside it */}
-            <button
-              type="button"
+            <ActionButton
+              look="custom"
               onClick={(e) => openPicker(opt.key, e.currentTarget)}
               {...pickerTriggerProps}
               aria-label="Choose emoji"
-              className={`${OPTION_ROW_BOX} border-field rounded-control px-2 text-center text-lg w-12
-                         dark:bg-field dark:text-stone-100 cursor-pointer
+              className={`${OPTION_ROW_BOX} border-field rounded-control px-2 text-center text-lg w-12 bg-field text-field cursor-pointer
                          hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors
                          contrast-more:hover:bg-stone-100`}
             >
               {opt.emoji || '😀'}
-            </button>
+            </ActionButton>
 
             {/* Label input */}
             <AutoGrowTextarea
@@ -327,8 +325,7 @@ export function PollSetup({
               placeholder="Label"
               aria-label="Option label"
               maxLength={MAX_POLL_OPTION_LABEL_LENGTH}
-              className={`${OPTION_ROW_BOX} border-field rounded-control px-2 text-sm flex-1 min-w-0 max-sm:text-base
-                         dark:bg-field dark:text-stone-100`}
+              className={`${textField} ${OPTION_ROW_BOX} px-2 flex-1 min-w-0 max-sm:text-base`}
             />
 
             {/* Greyed out if we'd go below the minimum. With its margins, it is
@@ -378,13 +375,12 @@ export function PollSetup({
 
       {/* Add option button */}
       <ActionButton
+        look="link"
         onClick={addOption}
         unavailable={
           options.length >= MAX_POLL_OPTIONS ? `A poll can have at most ${MAX_POLL_OPTIONS} options` : undefined
         }
-        className="text-sm font-medium text-teal-700 dark:text-teal-400 not-aria-disabled:hover:text-teal-800
-                   dark:not-aria-disabled:hover:text-teal-300 transition-colors cursor-pointer mb-3
-                   contrast-underline aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+        className="mb-3"
       >
         + Add option
       </ActionButton>
@@ -397,13 +393,7 @@ export function PollSetup({
           line, as on a phone, Cancel stays beside the primary action. */}
       <div className="flex flex-wrap items-center gap-3 border-t border-stone-100 dark:border-stone-700 pt-3">
         {secondaryAction && (
-          <ActionButton
-            onClick={secondaryAction.onClick}
-            unavailable={secondaryAction.unavailable}
-            className="text-sm text-body not-aria-disabled:hover:text-red-600
-                       dark:not-aria-disabled:hover:text-red-400 transition-colors cursor-pointer
-                       aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
-          >
+          <ActionButton look="text-danger" onClick={secondaryAction.onClick} unavailable={secondaryAction.unavailable}>
             {secondaryAction.label}
           </ActionButton>
         )}
@@ -413,9 +403,9 @@ export function PollSetup({
           </p>
         )}
         <div className="ml-auto flex items-center gap-3">
-          <button type="button" onClick={onCancel} className={textButton}>
+          <ActionButton onClick={onCancel} look="text">
             Cancel
-          </button>
+          </ActionButton>
           <ActionButton
             type="submit"
             unavailable={
@@ -423,7 +413,7 @@ export function PollSetup({
               submitDisabledReason ??
               (validOptions.length < MIN_POLL_OPTIONS ? `Give at least ${MIN_POLL_OPTIONS} options a label` : undefined)
             }
-            className={primaryButton}
+            look="primary"
           >
             {submitLabel}
           </ActionButton>

@@ -20,7 +20,11 @@ afterEach(() => {
 
 describe('CopyButton', () => {
   it('copies the text from getText and confirms with role="status"', async () => {
-    render(<CopyButton getText={() => 'New Topic: hello (alice)'}>Copy queue</CopyButton>);
+    render(
+      <CopyButton look="neutral" getText={() => 'New Topic: hello (alice)'}>
+        Copy queue
+      </CopyButton>,
+    );
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy queue' }));
@@ -35,7 +39,11 @@ describe('CopyButton', () => {
 
   it('evaluates getText at click time (live state), not at render time', async () => {
     let queue = 'first';
-    render(<CopyButton getText={() => queue}>Copy queue</CopyButton>);
+    render(
+      <CopyButton look="neutral" getText={() => queue}>
+        Copy queue
+      </CopyButton>,
+    );
 
     queue = 'second';
     await act(async () => {
@@ -47,7 +55,11 @@ describe('CopyButton', () => {
 
   it('shows a "Copy failed" alert when the clipboard write is denied', async () => {
     writeText.mockReturnValueOnce(Promise.reject(new Error('denied')));
-    render(<CopyButton getText={() => 'anything'}>Copy results</CopyButton>);
+    render(
+      <CopyButton look="neutral" getText={() => 'anything'}>
+        Copy results
+      </CopyButton>,
+    );
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy results' }));
@@ -60,7 +72,11 @@ describe('CopyButton', () => {
 
   it('auto-dismisses the confirmation after ~1.5s', async () => {
     vi.useFakeTimers();
-    render(<CopyButton getText={() => 'x'}>Copy queue</CopyButton>);
+    render(
+      <CopyButton look="neutral" getText={() => 'x'}>
+        Copy queue
+      </CopyButton>,
+    );
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy queue' }));

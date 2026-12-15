@@ -10,7 +10,7 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useLastShown } from '../hooks/useLastShown.js';
 import { nameIn } from '../lib/userNames.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-import { ConfirmDialog } from './ConfirmDialog.js';
+import { ConfirmDialog } from './ui/ConfirmDialog.js';
 
 interface DeleteQueueEntryDialogProps {
   /** The entry to ask about, as the queue now has it, or null while the dialog is closed. */
@@ -41,7 +41,7 @@ export function DeleteQueueEntryDialog({ entry, viewerKey, users, onConfirm, onC
         )
       }
       confirmLabel="Delete"
-      confirmVariant="red"
+      confirmLook="danger"
       unavailable={disconnected}
       onCancel={onCancel}
       onConfirm={onConfirm}

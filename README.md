@@ -77,7 +77,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Mock auth mode** — with no OAuth provider configured, development runs with a built-in user switcher; production fails closed instead.
 - **Easy local development** — `npm install && npm run dev` is all it takes: no Docker, databases, or OAuth setup. A seed script fills a meeting with sample data, and an extensive test suite covers the server, the client, and the app end to end (see [`docs/TESTING.md`](docs/TESTING.md)).
 - **Easy production deployment** — an interactive, idempotent setup script provisions everything on Google Cloud, and deploys, rollbacks included, are a button in GitHub Actions.
-- **Well documented** — docs covering [local development](docs/CONTRIBUTING.md), [testing](docs/TESTING.md), [production deployment](docs/DEPLOYMENT.md), [architecture decisions](docs/ARCHITECTURE.md), and a complete [product requirements document](docs/PRD.md).
+- **Well documented** — docs covering [local development](docs/CONTRIBUTING.md), [testing](docs/TESTING.md), [production deployment](docs/DEPLOYMENT.md), [architecture decisions](docs/ARCHITECTURE.md), [design choices](docs/DESIGN.md), and a complete [product requirements document](docs/PRD.md).
 
 ## Screenshots
 

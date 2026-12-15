@@ -8,7 +8,7 @@
 
 import { useId, type ReactNode } from 'react';
 import type { AgendaItem, User, UserKey } from '@tcq/shared';
-import { subheading } from '../lib/headingStyles.js';
+import { subheading } from './ui/headingStyles.js';
 import { nameIn } from '../lib/userNames.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 

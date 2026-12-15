@@ -9,8 +9,7 @@ import { useId, type ReactNode } from 'react';
 import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { DialogHeader } from './DialogHeader.js';
-import { filledButton, textButton } from '../lib/buttonStyles.js';
-import type { Unavailable } from '../lib/unavailable.js';
+import type { Unavailable } from '../../lib/unavailable.js';
 
 interface ConfirmDialogProps {
   /** Whether the dialog is open. */
@@ -18,8 +17,8 @@ interface ConfirmDialogProps {
   title: string;
   body: ReactNode;
   confirmLabel: string;
-  /** Background colour for the confirm button — red for destructive, amber for overwrite. */
-  confirmVariant: 'red' | 'amber';
+  /** How the button that confirms looks: whether it deletes something, or overwrites it. */
+  confirmLook: 'danger' | 'overwrite';
   /** Why the action can't be confirmed at the moment, if it can't. The dialog stays open for when it can. */
   unavailable?: Unavailable;
   /** Called on Cancel, and on Esc, the back gesture, or a click outside the dialog. */
@@ -32,17 +31,13 @@ export function ConfirmDialog({
   title,
   body,
   confirmLabel,
-  confirmVariant,
+  confirmLook,
   unavailable,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
   const bodyId = useId();
-  const confirmClasses =
-    confirmVariant === 'red'
-      ? 'bg-danger not-aria-disabled:hover:bg-danger-hover'
-      : // The high contrast dark theme's amber-800 is a tint, for text to be read on.
-        'bg-amber-700 not-aria-disabled:hover:bg-amber-800 contrast-more:dark:not-aria-disabled:hover:bg-amber-100';
+
   return (
     <Dialog open={open} onClose={onCancel} label={title} describedBy={bodyId} size="sm">
       <DialogHeader title={title} />
@@ -50,10 +45,10 @@ export function ConfirmDialog({
         {body}
       </p>
       <div className="flex gap-3 justify-end">
-        <button type="button" onClick={onCancel} className={textButton}>
+        <ActionButton onClick={onCancel} look="text">
           Cancel
-        </button>
-        <ActionButton onClick={onConfirm} unavailable={unavailable} className={`${filledButton} ${confirmClasses}`}>
+        </ActionButton>
+        <ActionButton look={confirmLook} onClick={onConfirm} unavailable={unavailable}>
           {confirmLabel}
         </ActionButton>
       </div>
