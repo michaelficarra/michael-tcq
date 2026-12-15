@@ -16,6 +16,11 @@
  * the oldest is, below a notice that says when the meeting ran, and when it will
  * be deleted.
  *
+ * Printed, the minutes have a title (see `PrintedTitle`) in place of that notice,
+ * and leave out what only a screen has a use for. A section that doesn't fit on
+ * what is left of a page starts on the next, and only one longer than a page is
+ * split, between its turns.
+ *
  * In a wide window, except in presentation mode, a contents list beside the
  * minutes links to every section and marks the one being read. A section's element ID is its URL
  * fragment, so `#log/<agenda item id>` opens the Log tab at that item, as
@@ -67,7 +72,7 @@ import {
 } from '../lib/logSections.js';
 import { useCoarseNow } from '../lib/clock.js';
 import { parseRestoreText } from '../lib/queueText.js';
-import { formatDuration, formatLongDate } from '../lib/timeFormat.js';
+import { formatDateRange, formatDuration, formatLongDate, timeZoneName } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';
@@ -219,7 +224,7 @@ interface TurnRowProps {
  */
 function TurnRow({ speaker, users, introduction, live, composing, disconnected }: TurnRowProps) {
   return (
-    <div className="flex min-w-0 flex-1 items-baseline gap-3">
+    <div className="flex min-w-0 flex-1 break-inside-avoid items-baseline gap-3">
       <div className="min-w-0 flex-1">
         <p className="text-sm text-stone-800 dark:text-stone-200">
           {introduction ? (
@@ -312,7 +317,7 @@ function TopicGroup({
 function PollResults({ entry, users }: { entry: PollRanLog; users: Record<string, User> }) {
   const mostVotes = Math.max(0, ...entry.results.map((result) => result.count));
   return (
-    <li className="rounded-lg border border-stone-200 bg-white p-3 dark:border-stone-700 dark:bg-stone-900">
+    <li className="break-inside-avoid rounded-lg border border-stone-200 bg-white p-3 dark:border-stone-700 dark:bg-stone-900">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="min-w-0 text-sm font-semibold text-stone-800 dark:text-stone-100">
           {entry.topic ? (
@@ -422,11 +427,11 @@ const LogSectionView = memo(function LogSectionView({
       // Sections stand apart by margins, with a rule midway, so that the one
       // before is out of view once a link has scrolled to this one. The first
       // of a group leaves its session's heading in view.
-      className={`border-stone-200 outline-none dark:border-stone-700 ${
+      className={`break-inside-avoid border-stone-200 outline-none dark:border-stone-700 ${
         headsGroup ? 'scroll-mt-14' : 'mt-5 scroll-mt-1 border-t pt-5'
       }`}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="flex flex-wrap break-after-avoid items-baseline justify-between gap-x-4 gap-y-1">
         <h3 id={headingId} className="min-w-0 font-semibold text-stone-900 dark:text-stone-50">
           {section.kind !== 'item' ? (
             GAP_HEADINGS[section.kind]
@@ -480,8 +485,8 @@ const LogSectionView = memo(function LogSectionView({
       )}
 
       {remainingQueue && (
-        <details className="mt-3">
-          <summary className={`cursor-pointer text-xs ${MUTED}`}>Remaining queue</summary>
+        <details className="tcq-print-open mt-3">
+          <summary className={`cursor-pointer text-xs print:list-none ${MUTED}`}>Remaining queue</summary>
           {isChair && !presenting && <RemainingQueueActions text={remainingQueue} headingId={headingId} />}
           <pre className="mt-1 whitespace-pre-wrap wrap-break-word rounded bg-stone-100 p-2 font-mono text-xs text-stone-600 dark:bg-stone-800 dark:text-stone-300">
             {remainingQueue}
@@ -518,7 +523,7 @@ function RemainingQueueActions({ text, headingId }: { text: string; headingId: s
   }
 
   return (
-    <div className="mt-1.5 flex gap-2">
+    <div className="mt-1.5 flex gap-2 print:hidden">
       <CopyButton getText={() => text} aria-describedby={headingId} className={REMAINING_QUEUE_BUTTON}>
         Copy Queue
       </CopyButton>
@@ -645,6 +650,31 @@ function MeetingStart({ iso }: { iso: string }) {
   );
 }
 
+interface PrintedTitleProps {
+  title: string;
+  start: string | undefined;
+  /** When the meeting concluded, or undefined if it hasn't. */
+  end: string | undefined;
+}
+
+/**
+ * What heads the minutes on paper, away from the top bar and from whoever could
+ * say which meeting they are of: its title, the days it ran on, with their year,
+ * and the time zone that the times are in.
+ */
+function PrintedTitle({ title, start, end }: PrintedTitleProps) {
+  return (
+    <header className="mb-4 hidden border-b border-stone-300 pb-3 print:block">
+      <h1 className="text-2xl font-bold text-stone-900">{title}</h1>
+      <p className={`mt-1 text-sm ${MUTED}`}>
+        {start !== undefined &&
+          `${end === undefined ? `Started on ${formatLongDate(start)}` : formatDateRange(start, end)} · `}
+        Times are in {timeZoneName()}
+      </p>
+    </header>
+  );
+}
+
 /**
  * When the server will delete the meeting, unless somebody changes it first.
  *
@@ -673,7 +703,7 @@ function ConcludedNotice({ start, end, deletion }: ConcludedNoticeProps) {
   const now = useCoarseNow();
   return (
     <p
-      className="mb-4 rounded-lg border border-stone-200 bg-stone-100 px-4 py-2.5 text-sm text-stone-700
+      className="mb-4 rounded-lg border border-stone-200 bg-stone-100 px-4 py-2.5 text-sm text-stone-700 print:hidden
                  dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
     >
       <strong className="font-semibold text-stone-900 dark:text-stone-50">{IDLE_STATUS_HEADINGS.concluded}.</strong>
@@ -726,6 +756,7 @@ function Minutes({
     [loggedSections, agendaItemId, topicSpeakers, speaker],
   );
   const concluded = meetingConcluded(current);
+  const lastFinish = sections.findLast((section) => section.finished)?.finished?.timestamp;
   const order: LogOrder = concluded ? 'oldest-first' : 'newest-first';
   const groups = useMemo(() => groupSectionsBySession(sections, agenda, order), [sections, agenda, order]);
   const sectionIds = useMemo(() => logSectionIds(sections), [sections]);
@@ -754,7 +785,11 @@ function Minutes({
 
   return (
     <div
-      className={showContents ? 'grid grid-cols-[clamp(16rem,24vw,18rem)_minmax(0,45rem)] justify-center gap-x-10' : ''}
+      className={
+        showContents
+          ? 'grid grid-cols-[clamp(16rem,24vw,18rem)_minmax(0,45rem)] justify-center gap-x-10 print:block'
+          : ''
+      }
     >
       {showContents && (
         <LogContents groups={groups} sectionIds={sectionIds} itemNumbers={itemNumbers} minutes={minutes} />
@@ -762,17 +797,19 @@ function Minutes({
 
       <div ref={setMinutes}>
         <KeepSectionInPlace minutes={minutes} order={order}>
+          <PrintedTitle
+            title={meeting.title}
+            start={meetingStarted?.timestamp}
+            end={concluded ? lastFinish : undefined}
+          />
+
           {concluded && (
-            <ConcludedNotice
-              start={meetingStarted?.timestamp}
-              end={sections.findLast((section) => section.finished)?.finished?.timestamp}
-              deletion={deletionTime(meeting, log)}
-            />
+            <ConcludedNotice start={meetingStarted?.timestamp} end={lastFinish} deletion={deletionTime(meeting, log)} />
           )}
 
           {/* The first group's heading shares a row with the Export button; each
               of the others is headed above its sections. */}
-          <div className="mb-4 flex items-center justify-between gap-4">
+          <div className="mb-4 flex break-after-avoid items-center justify-between gap-4">
             <div className="min-w-0">{hasSections && <GroupHeading group={groups[0]} />}</div>
             <ExportButton onClick={() => exportLog(meeting, log)} />
           </div>
@@ -783,7 +820,7 @@ function Minutes({
               and lose what was typed. */}
           {groups.flatMap((group, i) => [
             i > 0 && (
-              <div key={`heading ${group.key}`} className="mt-8 mb-4">
+              <div key={`heading ${group.key}`} className="mt-8 mb-4 break-after-avoid">
                 <GroupHeading group={group} />
               </div>
             ),

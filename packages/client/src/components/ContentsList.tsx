@@ -7,6 +7,9 @@
  * once it is taller than the window allows, it scrolls by itself, keeping the
  * marked link in view. The caller places it beside the document.
  *
+ * Paper leaves it out. The caller's grid has to give way there too, with
+ * `print:block`, or the document would take the list's narrow column.
+ *
  * A `ContentsList` holds `ContentsGroup`s, and each of those `ContentsLink`s.
  */
 
@@ -52,7 +55,7 @@ export function ContentsList({ current, className = '', children }: ContentsList
       ref={ref}
       aria-label="Contents"
       className={`md:sticky md:top-6 md:max-h-[calc(100dvh-8rem-var(--tcq-top-strips-height,0px)-var(--tcq-dock-height,0px))]
-                  md:self-start md:overflow-y-auto ${className}`}
+                  md:self-start md:overflow-y-auto print:hidden ${className}`}
     >
       {children}
     </nav>

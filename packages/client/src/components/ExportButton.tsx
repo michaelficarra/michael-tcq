@@ -1,7 +1,7 @@
 /**
  * The small outlined Export button that saves a tab's content to a file:
  * the Log's minutes and the Agenda. One component, so the two tabs offer
- * export the same way. Hidden in presentation mode.
+ * export the same way. Hidden in presentation mode, and on paper.
  */
 export function ExportButton({ onClick }: { onClick: () => void }) {
   return (

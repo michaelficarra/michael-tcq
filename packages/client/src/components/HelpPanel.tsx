@@ -448,8 +448,9 @@ const PARTS: GuidePart[] = [
             any polls. If you presented an item, you can put its conclusion right with <strong>Edit conclusion</strong>,
             or write one with <strong>Add conclusion</strong>, once the item is over. When a conclusion has been
             corrected, you can see who did it, and what it said before. In a wide window, a list beside the minutes
-            takes you straight to any item. <strong>Export</strong> downloads the whole log as a Markdown file, ending
-            with how long each person spoke.
+            takes you straight to any item. To keep a copy of the minutes, print this tab, or save it as a PDF, from
+            your browser. <strong>Export</strong> downloads the whole log as a Markdown file instead, ending with how
+            long each person spoke.
           </p>
         ),
       },
@@ -772,7 +773,7 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
   }, []);
 
   return (
-    <div className="md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-x-10">
+    <div className="md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-x-10 print:block">
       <header className="max-w-prose md:col-start-2">
         <h2 className="mb-3 text-2xl font-bold text-stone-800 dark:text-stone-200">How to Use TCQ</h2>
         <p className="mb-6 text-base text-stone-600 dark:text-stone-400">

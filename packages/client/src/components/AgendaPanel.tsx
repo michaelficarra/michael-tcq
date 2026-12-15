@@ -473,7 +473,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
     <>
       {/* These elements stay as the list comes and goes, as when the window is
           resized, so that a form open inside them keeps its draft. */}
-      <div className={showContents ? 'grid grid-cols-[clamp(13rem,18vw,16rem)_minmax(0,1fr)] gap-x-6' : ''}>
+      <div className={showContents ? 'grid grid-cols-[clamp(13rem,18vw,16rem)_minmax(0,1fr)] gap-x-6 print:block' : ''}>
         {showContents && (
           <AgendaContents
             agenda={meeting.agenda}

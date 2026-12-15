@@ -6,8 +6,19 @@
  * so `contrast-more:` draws in both high contrast themes. As `dark:` does, it
  * follows the class rather than Tailwind's media query, since a theme can be
  * chosen whatever the device asks for.
+ *
+ * Neither `dark:` nor the dark palettes below apply to paper, which is white:
+ * browsers leave out a page's background when they print, and the dark themes'
+ * text would be faint without it. A page in a dark theme so prints in the light
+ * one that goes with it, in high contrast if that is.
  */
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark {
+  @media not print {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
 @custom-variant contrast-more (&:where(.high-contrast, .high-contrast *));
 
 /*
@@ -91,10 +102,12 @@
   --tcq-focus-ring: var(--color-teal-700);
 }
 
-:root.dark {
-  color-scheme: dark;
-  accent-color: var(--color-teal-500);
-  --tcq-focus-ring: var(--color-teal-500);
+@media not print {
+  :root.dark {
+    color-scheme: dark;
+    accent-color: var(--color-teal-500);
+    --tcq-focus-ring: var(--color-teal-500);
+  }
 }
 
 /*
@@ -123,119 +136,121 @@
  * using another ramp needs it adding here too, or its dark styles will draw
  * Tailwind's full-strength colours among these quieter ones.
  */
-:root.dark {
-  /* Neutrals: 900 the page, docks, and dialogs; 800 rows, bands, chips,
-     and hover fills; 700 raised controls and most borders; 600 strong
-     borders; 500 icons; 400 secondary text; 300 body text; 100–200
-     primary text. */
-  --color-stone-50: oklch(97.5% 0.002 250);
-  --color-stone-100: oklch(93% 0.003 250);
-  --color-stone-200: oklch(88.5% 0.005 250);
-  --color-stone-300: oklch(83.5% 0.006 250);
-  --color-stone-400: oklch(73% 0.008 250);
-  --color-stone-500: oklch(60% 0.009 250);
-  --color-stone-600: oklch(50% 0.01 250);
-  --color-stone-700: oklch(42% 0.01 250);
-  --color-stone-800: oklch(32.5% 0.01 250);
-  --color-stone-900: oklch(28% 0.009 250);
-  --color-stone-950: oklch(21.5% 0.008 250);
+@media not print {
+  :root.dark {
+    /* Neutrals: 900 the page, docks, and dialogs; 800 rows, bands, chips,
+       and hover fills; 700 raised controls and most borders; 600 strong
+       borders; 500 icons; 400 secondary text; 300 body text; 100–200
+       primary text. */
+    --color-stone-50: oklch(97.5% 0.002 250);
+    --color-stone-100: oklch(93% 0.003 250);
+    --color-stone-200: oklch(88.5% 0.005 250);
+    --color-stone-300: oklch(83.5% 0.006 250);
+    --color-stone-400: oklch(73% 0.008 250);
+    --color-stone-500: oklch(60% 0.009 250);
+    --color-stone-600: oklch(50% 0.01 250);
+    --color-stone-700: oklch(42% 0.01 250);
+    --color-stone-800: oklch(32.5% 0.01 250);
+    --color-stone-900: oklch(28% 0.009 250);
+    --color-stone-950: oklch(21.5% 0.008 250);
 
-  /* Field borders (see `@theme` above). */
-  --color-field: var(--color-stone-500);
+    /* Field borders (see `@theme` above). */
+    --color-field: var(--color-stone-500);
 
-  /* The accent, which also marks the running agenda item, at 80% of
-     Tailwind's chroma: 700 fills buttons under white labels, 500 draws
-     bars and markers, 400 links and progress, and 900 tints the running
-     item's row. */
-  --color-teal-50: oklch(98.4% 0.011 180.72);
-  --color-teal-100: oklch(95.3% 0.041 180.801);
-  --color-teal-200: oklch(91% 0.077 180.426);
-  --color-teal-300: oklch(85.5% 0.11 181.071);
-  --color-teal-400: oklch(77.7% 0.122 181.912);
-  --color-teal-500: oklch(70.4% 0.112 182.503);
-  --color-teal-600: oklch(60% 0.094 184.704);
-  --color-teal-700: oklch(51.1% 0.077 186.391);
-  --color-teal-800: oklch(43.7% 0.062 188.216);
-  --color-teal-900: oklch(38.6% 0.05 188.416);
-  --color-teal-950: oklch(27.7% 0.037 192.524);
+    /* The accent, which also marks the running agenda item, at 80% of
+       Tailwind's chroma: 700 fills buttons under white labels, 500 draws
+       bars and markers, 400 links and progress, and 900 tints the running
+       item's row. */
+    --color-teal-50: oklch(98.4% 0.011 180.72);
+    --color-teal-100: oklch(95.3% 0.041 180.801);
+    --color-teal-200: oklch(91% 0.077 180.426);
+    --color-teal-300: oklch(85.5% 0.11 181.071);
+    --color-teal-400: oklch(77.7% 0.122 181.912);
+    --color-teal-500: oklch(70.4% 0.112 182.503);
+    --color-teal-600: oklch(60% 0.094 184.704);
+    --color-teal-700: oklch(51.1% 0.077 186.391);
+    --color-teal-800: oklch(43.7% 0.062 188.216);
+    --color-teal-900: oklch(38.6% 0.05 188.416);
+    --color-teal-950: oklch(27.7% 0.037 192.524);
 
-  /* Points of order, overruns, errors, and destructive actions. */
-  --color-red-50: oklch(97.1% 0.011 17.38);
-  --color-red-100: oklch(93.6% 0.027 17.717);
-  --color-red-200: oklch(88.5% 0.053 18.334);
-  --color-red-300: oklch(82.8% 0.097 19.571);
-  --color-red-400: oklch(72.4% 0.162 22.216);
-  --color-red-500: oklch(63.7% 0.201 25.331);
-  --color-red-600: oklch(57.7% 0.208 27.325);
-  --color-red-700: oklch(50.5% 0.181 27.518);
-  --color-red-800: oklch(47.4% 0.15 26.899);
-  --color-red-900: oklch(43.6% 0.12 25.723);
-  --color-red-950: oklch(30.8% 0.078 26.042);
+    /* Points of order, overruns, errors, and destructive actions. */
+    --color-red-50: oklch(97.1% 0.011 17.38);
+    --color-red-100: oklch(93.6% 0.027 17.717);
+    --color-red-200: oklch(88.5% 0.053 18.334);
+    --color-red-300: oklch(82.8% 0.097 19.571);
+    --color-red-400: oklch(72.4% 0.162 22.216);
+    --color-red-500: oklch(63.7% 0.201 25.331);
+    --color-red-600: oklch(57.7% 0.208 27.325);
+    --color-red-700: oklch(50.5% 0.181 27.518);
+    --color-red-800: oklch(47.4% 0.15 26.899);
+    --color-red-900: oklch(43.6% 0.12 25.723);
+    --color-red-950: oklch(30.8% 0.078 26.042);
 
-  /* Warnings and poll requests awaiting a chair. */
-  --color-amber-50: oklch(98.7% 0.019 95.277);
-  --color-amber-100: oklch(96.2% 0.05 95.617);
-  --color-amber-200: oklch(92.4% 0.102 95.746);
-  --color-amber-300: oklch(89.9% 0.144 91.605);
-  --color-amber-400: oklch(84.8% 0.161 84.429);
-  --color-amber-500: oklch(76.9% 0.16 70.08);
-  --color-amber-600: oklch(66.6% 0.152 58.318);
-  --color-amber-700: oklch(55.5% 0.139 48.998);
-  --color-amber-800: oklch(50.3% 0.116 46.201);
-  --color-amber-900: oklch(45.4% 0.095 45.904);
-  --color-amber-950: oklch(32.9% 0.065 45.635);
+    /* Warnings and poll requests awaiting a chair. */
+    --color-amber-50: oklch(98.7% 0.019 95.277);
+    --color-amber-100: oklch(96.2% 0.05 95.617);
+    --color-amber-200: oklch(92.4% 0.102 95.746);
+    --color-amber-300: oklch(89.9% 0.144 91.605);
+    --color-amber-400: oklch(84.8% 0.161 84.429);
+    --color-amber-500: oklch(76.9% 0.16 70.08);
+    --color-amber-600: oklch(66.6% 0.152 58.318);
+    --color-amber-700: oklch(55.5% 0.139 48.998);
+    --color-amber-800: oklch(50.3% 0.116 46.201);
+    --color-amber-900: oklch(45.4% 0.095 45.904);
+    --color-amber-950: oklch(32.9% 0.065 45.635);
 
-  /* Clarifying questions, the live connection, and confirmations. */
-  --color-green-50: oklch(98.2% 0.015 155.826);
-  --color-green-100: oklch(96.2% 0.037 156.743);
-  --color-green-200: oklch(92.5% 0.071 155.995);
-  --color-green-300: oklch(89.1% 0.128 154.449);
-  --color-green-400: oklch(81.2% 0.178 151.711);
-  --color-green-500: oklch(72.3% 0.186 149.579);
-  --color-green-600: oklch(62.7% 0.165 149.214);
-  --color-green-700: oklch(52.7% 0.131 150.069);
-  --color-green-800: oklch(47.8% 0.101 151.328);
-  --color-green-900: oklch(43.3% 0.081 152.535);
-  --color-green-950: oklch(31.6% 0.055 152.934);
+    /* Clarifying questions, the live connection, and confirmations. */
+    --color-green-50: oklch(98.2% 0.015 155.826);
+    --color-green-100: oklch(96.2% 0.037 156.743);
+    --color-green-200: oklch(92.5% 0.071 155.995);
+    --color-green-300: oklch(89.1% 0.128 154.449);
+    --color-green-400: oklch(81.2% 0.178 151.711);
+    --color-green-500: oklch(72.3% 0.186 149.579);
+    --color-green-600: oklch(62.7% 0.165 149.214);
+    --color-green-700: oklch(52.7% 0.131 150.069);
+    --color-green-800: oklch(47.8% 0.101 151.328);
+    --color-green-900: oklch(43.3% 0.081 152.535);
+    --color-green-950: oklch(31.6% 0.055 152.934);
 
-  /* Replies. */
-  --color-cyan-50: oklch(98.4% 0.016 200.873);
-  --color-cyan-100: oklch(95.6% 0.038 203.388);
-  --color-cyan-200: oklch(91.7% 0.068 205.041);
-  --color-cyan-300: oklch(88.5% 0.108 207.078);
-  --color-cyan-400: oklch(80.9% 0.131 211.53);
-  --color-cyan-500: oklch(71.5% 0.122 215.221);
-  --color-cyan-600: oklch(60.9% 0.107 221.723);
-  --color-cyan-700: oklch(52% 0.089 223.128);
-  --color-cyan-800: oklch(48% 0.072 224.283);
-  --color-cyan-900: oklch(43.8% 0.06 227.392);
-  --color-cyan-950: oklch(35.2% 0.048 229.695);
+    /* Replies. */
+    --color-cyan-50: oklch(98.4% 0.016 200.873);
+    --color-cyan-100: oklch(95.6% 0.038 203.388);
+    --color-cyan-200: oklch(91.7% 0.068 205.041);
+    --color-cyan-300: oklch(88.5% 0.108 207.078);
+    --color-cyan-400: oklch(80.9% 0.131 211.53);
+    --color-cyan-500: oklch(71.5% 0.122 215.221);
+    --color-cyan-600: oklch(60.9% 0.107 221.723);
+    --color-cyan-700: oklch(52% 0.089 223.128);
+    --color-cyan-800: oklch(48% 0.072 224.283);
+    --color-cyan-900: oklch(43.8% 0.06 227.392);
+    --color-cyan-950: oklch(35.2% 0.048 229.695);
 
-  /* New topics. */
-  --color-blue-50: oklch(97% 0.012 254.604);
-  --color-blue-100: oklch(93.2% 0.027 255.585);
-  --color-blue-200: oklch(88.2% 0.05 254.128);
-  --color-blue-300: oklch(82.9% 0.089 251.813);
-  --color-blue-400: oklch(72.7% 0.14 254.624);
-  --color-blue-500: oklch(62.3% 0.182 259.815);
-  --color-blue-600: oklch(54.6% 0.208 262.881);
-  --color-blue-700: oklch(48.8% 0.207 264.376);
-  --color-blue-800: oklch(45.4% 0.169 265.638);
-  --color-blue-900: oklch(41.9% 0.124 265.522);
-  --color-blue-950: oklch(33.2% 0.077 267.935);
+    /* New topics. */
+    --color-blue-50: oklch(97% 0.012 254.604);
+    --color-blue-100: oklch(93.2% 0.027 255.585);
+    --color-blue-200: oklch(88.2% 0.05 254.128);
+    --color-blue-300: oklch(82.9% 0.089 251.813);
+    --color-blue-400: oklch(72.7% 0.14 254.624);
+    --color-blue-500: oklch(62.3% 0.182 259.815);
+    --color-blue-600: oklch(54.6% 0.208 262.881);
+    --color-blue-700: oklch(48.8% 0.207 264.376);
+    --color-blue-800: oklch(45.4% 0.169 265.638);
+    --color-blue-900: oklch(41.9% 0.124 265.522);
+    --color-blue-950: oklch(33.2% 0.077 267.935);
 
-  /* The EOM pill. */
-  --color-violet-50: oklch(96.9% 0.014 293.756);
-  --color-violet-100: oklch(94.3% 0.025 294.588);
-  --color-violet-200: oklch(89.4% 0.048 293.283);
-  --color-violet-300: oklch(83.1% 0.094 293.571);
-  --color-violet-400: oklch(72.2% 0.156 293.541);
-  --color-violet-500: oklch(60.6% 0.212 292.717);
-  --color-violet-600: oklch(54.1% 0.239 293.009);
-  --color-violet-700: oklch(49.1% 0.23 292.581);
-  --color-violet-800: oklch(46.2% 0.197 292.759);
-  --color-violet-900: oklch(42% 0.161 293.745);
-  --color-violet-950: oklch(33.3% 0.12 291.089);
+    /* The EOM pill. */
+    --color-violet-50: oklch(96.9% 0.014 293.756);
+    --color-violet-100: oklch(94.3% 0.025 294.588);
+    --color-violet-200: oklch(89.4% 0.048 293.283);
+    --color-violet-300: oklch(83.1% 0.094 293.571);
+    --color-violet-400: oklch(72.2% 0.156 293.541);
+    --color-violet-500: oklch(60.6% 0.212 292.717);
+    --color-violet-600: oklch(54.1% 0.239 293.009);
+    --color-violet-700: oklch(49.1% 0.23 292.581);
+    --color-violet-800: oklch(46.2% 0.197 292.759);
+    --color-violet-900: oklch(42% 0.161 293.745);
+    --color-violet-950: oklch(33.3% 0.12 291.089);
+  }
 }
 
 /*
@@ -398,148 +413,150 @@
   --color-violet-950: #4a1a9e;
 }
 
-:root.dark.high-contrast {
-  --tcq-page: #000;
-  --tcq-backdrop: rgb(0 0 0 / 0.75);
-  --color-field: #bdbdbd;
-  --color-on-accent: #000;
+@media not print {
+  :root.dark.high-contrast {
+    --tcq-page: #000;
+    --tcq-backdrop: rgb(0 0 0 / 0.75);
+    --color-field: #bdbdbd;
+    --color-on-accent: #000;
 
-  /* Neutrals: 900–950 the page and its bands; 800 raised controls and headers;
-     700 their hover fill; 500 placeholders, icons, and the faintest text; 400
-     secondary text; 50–300 all other text. Borders: 800–950 between rows;
-     50–700 around everything else. Teal: 900 is the tint of a row; 950 is
-     stronger, as it is only drawn faded, or behind an icon. */
-  --color-stone-50: #ffffff;
-  --color-stone-100: #ffffff;
-  --color-stone-200: #ffffff;
-  --color-stone-300: #ffffff;
-  --color-stone-400: #ececec;
-  --color-stone-500: #cfcfcf;
-  --color-stone-600: #7d7d7d;
-  --color-stone-700: #333333;
-  --color-stone-800: #1c1c1c;
-  --color-stone-900: #000000;
-  --color-stone-950: #000000;
+    /* Neutrals: 900–950 the page and its bands; 800 raised controls and headers;
+       700 their hover fill; 500 placeholders, icons, and the faintest text; 400
+       secondary text; 50–300 all other text. Borders: 800–950 between rows;
+       50–700 around everything else. Teal: 900 is the tint of a row; 950 is
+       stronger, as it is only drawn faded, or behind an icon. */
+    --color-stone-50: #ffffff;
+    --color-stone-100: #ffffff;
+    --color-stone-200: #ffffff;
+    --color-stone-300: #ffffff;
+    --color-stone-400: #ececec;
+    --color-stone-500: #cfcfcf;
+    --color-stone-600: #7d7d7d;
+    --color-stone-700: #333333;
+    --color-stone-800: #1c1c1c;
+    --color-stone-900: #000000;
+    --color-stone-950: #000000;
 
-  --border-color-stone-50: #bdbdbd;
-  --border-color-stone-100: #bdbdbd;
-  --border-color-stone-200: #bdbdbd;
-  --border-color-stone-300: #bdbdbd;
-  --border-color-stone-400: #bdbdbd;
-  --border-color-stone-500: #bdbdbd;
-  --border-color-stone-600: #bdbdbd;
-  --border-color-stone-700: #bdbdbd;
-  --border-color-stone-800: #7d7d7d;
-  --border-color-stone-900: #7d7d7d;
-  --border-color-stone-950: #7d7d7d;
+    --border-color-stone-50: #bdbdbd;
+    --border-color-stone-100: #bdbdbd;
+    --border-color-stone-200: #bdbdbd;
+    --border-color-stone-300: #bdbdbd;
+    --border-color-stone-400: #bdbdbd;
+    --border-color-stone-500: #bdbdbd;
+    --border-color-stone-600: #bdbdbd;
+    --border-color-stone-700: #bdbdbd;
+    --border-color-stone-800: #7d7d7d;
+    --border-color-stone-900: #7d7d7d;
+    --border-color-stone-950: #7d7d7d;
 
-  --color-teal-50: #ffffff;
-  --color-teal-100: #b5fff1;
-  --color-teal-200: #5eead4;
-  --color-teal-300: #5eead4;
-  --color-teal-400: #5eead4;
-  --color-teal-500: #5eead4;
-  --color-teal-600: #5eead4;
-  --color-teal-700: #5eead4;
-  --color-teal-800: #b5fff1;
-  --color-teal-900: #00302c;
-  --color-teal-950: #00504a;
+    --color-teal-50: #ffffff;
+    --color-teal-100: #b5fff1;
+    --color-teal-200: #5eead4;
+    --color-teal-300: #5eead4;
+    --color-teal-400: #5eead4;
+    --color-teal-500: #5eead4;
+    --color-teal-600: #5eead4;
+    --color-teal-700: #5eead4;
+    --color-teal-800: #b5fff1;
+    --color-teal-900: #00302c;
+    --color-teal-950: #00504a;
 
-  --border-color-teal-50: #5eead4;
-  --border-color-teal-100: #5eead4;
-  --border-color-teal-200: #5eead4;
-  --border-color-teal-300: #5eead4;
-  --border-color-teal-400: #5eead4;
-  --border-color-teal-500: #5eead4;
-  --border-color-teal-600: #5eead4;
-  --border-color-teal-700: #5eead4;
-  --border-color-teal-800: #5eead4;
-  --border-color-teal-900: #5eead4;
-  --border-color-teal-950: #5eead4;
+    --border-color-teal-50: #5eead4;
+    --border-color-teal-100: #5eead4;
+    --border-color-teal-200: #5eead4;
+    --border-color-teal-300: #5eead4;
+    --border-color-teal-400: #5eead4;
+    --border-color-teal-500: #5eead4;
+    --border-color-teal-600: #5eead4;
+    --border-color-teal-700: #5eead4;
+    --border-color-teal-800: #5eead4;
+    --border-color-teal-900: #5eead4;
+    --border-color-teal-950: #5eead4;
 
-  --color-red-50: #fff0f0;
-  --color-red-100: #ffd1d1;
-  --color-red-200: #ffa8a8;
-  --color-red-300: #ffa8a8;
-  --color-red-400: #ffa8a8;
-  --color-red-500: #ffa8a8;
-  --color-red-600: #ffa8a8;
-  --color-red-700: #ffbcbc;
-  --color-red-800: #ffd1d1;
-  --color-red-900: #3a0606;
-  --color-red-950: #3a0606;
+    --color-red-50: #fff0f0;
+    --color-red-100: #ffd1d1;
+    --color-red-200: #ffa8a8;
+    --color-red-300: #ffa8a8;
+    --color-red-400: #ffa8a8;
+    --color-red-500: #ffa8a8;
+    --color-red-600: #ffa8a8;
+    --color-red-700: #ffbcbc;
+    --color-red-800: #ffd1d1;
+    --color-red-900: #3a0606;
+    --color-red-950: #3a0606;
 
-  --border-color-red-50: #ffa8a8;
-  --border-color-red-100: #ffa8a8;
-  --border-color-red-200: #ffa8a8;
-  --border-color-red-300: #ffa8a8;
-  --border-color-red-400: #ffa8a8;
-  --border-color-red-500: #ffa8a8;
-  --border-color-red-600: #ffa8a8;
-  --border-color-red-700: #ffa8a8;
-  --border-color-red-800: #ffa8a8;
-  --border-color-red-900: #ffa8a8;
-  --border-color-red-950: #ffa8a8;
+    --border-color-red-50: #ffa8a8;
+    --border-color-red-100: #ffa8a8;
+    --border-color-red-200: #ffa8a8;
+    --border-color-red-300: #ffa8a8;
+    --border-color-red-400: #ffa8a8;
+    --border-color-red-500: #ffa8a8;
+    --border-color-red-600: #ffa8a8;
+    --border-color-red-700: #ffa8a8;
+    --border-color-red-800: #ffa8a8;
+    --border-color-red-900: #ffa8a8;
+    --border-color-red-950: #ffa8a8;
 
-  --color-amber-50: #fff6dc;
-  --color-amber-100: #ffe9a3;
-  --color-amber-200: #fcd34d;
-  --color-amber-300: #fcd34d;
-  --color-amber-400: #fcd34d;
-  --color-amber-500: #fcd34d;
-  --color-amber-600: #fcd34d;
-  --color-amber-700: #fcd34d;
-  --color-amber-800: #4d3800;
-  --color-amber-900: #2e2000;
-  --color-amber-950: #2e2000;
+    --color-amber-50: #fff6dc;
+    --color-amber-100: #ffe9a3;
+    --color-amber-200: #fcd34d;
+    --color-amber-300: #fcd34d;
+    --color-amber-400: #fcd34d;
+    --color-amber-500: #fcd34d;
+    --color-amber-600: #fcd34d;
+    --color-amber-700: #fcd34d;
+    --color-amber-800: #4d3800;
+    --color-amber-900: #2e2000;
+    --color-amber-950: #2e2000;
 
-  --color-green-50: #86efac;
-  --color-green-100: #86efac;
-  --color-green-200: #86efac;
-  --color-green-300: #86efac;
-  --color-green-400: #86efac;
-  --color-green-500: #86efac;
-  --color-green-600: #86efac;
-  --color-green-700: #86efac;
-  --color-green-800: #04290f;
-  --color-green-900: #04290f;
-  --color-green-950: #04290f;
+    --color-green-50: #86efac;
+    --color-green-100: #86efac;
+    --color-green-200: #86efac;
+    --color-green-300: #86efac;
+    --color-green-400: #86efac;
+    --color-green-500: #86efac;
+    --color-green-600: #86efac;
+    --color-green-700: #86efac;
+    --color-green-800: #04290f;
+    --color-green-900: #04290f;
+    --color-green-950: #04290f;
 
-  --color-cyan-50: #7be7f9;
-  --color-cyan-100: #7be7f9;
-  --color-cyan-200: #7be7f9;
-  --color-cyan-300: #7be7f9;
-  --color-cyan-400: #7be7f9;
-  --color-cyan-500: #7be7f9;
-  --color-cyan-600: #7be7f9;
-  --color-cyan-700: #7be7f9;
-  --color-cyan-800: #042a33;
-  --color-cyan-900: #042a33;
-  --color-cyan-950: #042a33;
+    --color-cyan-50: #7be7f9;
+    --color-cyan-100: #7be7f9;
+    --color-cyan-200: #7be7f9;
+    --color-cyan-300: #7be7f9;
+    --color-cyan-400: #7be7f9;
+    --color-cyan-500: #7be7f9;
+    --color-cyan-600: #7be7f9;
+    --color-cyan-700: #7be7f9;
+    --color-cyan-800: #042a33;
+    --color-cyan-900: #042a33;
+    --color-cyan-950: #042a33;
 
-  --color-blue-50: #aecbff;
-  --color-blue-100: #aecbff;
-  --color-blue-200: #aecbff;
-  --color-blue-300: #aecbff;
-  --color-blue-400: #aecbff;
-  --color-blue-500: #aecbff;
-  --color-blue-600: #aecbff;
-  --color-blue-700: #aecbff;
-  --color-blue-800: #0c1e4a;
-  --color-blue-900: #0c1e4a;
-  --color-blue-950: #0c1e4a;
+    --color-blue-50: #aecbff;
+    --color-blue-100: #aecbff;
+    --color-blue-200: #aecbff;
+    --color-blue-300: #aecbff;
+    --color-blue-400: #aecbff;
+    --color-blue-500: #aecbff;
+    --color-blue-600: #aecbff;
+    --color-blue-700: #aecbff;
+    --color-blue-800: #0c1e4a;
+    --color-blue-900: #0c1e4a;
+    --color-blue-950: #0c1e4a;
 
-  --color-violet-50: #d6c6ff;
-  --color-violet-100: #d6c6ff;
-  --color-violet-200: #d6c6ff;
-  --color-violet-300: #d6c6ff;
-  --color-violet-400: #d6c6ff;
-  --color-violet-500: #d6c6ff;
-  --color-violet-600: #d6c6ff;
-  --color-violet-700: #d6c6ff;
-  --color-violet-800: #000000;
-  --color-violet-900: #000000;
-  --color-violet-950: #000000;
+    --color-violet-50: #d6c6ff;
+    --color-violet-100: #d6c6ff;
+    --color-violet-200: #d6c6ff;
+    --color-violet-300: #d6c6ff;
+    --color-violet-400: #d6c6ff;
+    --color-violet-500: #d6c6ff;
+    --color-violet-600: #d6c6ff;
+    --color-violet-700: #d6c6ff;
+    --color-violet-800: #000000;
+    --color-violet-900: #000000;
+    --color-violet-950: #000000;
+  }
 }
 
 /*
@@ -710,10 +727,10 @@ abbr {
   height: 100dvh;
   overflow: clip;
   background-color: var(--color-white);
-}
 
-.dark #root {
-  background-color: var(--color-stone-900);
+  @variant dark {
+    background-color: var(--color-stone-900);
+  }
 }
 
 /*
@@ -860,10 +877,10 @@ abbr {
  */
 .tcq-hatch {
   background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(255 255 255 / 0.55) 3px 5px);
-}
 
-.dark .tcq-hatch {
-  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(0 0 0 / 0.45) 3px 5px);
+  @variant dark {
+    background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(0 0 0 / 0.45) 3px 5px);
+  }
 }
 
 .high-contrast .tcq-hatch {
@@ -1611,4 +1628,58 @@ emoji-picker.light {
   :is(button, a[href], [role='button'], select, summary, input[type='checkbox'], input[type='radio']):not(dialog *) {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/*
+ * Keeps an element's fill on paper, where browsers leave fills out to save ink.
+ * For one that says something, or that light text is written on. The fills of
+ * rows and cards only set them apart, and can go.
+ */
+@utility print-fill {
+  print-color-adjust: exact;
+}
+
+/*
+ * Printing, which is also how a browser saves a page as a PDF. The bars around
+ * the tabs, and how a page that is as tall as the window becomes as tall as its
+ * contents, are up to the meeting page, in `print:` utilities (see MeetingPage
+ * and MeetingBody). These are the parts that are the document's, or that many
+ * components share.
+ */
+@page {
+  margin: 16mm;
+}
+
+@media print {
+  /* Pages are cut from the height of the document, so it has to have all of it. */
+  html,
+  body,
+  #root {
+    height: auto;
+    overflow: visible;
+  }
+
+  /* What nobody can press, as in presentation mode, and whatever was open over
+     the page, such as a dialog, a toast, or a menu. */
+  .presentation-hidden,
+  dialog,
+  [popover] {
+    display: none !important;
+  }
+
+  .tcq-poll-card-room::after {
+    content: none;
+  }
+
+  /* A closed disclosure, whose contents paper has no other way to show. A
+     browser that can't open it from here leaves it out. */
+  .tcq-print-open::details-content {
+    content-visibility: visible;
+  }
+
+  @supports not selector(::details-content) {
+    .tcq-print-open:not([open]) {
+      display: none;
+    }
+  }
 }

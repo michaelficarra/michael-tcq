@@ -6,7 +6,14 @@ import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { LogPanel } from './LogPanel.js';
 import { SocketContext } from '../contexts/SocketContext.js';
 import { TabDraftsProvider } from '../contexts/TabDraftsContext.js';
-import { formatClockTime, formatFullTimestamp, formatLocalDateTime, formatLongDate } from '../lib/timeFormat.js';
+import {
+  formatClockTime,
+  formatDateRange,
+  formatFullTimestamp,
+  formatLocalDateTime,
+  formatLongDate,
+  timeZoneName,
+} from '../lib/timeFormat.js';
 import { TabScroller, fakeReading } from '../test/fakeReading.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { answeringSocket, type Answer } from '../test/mockSocket.js';
@@ -586,6 +593,8 @@ describe('LogPanel', () => {
 
     const headings = screen.getAllByRole('heading').map((h) => `${h.tagName} ${h.textContent}`);
     expect(headings).toEqual([
+      // The title, for paper alone.
+      'H1 test',
       'H2 Day 1 — PM',
       'H3 Item 3·Proposal C',
       'H2 Day 1 — AM',
@@ -646,7 +655,12 @@ describe('LogPanel once the meeting has concluded', () => {
     started(at(10), 'Proposal C', 'item-c'),
     finished(at(minutes), 'Proposal C', (minutes - 10) * 60_000),
   ];
-  const headings = () => screen.getAllByRole('heading').map((h) => h.textContent);
+  // Below the printed title, which is here whatever the medium, as jsdom has no stylesheet to hide it.
+  const headings = () =>
+    screen
+      .getAllByRole('heading')
+      .slice(1)
+      .map((h) => h.textContent);
   const notice = () => screen.getByText('This meeting has concluded.').closest('p')!;
   /** What the notice says of a meeting last changed `minutes` after it started, which is kept for 90 days from then. */
   const deletionAfter = (minutes: number) =>
@@ -738,6 +752,36 @@ describe('LogPanel once the meeting has concluded', () => {
     );
     expect(screen.queryByText(/has concluded/)).toBeNull();
     expect(screen.getByText(/Meeting started/)).toBeInTheDocument();
+  });
+});
+
+// What prints, and how, is up to the stylesheet, which `e2e/log.spec.ts` covers.
+describe('LogPanel printed title', () => {
+  const agenda = [agendaItem('item-a', 'Proposal A')];
+  const title = 'TC39 111th plenary';
+  const days = (count: number) => count * 24 * 60;
+  const wholeLog: LogFixture[] = [
+    { type: 'meeting-started', timestamp: at(0), chairId: 'github:alice' },
+    started(at(0), 'Proposal A', 'item-a'),
+    finished(at(days(2)), 'Proposal A', days(2) * 60_000),
+  ];
+  /** The line below the meeting's title. */
+  const line = () => screen.getByRole('heading', { level: 1, name: title }).nextElementSibling!.textContent;
+
+  it("heads the minutes with the meeting's title, its dates, and the time zone of its times", () => {
+    renderLog(makeMeeting({ title, agenda, current: CONCLUDED_CURRENT }), wholeLog);
+    expect(line()).toBe(`${formatDateRange(at(0), at(days(2)))} · Times are in ${timeZoneName()}`);
+    expect(precedes(screen.getByRole('heading', { level: 1 }), itemSection(/Proposal A/))).toBe(true);
+  });
+
+  it('gives only the day that the meeting started until it concludes', () => {
+    renderLog(makeMeeting({ title, agenda, current: pausedAfter('item-a') }), wholeLog);
+    expect(line()).toBe(`Started on ${formatLongDate(at(0))} · Times are in ${timeZoneName()}`);
+  });
+
+  it('leaves the dates out if the log lacks when the meeting started', () => {
+    renderLog(makeMeeting({ title, agenda, current: CONCLUDED_CURRENT }), wholeLog.slice(1));
+    expect(line()).toBe(`Times are in ${timeZoneName()}`);
   });
 });
 
@@ -1411,15 +1455,21 @@ describe('LogPanel conclusions', () => {
 
   it('is shown while the meeting is presented, with its controls hidden and what was typed kept', () => {
     const { update } = renderConclusion(logged(JUNE, edited(12, JULY)));
+    const callout = () =>
+      within(section())
+        .getByText(/Corrected by/)
+        .closest('div');
     for (const name of ['Show original', 'Edit conclusion']) {
       expect(button(name).closest('.presentation-hidden')).not.toBeNull();
     }
     openEditor();
     type('The draft freezes in August');
-    expect(section()).not.toHaveTextContent('Corrected by');
+    // The editor takes its place, except on paper, which leaves the editor out.
+    expect(callout()).toHaveClass('hidden', 'print:flex');
     update(logged(JUNE, edited(12, JULY)), { presenting: true });
     expect(field().closest('.presentation-hidden')).not.toBeNull();
-    expect(section()).toHaveTextContent(/Conclusion: The draft freezes in July.*Corrected by Bob/);
+    expect(callout()).not.toHaveClass('hidden');
+    expect(callout()).toHaveTextContent(/Conclusion: The draft freezes in July.*Corrected by Bob/);
     update(logged(JUNE, edited(12, JULY)));
     expect(field()).toHaveValue('The draft freezes in August');
   });
