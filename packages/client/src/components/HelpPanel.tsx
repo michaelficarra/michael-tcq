@@ -447,10 +447,10 @@ const PARTS: GuidePart[] = [
             spoke on each topic, with replies and questions nested under the topic they responded to, and the results of
             any polls. If you presented an item, you can put its conclusion right with <strong>Edit conclusion</strong>,
             or write one with <strong>Add conclusion</strong>, once the item is over. When a conclusion has been
-            corrected, you can see who did it, and what it said before. In a wide window, a list beside the minutes
-            takes you straight to any item. To keep a copy of the minutes, print this tab, or save it as a PDF, from
-            your browser. <strong>Export</strong> downloads the whole log as a Markdown file instead, ending with how
-            long each person spoke.
+            corrected, you can see who did it, and what it said before. A list beside the minutes takes you straight to
+            any item. In a narrow window, such as a phone's, <strong>Contents</strong> opens it. To keep a copy of the
+            minutes, print this tab, or save it as a PDF, from your browser. <strong>Export</strong> downloads the whole
+            log as a Markdown file instead, ending with how long each person spoke.
           </p>
         ),
       },

@@ -17,6 +17,7 @@ import {
   createStartedMeeting,
   openMeeting,
   openSecondContext,
+  swipe,
 } from './helpers.js';
 
 test.describe('Log Tab', () => {
@@ -552,7 +553,11 @@ test.describe('Finding an item in the Log', () => {
     await expect.poll(scrolled).toBe(0);
   });
 
-  test('the contents list shows only where there is room beside the minutes', async ({ page }) => {
+  /** The button that opens the contents list where there is no room for it beside the minutes. */
+  const contentsButton = (page: Page) => page.getByRole('button', { name: 'Contents', exact: true });
+  const contentsDialog = (page: Page) => page.getByRole('dialog', { name: 'Contents', exact: true });
+
+  test('the contents list is behind a button where there is no room for it beside the minutes', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await discuss(page, ['Alpha Item']);
@@ -560,9 +565,68 @@ test.describe('Finding an item in the Log', () => {
 
     await page.setViewportSize({ width: 1024, height: 720 });
     await expect(contents(page)).toBeVisible();
+    await expect(contentsButton(page)).toHaveCount(0);
+
     await page.setViewportSize({ width: 1023, height: 720 });
-    await expect(page.getByRole('heading', { name: 'Alpha Item' })).toBeVisible();
+    const heading = page.getByRole('heading', { name: 'Alpha Item' });
+    await expect(heading).toBeVisible();
     await expect(contents(page)).toHaveCount(0);
+
+    // The minutes stay as they are behind it.
+    const before = await heading.boundingBox();
+    await contentsButton(page).click();
+    await expect(contentsDialog(page).getByRole('link', { name: 'Alpha Item' })).toBeVisible();
+    expect(await heading.boundingBox()).toEqual(before);
+
+    // Widening the window puts the list back beside them, and leaves nothing over the page.
+    await page.setViewportSize({ width: 1024, height: 720 });
+    await expect(contentsDialog(page)).toHaveCount(0);
+    await contents(page).getByRole('link', { name: 'Alpha Item' }).click();
+    await expect(page).toHaveURL(/#log\/[^/]+$/);
+  });
+
+  test('on a phone, the contents list is in a sheet, whose links lead to each item', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    const items = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'];
+    await discuss(page, items);
+    await goToLogTab(page);
+    // Short enough that the list scrolls in the sheet.
+    await page.setViewportSize({ width: 390, height: 480 });
+
+    const sheet = contentsDialog(page);
+    const link = (name: string) => sheet.getByRole('link', { name });
+    /** Wait for the sheet to have slid into place, along the bottom edge of the screen. */
+    const expectRisen = () =>
+      expect
+        .poll(async () => {
+          const { x, y, width, height } = (await sheet.boundingBox())!;
+          return [x, width, Math.round(y + height)];
+        })
+        .toEqual([0, 390, 480]);
+
+    // From the keyboard, as a click doesn't give a button the focus in every browser.
+    await contentsButton(page).press('Enter');
+    await expectRisen();
+    await expect(sheet.getByRole('link')).toHaveText(items.toReversed().map((item) => new RegExp(item)));
+    await expect(sheet.locator('[aria-current="location"]')).toHaveText(/Hotel/);
+    // Tall enough for a thumb.
+    expect(Math.round((await link('Hotel').boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+
+    await swipe(page, sheet.getByRole('heading', { name: 'Contents' }), 100);
+    await expect(sheet).toBeHidden();
+    await expect(contentsButton(page)).toBeFocused();
+
+    // Below the fold of the list as well as of the minutes.
+    await contentsButton(page).click();
+    await expectRisen();
+    await expect(link('Bravo')).not.toBeInViewport();
+    const section = page.getByRole('region', { name: /Bravo/ });
+    await link('Bravo').click();
+    await expect(sheet).toBeHidden();
+    await expect(section.getByRole('heading')).toBeInViewport();
+    await expect(section).toBeFocused();
+    await expect(page).toHaveURL(/#log\/[^/]+$/);
   });
 
   test('a finished item on the Agenda links to its section of the Log', async ({ page }) => {

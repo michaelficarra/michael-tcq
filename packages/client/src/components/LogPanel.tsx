@@ -21,10 +21,12 @@
  * what is left of a page starts on the next, and only one longer than a page is
  * split, between its turns.
  *
- * In a wide window, except in presentation mode, a contents list beside the
- * minutes links to every section and marks the one being read. A section's element ID is its URL
- * fragment, so `#log/<agenda item id>` opens the Log tab at that item, as
- * the Agenda tab's links do.
+ * Except in presentation mode, a contents list links to every section and marks
+ * the one being read. In a wide window it is beside the minutes, and otherwise in
+ * a dialog that a button above them opens, which on phones is a sheet (see
+ * `ContentsSheet`). A section's element ID is its URL fragment, so
+ * `#log/<agenda item id>` opens the Log tab at that item, as the Agenda tab's
+ * links do.
  *
  * `lib/logSections.ts` works out the sections from the log, and
  * `lib/logMarkdown.ts` writes the log out in full, oldest first, for Export.
@@ -78,6 +80,7 @@ import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';
 import { CONTENTS_MEDIA_QUERY, ContentsGroup, ContentsLink, ContentsList, ContentsNow } from './ContentsList.js';
+import { ContentsSheet } from './ContentsSheet.js';
 import { CopyButton } from './CopyButton.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { EomPill } from './EomPill.js';
@@ -564,6 +567,8 @@ interface LogContentsProps {
   itemNumbers: Map<string, number>;
   /** The element that holds the sections, once rendered. */
   minutes: HTMLElement | null;
+  /** Whether it is in a `ContentsSheet`, rather than beside the minutes. */
+  inSheet: boolean;
 }
 
 /**
@@ -571,16 +576,16 @@ interface LogContentsProps {
  * component of its own so that only the list renders again as the reader
  * scrolls from one section to the next.
  */
-function LogContents({ groups, sectionIds, itemNumbers, minutes }: LogContentsProps) {
+function LogContents({ groups, sectionIds, itemNumbers, minutes, inSheet }: LogContentsProps) {
   // Names the groups too, as a section that changes group is a new element.
   const rendered = groups.map((group) => [group.key, ...group.sections.map((section) => section.key)].join()).join(';');
   const current = useCurrentSection(minutes, rendered);
 
   return (
-    // Lowered to bring its first heading level with that of the minutes, which
-    // shares a taller row with the Export button, and is at the top until the
-    // meeting concludes.
-    <ContentsList current={current} className="pt-0.75">
+    // Beside the minutes, lowered to bring its first heading level with theirs,
+    // which shares a taller row with the Export button, and is at the top until
+    // the meeting concludes.
+    <ContentsList current={current} inSheet={inSheet} className={inSheet ? '' : 'pt-0.75'}>
       {groups.map((group) => (
         <ContentsGroup
           key={group.key}
@@ -734,8 +739,8 @@ function WhenItRan({ start, end, now }: { start: string; end: string; now: numbe
 }
 
 /**
- * The panel's content: the log as minutes, with the Export button, and the
- * contents list where there is room, unless the meeting is being presented.
+ * The panel's content: the log as minutes, with the Export button, and unless
+ * the meeting is being presented, the contents list, or the button that opens it.
  */
 function Minutes({
   meeting,
@@ -767,8 +772,17 @@ function Minutes({
   const withDates = spansDays(sections);
 
   const hasSections = sections.length > 0;
-  const showContents = useMediaQuery(CONTENTS_MEDIA_QUERY) && hasSections && !presenting;
   const [minutes, setMinutes] = useState<HTMLElement | null>(null);
+  const roomForContents = useMediaQuery(CONTENTS_MEDIA_QUERY);
+  const contents = hasSections && !presenting && (
+    <LogContents
+      groups={groups}
+      sectionIds={sectionIds}
+      itemNumbers={itemNumbers}
+      minutes={minutes}
+      inSheet={!roomForContents}
+    />
+  );
 
   // The browser looks for the section a URL names before it is there, or on
   // show: the tab draws its content only once it is open, unless a conclusion
@@ -790,14 +804,12 @@ function Minutes({
   return (
     <div
       className={
-        showContents
+        contents && roomForContents
           ? 'grid grid-cols-[clamp(16rem,24vw,18rem)_minmax(0,45rem)] justify-center gap-x-10 print:block'
           : ''
       }
     >
-      {showContents && (
-        <LogContents groups={groups} sectionIds={sectionIds} itemNumbers={itemNumbers} minutes={minutes} />
-      )}
+      {roomForContents && contents}
 
       <div ref={setMinutes}>
         <KeepSectionInPlace minutes={minutes} order={order}>
@@ -811,11 +823,14 @@ function Minutes({
             <ConcludedNotice start={meetingStarted?.timestamp} end={lastFinish} deletion={deletionTime(meeting)} />
           )}
 
-          {/* The first group's heading shares a row with the Export button; each
-              of the others is headed above its sections. */}
+          {/* The first group's heading shares a row with the buttons; each of the
+              others is headed above its sections. */}
           <div className="mb-4 flex break-after-avoid items-center justify-between gap-4">
             <div className="min-w-0">{hasSections && <GroupHeading group={groups[0]} />}</div>
-            <ExportButton onClick={() => exportLog(meeting, log)} />
+            <div className="flex shrink-0 gap-2">
+              {!roomForContents && contents && <ContentsSheet>{contents}</ContentsSheet>}
+              <ExportButton onClick={() => exportLog(meeting, log)} />
+            </div>
           </div>
 
           {/* The sections are all siblings, whichever group they are in, as a

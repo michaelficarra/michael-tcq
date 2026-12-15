@@ -916,6 +916,104 @@ describe('LogPanel contents list', () => {
   });
 });
 
+describe('LogPanel contents list in a window without room for it beside the minutes', () => {
+  const meeting = makeMeeting({
+    agenda: [agendaSession('am', 'Morning'), agendaItem('item-a', 'Proposal A'), agendaItem('item-b', 'Proposal B')],
+    current: { agendaItemId: 'item-b', topicSpeakers: [] },
+  });
+  const log = [
+    started(at(0), 'Proposal A', 'item-a'),
+    finished(at(5), 'Proposal A', 5 * 60_000),
+    started(at(5), 'Proposal B', 'item-b'),
+  ];
+
+  afterEach(() => {
+    window.history.replaceState(null, '', window.location.pathname);
+    vi.unstubAllGlobals();
+  });
+
+  const button = () => screen.queryByRole('button', { name: 'Contents' });
+  const dialog = () => screen.queryByRole('dialog', { name: 'Contents' });
+  const link = (name: RegExp) => within(dialog()!).getByRole('link', { name });
+  const open = () => fireEvent.click(button()!);
+
+  it('is in a dialog that the Contents button opens, starting on its title', () => {
+    renderLog(meeting, log);
+    expect(screen.queryByRole('navigation')).toBeNull();
+
+    open();
+    const list = within(dialog()!).getByRole('navigation', { name: 'Contents' });
+    const links = within(within(list).getByRole('list', { name: 'Morning' })).getAllByRole('link');
+    expect(links.map((link) => [link.textContent.trim(), link.getAttribute('href')])).toEqual([
+      ['2 Proposal B Now', '#log/item-b'],
+      ['1 Proposal A', '#log/item-a'],
+    ]);
+    expect(within(dialog()!).getByRole('heading', { name: 'Contents' })).toHaveFocus();
+  });
+
+  it('marks the section being read', () => {
+    const reading = fakeReading();
+    renderLog(meeting, log);
+    open();
+    reading.scrollTo([[itemSection(/Proposal A/), 0, 500]]);
+    expect(link(/Proposal A/)).toHaveAttribute('aria-current', 'location');
+    expect(link(/Proposal B/)).not.toHaveAttribute('aria-current');
+  });
+
+  it('has closed by the time the browser follows a link, so that the section can take the focus', () => {
+    renderLog(meeting, log);
+    open();
+    let openAsFollowed: boolean | undefined;
+    const listener = () => (openAsFollowed = dialog() !== null);
+    // Nothing on the page hears a click after the window does.
+    window.addEventListener('click', listener);
+    fireEvent.click(link(/Proposal A/));
+    window.removeEventListener('click', listener);
+    expect(openAsFollowed).toBe(false);
+  });
+
+  it('stays open as a link is opened in another browser tab', () => {
+    renderLog(meeting, log);
+    open();
+    // jsdom can't open another browser tab, and says so.
+    link(/Proposal A/).addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(link(/Proposal A/), { metaKey: true });
+    expect(dialog()).not.toBeNull();
+  });
+
+  it('closes with its Close button', () => {
+    renderLog(meeting, log);
+    open();
+    fireEvent.click(within(dialog()!).getByRole('button', { name: 'Close' }));
+    expect(dialog()).toBeNull();
+  });
+
+  it('closes for good as its tab is hidden, even if an open editor keeps that rendered', () => {
+    const tab = (hidden: boolean) => <TabDraftsProvider hidden={hidden}>{logPanel(meeting, log)}</TabDraftsProvider>;
+    const { rerender } = render(tab(false), { wrapper: TabScroller });
+    open();
+    rerender(tab(true));
+    expect(dialog()).toBeNull();
+    rerender(tab(false));
+    expect(dialog()).toBeNull();
+  });
+
+  it('has no button in a window with room for the list, in an empty log, or while the meeting is presented', () => {
+    const { unmount } = renderLog(meeting);
+    expect(button()).toBeNull();
+    unmount();
+
+    const { unmount: unmountPresented } = renderLog(meeting, log, true);
+    expect(button()).toBeNull();
+    unmountPresented();
+
+    const restoreMatchMedia = matchMediaQuery(CONTENTS_MEDIA_QUERY, true);
+    renderLog(meeting, log);
+    restoreMatchMedia();
+    expect(button()).toBeNull();
+  });
+});
+
 describe('LogPanel opened at a section', () => {
   const meeting = makeMeeting({ agenda: [agendaItem('item-a', 'Proposal A'), agendaItem('item-b', 'Proposal B')] });
   const log = [
