@@ -127,7 +127,7 @@ describe('AdminPanel', () => {
     });
   });
 
-  it('renders a Last Activity column with a locale-formatted timestamp as tooltip', async () => {
+  it('renders a Last activity column with a locale-formatted timestamp as tooltip', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve(sampleMeetings),
@@ -136,8 +136,8 @@ describe('AdminPanel', () => {
     renderPanel();
 
     await waitFor(() => {
-      expect(screen.getByRole('columnheader', { name: 'Last Activity' })).toBeInTheDocument();
-      // Shown even while clients are connected, when Last Connection reads "now".
+      expect(screen.getByRole('columnheader', { name: 'Last activity' })).toBeInTheDocument();
+      // Shown even while clients are connected, when Last connection reads "now".
       expect(screen.getByTitle(formatFullTimestamp('2026-04-22T10:00:00.000Z'))).toBeInTheDocument();
       expect(screen.getByTitle(formatFullTimestamp('2026-04-13T11:00:00.000Z'))).toBeInTheDocument();
     });
@@ -188,7 +188,7 @@ describe('AdminPanel', () => {
 
     // Confirmation dialog should appear
     expect(screen.getByText(/are you sure/i)).toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'Delete Meeting' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Delete meeting' })).toBeInTheDocument();
   });
 
   it('opens the delete confirmation with its title focused, rather than Delete', async () => {
@@ -204,8 +204,8 @@ describe('AdminPanel', () => {
     });
     fireEvent.click(screen.getAllByText('Delete')[0]);
 
-    const dialog = screen.getByRole('dialog', { name: 'Delete Meeting' });
-    expect(within(dialog).getByRole('heading', { name: 'Delete Meeting' })).toHaveFocus();
+    const dialog = screen.getByRole('dialog', { name: 'Delete meeting' });
+    expect(within(dialog).getByRole('heading', { name: 'Delete meeting' })).toHaveFocus();
   });
 
   it('soft-deletes a meeting when confirmed — row stays in the list, struck-through, with a Restore action', async () => {
@@ -231,7 +231,7 @@ describe('AdminPanel', () => {
     });
 
     // Confirm deletion in the dialog.
-    const dialog = screen.getByRole('dialog', { name: 'Delete Meeting' });
+    const dialog = screen.getByRole('dialog', { name: 'Delete meeting' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => {
@@ -259,7 +259,7 @@ describe('AdminPanel', () => {
     );
     pollTick();
     mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ok: true }) });
-    const dialog = screen.getByRole('dialog', { name: 'Delete Meeting' });
+    const dialog = screen.getByRole('dialog', { name: 'Delete meeting' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByRole('button', { name: 'Restore' })).toBeInTheDocument();
 
@@ -331,7 +331,7 @@ describe('AdminPanel', () => {
     // assert via the dialog role rather than its text — and target the row's
     // link for the "still in list" check (the lingering dialog also names the
     // meeting in a <strong>).
-    expect(screen.queryByRole('dialog', { name: 'Delete Meeting' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Delete meeting' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'bright-pine-lake' })).toBeInTheDocument();
   });
 
@@ -363,7 +363,7 @@ describe('AdminPanel', () => {
       renderPanel();
       fireEvent.click((await screen.findAllByRole('button', { name: 'Delete' }))[0]);
       fail();
-      const dialog = screen.getByRole('dialog', { name: 'Delete Meeting' });
+      const dialog = screen.getByRole('dialog', { name: 'Delete meeting' });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
       expect(await screen.findByText('Failed to delete bright-pine-lake')).toBeInTheDocument();

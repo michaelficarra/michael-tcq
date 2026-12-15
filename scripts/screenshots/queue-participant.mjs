@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // queue-participant.png — the Queue tab from a participant's
 // perspective, partway through a discussion. Chair controls (Next
-// Speaker, agenda advance) are hidden; the entry buttons along the bottom
+// speaker, agenda advance) are hidden; the entry buttons along the bottom
 // are the participant's own.
 //
 // Kevin Gibbons (`bakkot`) has raised a topic and Michael Ficarra is

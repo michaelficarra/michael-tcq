@@ -1193,7 +1193,7 @@ export function registerSocketHandlers(
       if (!parsed) return;
 
       // The current agenda item is off-limits — the chair must advance
-      // (Next Agenda Item) to move off it before it can be deleted.
+      // (Next agenda item) to move off it before it can be deleted.
       // Emit a distinct error so the UI can explain why if it somehow
       // sends the request despite hiding the button.
       const meeting = meetingManager.get(meetingId);
@@ -1449,7 +1449,7 @@ export function registerSocketHandlers(
     });
 
     // --- queue:restore ---
-    // A chair re-adds a copied queue ("Restore Queue") on behalf of its
+    // A chair re-adds a copied queue ("Restore queue") on behalf of its
     // original authors, in one message. The restore is accepted or refused
     // as a whole.
     //
@@ -1786,7 +1786,7 @@ export function registerSocketHandlers(
     // an advance they haven't seen.
     socket.on('queue:undoNext', (payload, ack?) => {
       const { accept, refuse } = answerTo(socket, ack);
-      const meetingId = chairedMeeting('undo Next Speaker', refuse);
+      const meetingId = chairedMeeting('undo Next speaker', refuse);
       const meeting = meetingId && meetingManager.get(meetingId);
       if (!meeting) return;
 

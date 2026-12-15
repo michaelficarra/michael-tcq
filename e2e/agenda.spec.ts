@@ -83,7 +83,7 @@ test.describe('Agenda tab', () => {
       await page.getByRole('button', { name: 'Add item', exact: true }).click();
 
       // Verify form fields are visible
-      await expect(page.getByLabel('Agenda Item Name')).toBeVisible();
+      await expect(page.getByLabel('Agenda item name')).toBeVisible();
       const presentersInput = page.getByLabel('Presenters');
       await expect(presentersInput).toBeVisible();
       // Presenters field starts empty — the chair adds presenters explicitly.
@@ -219,11 +219,11 @@ test.describe('Agenda tab', () => {
 
       const rows = agendaRows(page);
       const actions = page.getByRole('button', { name: 'Actions for Withdrawn' });
-      const itemDialog = page.getByRole('dialog', { name: 'Delete Agenda Item' });
+      const itemDialog = page.getByRole('dialog', { name: 'Delete agenda item' });
 
       await chooseMenuAction(page, 'Actions for Withdrawn', 'Delete…');
       await expect(itemDialog).toContainText('Delete “Withdrawn”?');
-      await expect(itemDialog.getByRole('heading', { name: 'Delete Agenda Item' })).toBeFocused();
+      await expect(itemDialog.getByRole('heading', { name: 'Delete agenda item' })).toBeFocused();
       // Focus starts on the title, so this deletes nothing.
       await page.keyboard.press('Enter');
       await page.keyboard.press('Escape');
@@ -243,7 +243,7 @@ test.describe('Agenda tab', () => {
 
       // A session goes without its items.
       await chooseMenuAction(page, 'Actions for session Afternoon', 'Delete…');
-      await page.getByRole('dialog', { name: 'Delete Session' }).getByRole('button', { name: 'Delete' }).click();
+      await page.getByRole('dialog', { name: 'Delete session' }).getByRole('button', { name: 'Delete' }).click();
       await expect(rows).toHaveCount(2);
       await expect(rows).toContainText(['Under way', 'Kept']);
     });
@@ -293,7 +293,7 @@ test.describe('Agenda tab', () => {
       await page.keyboard.press('ArrowDown');
       await expect(menu.getByRole('menuitem', { name: 'Add item below' })).toBeFocused();
       await page.keyboard.press('Enter');
-      await expect(page.getByLabel('Agenda Item Name')).toBeFocused();
+      await expect(page.getByLabel('Agenda item name')).toBeFocused();
       await page.keyboard.type('Between');
       await page.keyboard.press('Enter');
 
@@ -305,9 +305,9 @@ test.describe('Agenda tab', () => {
       await createMeeting(page);
       await goToAgendaTab(page);
       await page.getByRole('button', { name: 'Add item', exact: true }).click();
-      await page.getByLabel('Agenda Item Name').fill('Never mind');
+      await page.getByLabel('Agenda item name').fill('Never mind');
       await page.keyboard.press('Escape');
-      await expect(page.getByLabel('Agenda Item Name')).toHaveCount(0);
+      await expect(page.getByLabel('Agenda item name')).toHaveCount(0);
       await expect(page.getByRole('region', { name: 'Start the agenda' })).toBeVisible();
     });
 
@@ -588,7 +588,7 @@ test.describe('Agenda tab', () => {
       await addAgendaItem(page, 'Second Item', 'admin');
       await startMeeting(page);
 
-      await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).click();
+      await page.getByRole('button', { name: /^(Next agenda item|Conclude meeting)$/ }).click();
       const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
       await expect(dialog).toBeVisible();
       await expect(dialog.getByLabel(/conclusion/i)).toBeFocused();
@@ -599,7 +599,7 @@ test.describe('Agenda tab', () => {
       // server has it, which an advance sent by mistake would have changed.
       await page.reload();
       const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
-      await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('First Item');
+      await expect(queuePanel.getByRole('region', { name: 'Agenda item' })).toContainText('First Item');
     });
 
     test('a conclusion survives closing the dialog, and is recorded once the chair advances', async ({ page }) => {
@@ -609,7 +609,7 @@ test.describe('Agenda tab', () => {
       await addAgendaItem(page, 'Second Item', 'admin');
       await startMeeting(page);
 
-      const open = () => page.getByRole('button', { name: 'Next Agenda Item' }).click();
+      const open = () => page.getByRole('button', { name: 'Next agenda item' }).click();
       const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
       const conclusion = dialog.getByLabel('Conclusion (optional)');
       await open();
@@ -652,9 +652,9 @@ test.describe('Agenda tab', () => {
       await addQueueEntry(page, 'New Topic', 'First point');
       await addQueueEntry(page, 'New Topic', 'Second point');
 
-      await page.getByRole('button', { name: 'Next Agenda Item' }).click();
+      await page.getByRole('button', { name: 'Next agenda item' }).click();
       const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
-      await expect(dialog.getByRole('heading', { name: 'Next Agenda Item' })).toBeVisible();
+      await expect(dialog.getByRole('heading', { name: 'Next agenda item' })).toBeVisible();
       await expect(dialog.getByRole('term')).toHaveText(['Ending', 'Starting']);
       // Each item's name, over its presenters.
       await expect(dialog.getByRole('definition')).toHaveText([/^First Item\s*Admin$/, /^Second Item\s*Admin$/]);
@@ -664,7 +664,7 @@ test.describe('Agenda tab', () => {
       await expect(dialog.getByRole('button', { name: 'Advance' })).toHaveAccessibleDescription(warning);
 
       // Copying keeps the dialog open, so the chair can go on to advance.
-      await dialog.getByRole('button', { name: 'Copy Queue' }).click();
+      await dialog.getByRole('button', { name: 'Copy queue' }).click();
       await expect
         .poll(() => getClipboard(page))
         .toEqual(['New Topic: First point (admin)\nNew Topic: Second point (admin)']);
@@ -673,7 +673,7 @@ test.describe('Agenda tab', () => {
       await dialog.getByRole('button', { name: 'Advance' }).click();
       await expect(dialog).not.toBeVisible();
       const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
-      await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('Second Item');
+      await expect(queuePanel.getByRole('region', { name: 'Agenda item' })).toContainText('Second Item');
 
       // On the last item nothing starts, and the step concludes the meeting.
       await page.getByRole('button', { name: 'Conclude meeting' }).click();
@@ -695,7 +695,7 @@ test.describe('Agenda tab', () => {
       await addAgendaItem(page, 'Delta', 'admin', 30);
       await startMeeting(page);
 
-      await page.getByRole('button', { name: 'Next Agenda Item' }).click();
+      await page.getByRole('button', { name: 'Next agenda item' }).click();
       const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
       const list = dialog.getByRole('combobox', { name: 'Change what comes next' });
       await expect(nextNamed(dialog, 'Bravo')).toBeVisible();
@@ -709,7 +709,7 @@ test.describe('Agenda tab', () => {
       // A stray click outside doesn't lose it.
       await page.mouse.click(5, 300);
       await expectDismissed(page, 'Confirm agenda advancement');
-      await page.getByRole('button', { name: 'Next Agenda Item' }).click();
+      await page.getByRole('button', { name: 'Next agenda item' }).click();
       await expect(nextNamed(dialog, 'Delta')).toBeVisible();
       await expect(list.locator('option:checked')).toHaveText('4. Delta · 30m');
       await dialog.getByRole('button', { name: 'Advance' }).click();
@@ -738,7 +738,7 @@ test.describe('Agenda tab', () => {
 
       // Current item moved on
       const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
-      await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('Second Item');
+      await expect(queuePanel.getByRole('region', { name: 'Agenda item' })).toContainText('Second Item');
 
       // Log: the finished item's section shows the conclusion
       await goToLogTab(page);
@@ -787,10 +787,10 @@ test.describe('Agenda tab', () => {
       // Advance past Second Item, back to First Item.
       await goToQueueTab(page);
       await advanceAgenda(page);
-      await expect(page.getByRole('region', { name: 'Agenda Item' })).toContainText('First Item');
+      await expect(page.getByRole('region', { name: 'Agenda item' })).toContainText('First Item');
 
       // Open the dialog without submitting it, to inspect the textarea.
-      await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).click();
+      await page.getByRole('button', { name: /^(Next agenda item|Conclude meeting)$/ }).click();
       const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
       await expect(dialog.getByLabel(/conclusion/i)).toHaveValue('Initial decision');
     });

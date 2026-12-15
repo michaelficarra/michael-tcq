@@ -89,7 +89,7 @@ test.describe('Log Tab', () => {
     await startMeeting(page);
 
     await addQueueEntry(page, 'New Topic', 'Topic for one');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('Topic for one');
 
     // Advance to the second item.
@@ -114,11 +114,11 @@ test.describe('Log Tab', () => {
     await expect(page.getByText('My important topic')).toBeVisible();
 
     // Advance to make this speaker the current speaker
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('My important topic');
 
     // Advance past this speaker to finalise the topic
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(page.getByText('Nobody speaking yet')).toBeVisible();
 
     await goToLogTab(page);
@@ -146,9 +146,9 @@ test.describe('Log Tab', () => {
     // Add a topic and advance past it to get a topic-discussed entry
     await addQueueEntry(page, 'New Topic', 'Exported topic');
     await expect(page.getByText('Exported topic')).toBeVisible();
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('Exported topic');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(page.getByText('Nobody speaking yet')).toBeVisible();
 
     await goToLogTab(page);
@@ -188,7 +188,7 @@ test.describe('Log Tab', () => {
     // Advance Bob to the floor so his speaking-time accumulates.
     await switchUser(page, 'admin');
     await goToQueueTab(page);
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('A point to discuss');
 
     // Leave a remaining entry in the queue so the disclosure renders.
@@ -222,10 +222,10 @@ test.describe('Log Tab', () => {
     await addAgendaItem(page, 'Solo', 'admin');
     await startMeeting(page);
     await addQueueEntry(page, 'New Topic', 'Solo topic');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('Solo topic');
     // Advance past the speaker to finalise the topic.
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(page.getByText('Nobody speaking yet')).toBeVisible();
 
     await goToLogTab(page);
@@ -240,16 +240,16 @@ test.describe('Log Tab', () => {
 
     // First speaker introduces the topic.
     await addQueueEntry(page, 'New Topic', 'Discussion topic');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('Discussion topic');
 
     // Reply queued under the topic — same chair adds it for simplicity.
     await addQueueEntry(page, 'Reply', 'A reply');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('A reply');
 
     // Clear current speaker so the topic finalises in the log.
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(page.getByText('Nobody speaking yet')).toBeVisible();
 
     await goToLogTab(page);
@@ -269,13 +269,13 @@ test.describe('Log Tab', () => {
     // Admin, who joined first, speaks briefly, and then Bob for longer, so
     // that the order of the table is neither that of joining, nor of speaking,
     // nor of names. Bob joins the queue only once Admin has finished, as
-    // Next Speaker waits when someone new comes to the front of the queue,
+    // Next speaker waits when someone new comes to the front of the queue,
     // which would lengthen Admin's turn.
     const speaking = queueSection(page, 'Speaking');
     await addQueueEntry(page, 'New Topic', 'Admin speaks');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(speaking).toContainText('Admin speaks');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(speaking).not.toContainText('Admin speaks');
 
     await switchUser(page, 'bob');
@@ -283,10 +283,10 @@ test.describe('Log Tab', () => {
     await addQueueEntry(page, 'New Topic', 'Bob speaks');
     await switchUser(page, 'admin');
     await goToQueueTab(page);
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(speaking).toContainText('Bob speaks');
     await expect(speaking).toContainText(/0:0[2-9]/, { timeout: 10_000 });
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(speaking).not.toContainText('Bob speaks');
 
     await goToLogTab(page);
@@ -330,7 +330,7 @@ test.describe('Log Tab', () => {
     await goToQueueTab(page);
     await advanceAgenda(page);
     // Wait for the state broadcast to be applied — current agenda item updates to the new one
-    await expect(queueSection(page, 'Agenda Item')).toContainText('Second RT Item');
+    await expect(queueSection(page, 'Agenda item')).toContainText('Second RT Item');
 
     await goToLogTab(page);
     await expect(logPanel).toBeVisible();
@@ -729,7 +729,7 @@ test.describe('Printing the Log', () => {
 
     await page.emulateMedia({ media: 'print' });
     await expect(remaining).toBeVisible();
-    await expect(alpha.getByRole('button', { name: 'Copy Queue' })).toBeHidden();
+    await expect(alpha.getByRole('button', { name: 'Copy queue' })).toBeHidden();
     await expect(field).toBeHidden();
     await expect(alpha.getByText('Alpha is agreed')).toBeVisible();
 

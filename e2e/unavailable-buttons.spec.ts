@@ -69,11 +69,11 @@ test.describe('on a phone', () => {
   });
 });
 
-test('pressing Start Poll without enough options says so over the dialog, and Esc closes only the bubble', async ({
+test('pressing Start poll without enough options says so over the dialog, and Esc closes only the bubble', async ({
   page,
 }) => {
   await createStartedMeeting(page);
-  await chooseChairAction(page, 'Create Poll');
+  await chooseChairAction(page, 'Create poll');
   const dialog = page.getByRole('dialog', { name: 'Create poll' });
   const remove = dialog.getByRole('button', { name: 'Remove option' });
   await expect(remove.first()).toBeVisible();
@@ -81,7 +81,7 @@ test('pressing Start Poll without enough options says so over the dialog, and Es
   const label = dialog.getByLabel('Option label').first();
   await label.fill('');
 
-  await page.mouse.click(...(await middleOf(dialog.getByRole('button', { name: 'Start Poll' }))));
+  await page.mouse.click(...(await middleOf(dialog.getByRole('button', { name: 'Start poll' }))));
   await expect(bubble(page)).toHaveText('Give at least 2 options a label');
   // Nothing covers the bubble, not even the dialog.
   const [x, y] = await middleOf(bubble(page));
@@ -99,7 +99,7 @@ test('pressing Start Poll without enough options says so over the dialog, and Es
   await expect(dialog).toBeVisible();
 
   await label.fill('Yes');
-  await dialog.getByRole('button', { name: 'Start Poll' }).click();
+  await dialog.getByRole('button', { name: 'Start poll' }).click();
   await expect(dialog).toBeHidden();
 });
 
@@ -141,18 +141,18 @@ test('a shortcut says why as its button does, and works again once the button ca
 
   await addQueueEntry(page, 'New Topic', 'T1');
   await expect(bubble(page)).toHaveCount(0);
-  await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+  await chairDock(page).getByRole('button', { name: 'Next speaker' }).click();
   await expect(replyButton(page)).toBeEnabled();
   await body.press('r');
   await expect(page.getByLabel('Topic description')).toBeFocused();
   await expect(bubble(page)).toHaveCount(0);
 });
 
-test('Next Speaker says to try again just after the queue has changed, until it is', async ({ page }) => {
+test('Next speaker says to try again just after the queue has changed, until it is', async ({ page }) => {
   await createStartedMeeting(page);
   for (const topic of ['T1', 'T2', 'T3']) await addQueueEntry(page, 'New Topic', topic);
   const speaking = queueSection(page, 'Speaking');
-  const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+  const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next speaker' });
   await nextSpeaker.click();
   await expect(speaking).toContainText('T1');
 
@@ -190,7 +190,7 @@ test.describe('without a connection', () => {
     await expect(bubble(page)).toHaveCount(0);
     await page.locator('body').press('n');
     await expect(bubble(page)).toHaveText(REASON);
-    await page.mouse.click(...(await middleOf(chairDock(page).getByRole('button', { name: 'Next Speaker' }))));
+    await page.mouse.click(...(await middleOf(chairDock(page).getByRole('button', { name: 'Next speaker' }))));
     await expect(bubble(page)).toHaveText('You’re disconnected. You can do this once the connection is back.');
 
     await socket.reconnect();

@@ -5,8 +5,8 @@
 // participant's poll request waiting for a chair below it, the speaker
 // queue with chair controls (drag handles, an actions menu on every entry),
 // a populated queue with priority-ordered entries, and, along the bottom,
-// the entry buttons above the chair dock (Next Speaker and its preview, the
-// agenda step, Create Poll, and the Queue menu).
+// the entry buttons above the chair dock (Next speaker and its preview, the
+// agenda step, Create poll, and the Queue menu).
 //
 // The browser's clock is set 12 minutes into the item, so its timers and
 // progress bar read as a meeting under way rather than one a second old.
@@ -73,8 +73,8 @@ try {
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
     // Wait for a chair-only control to render — confirms the page has
     // resolved as a chair before we screenshot.
-    await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).waitFor();
-    await page.getByRole('region', { name: 'Poll Requests' }).waitFor();
+    await page.getByRole('button', { name: /^(Next agenda item|Conclude meeting)$/ }).waitFor();
+    await page.getByRole('region', { name: 'Poll requests' }).waitFor();
     // The avatars come from elsewhere, so they can be slower.
     await page.waitForFunction(() => [...document.images].every((img) => img.complete));
   });

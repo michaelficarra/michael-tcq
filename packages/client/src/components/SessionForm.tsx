@@ -68,7 +68,7 @@ export function SessionForm({ afterId, below, onCancel, onSubmit }: SessionFormP
 
   return (
     <EditorForm
-      title="New Session"
+      title="New session"
       note={below !== undefined ? `Below “${below}”` : undefined}
       label="New session"
       submitLabel="Create"
@@ -81,7 +81,7 @@ export function SessionForm({ afterId, below, onCancel, onSubmit }: SessionFormP
           value={fields.name}
           onChange={fields.setName}
           maxLength={MAX_SESSION_NAME_LENGTH}
-          label="Session Name"
+          label="Session name"
           placeholder="Session name"
           className="sm:min-w-[14rem] sm:flex-1"
         />
@@ -126,7 +126,7 @@ export function SessionEditor({ session, onClose }: SessionEditorProps) {
 
   return (
     <EditorForm
-      title="Edit Session"
+      title="Edit session"
       submitLabel="Save"
       error={error}
       className="flex-1"

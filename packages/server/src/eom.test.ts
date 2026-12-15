@@ -64,7 +64,7 @@ describe('isEomMarker', () => {
     },
   );
 
-  // Authors Restore Queue must still find in trailing parentheses, and text with more than a marker.
+  // Authors Restore queue must still find in trailing parentheses, and text with more than a marker.
   it.each(['(bob)', '(google:110169484476)', '(end of the queue)', '(MF)', '+1 (EOM)'])('rejects %s', (text) => {
     expect(isEomMarker(text)).toBe(false);
   });

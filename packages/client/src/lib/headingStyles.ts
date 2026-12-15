@@ -10,7 +10,7 @@
  */
 
 /**
- * The heading of a part of a page, such as Speaker Queue, Chairs, or one of the
+ * The heading of a part of a page, such as Speaker queue, Chairs, or one of the
  * home page's lists. A session's name is one wherever its items are listed under
  * it, except in a list of contents (see `subheading`).
  */
@@ -21,6 +21,6 @@ export const subheadingType = 'text-xs font-bold tracking-wider uppercase';
 
 /**
  * A heading inside a part of a page, a dialog, or a menu, such as the now card's
- * Speaking and Up Next, or a group's in a list of contents.
+ * Speaking and Up next, or a group's in a list of contents.
  */
 export const subheading = `${subheadingType} text-stone-500 dark:text-stone-400`;

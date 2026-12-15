@@ -122,15 +122,15 @@ async function expectNoSidewaysOverflow(page: Page) {
 }
 
 /**
- * Fill the queue with `count` entries through Restore Queue, from the chair
+ * Fill the queue with `count` entries through Restore queue, from the chair
  * dock's ⋯ menu, so a long queue takes one round trip to make.
  */
 async function fillQueue(page: Page, count: number) {
   const menu = await openChairActions(page);
-  await menu.getByRole('menuitem', { name: 'Restore Queue' }).click();
+  await menu.getByRole('menuitem', { name: 'Restore queue' }).click();
   const lines = Array.from({ length: count }, (_, i) => `New Topic: Point number ${i + 1}`);
   await page.getByLabel(/Paste queue items/).fill(lines.join('\n'));
-  await page.getByRole('button', { name: 'Add to Queue' }).click();
+  await page.getByRole('button', { name: 'Add to queue' }).click();
   await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(count);
 }
 
@@ -261,7 +261,7 @@ test.describe('Phone layout', () => {
 
       // The now card cuts off what doesn't fit it, so it never overflows.
       await chairDock(page)
-        .getByRole('button', { name: /^Next Speaker/ })
+        .getByRole('button', { name: /^Next speaker/ })
         .click();
       const speaking = queueSection(page, 'Speaking');
       await expect(speaking).toContainText('Called: ');
@@ -295,35 +295,35 @@ test.describe('Phone layout', () => {
   });
 
   test.describe('7B: the chair dock and the now strip', () => {
-    test('Next Speaker says who is up next, and calls them', async ({ page }) => {
+    test('Next speaker says who is up next, and calls them', async ({ page }) => {
       await createStartedMeeting(page);
       await fillQueue(page, 1);
-      const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+      const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next speaker' });
       await expect(nextSpeaker).toHaveAccessibleDescription(/^Up next: /);
       await nextSpeaker.click();
       await expect(page.getByRole('region', { name: 'Speaking' })).toContainText('Point number 1');
     });
 
-    test('the ⋯ holds the agenda step, Create Poll, and the queue’s actions, and says when the queue is closed', async ({
+    test('the ⋯ holds the agenda step, Create poll, and the queue’s actions, and says when the queue is closed', async ({
       page,
     }) => {
       await createStartedMeeting(page);
       let menu = await openChairActions(page);
       await expect(menu.getByRole('menuitem')).toHaveText([
         'Conclude meeting',
-        'Create Poll',
-        'Close Queue',
-        'Copy Queue',
-        'Restore Queue',
+        'Create poll',
+        'Close queue',
+        'Copy queue',
+        'Restore queue',
       ]);
 
-      await menu.getByRole('menuitem', { name: 'Close Queue' }).click();
+      await menu.getByRole('menuitem', { name: 'Close queue' }).click();
       await expect(chairActions(page)).toHaveAccessibleName('Chair actions, queue closed');
       await expect(chairActions(page)).toHaveText('Closed');
       await expectOneRow(chairDock(page));
 
       menu = await openChairActions(page);
-      await menu.getByRole('menuitem', { name: 'Open Queue' }).click();
+      await menu.getByRole('menuitem', { name: 'Open queue' }).click();
       await expect(chairActions(page)).toHaveAccessibleName('Chair actions');
 
       menu = await openChairActions(page);
@@ -331,11 +331,11 @@ test.describe('Phone layout', () => {
       await expect(page.getByRole('dialog', { name: /confirm agenda advancement/i })).toBeVisible();
     });
 
-    test('Start Meeting has the dock to itself before the meeting starts', async ({ page }) => {
+    test('Start meeting has the dock to itself before the meeting starts', async ({ page }) => {
       await createMeeting(page);
       await addAgendaItem(page, 'Iterator helpers: a name too long to fit beside another button');
       await goToQueueTab(page);
-      const start = chairDock(page).getByRole('button', { name: 'Start Meeting' });
+      const start = chairDock(page).getByRole('button', { name: 'Start meeting' });
       await expect(chairDock(page).getByRole('button')).toHaveCount(1);
       await expect(start).toContainText('1 · Iterator helpers');
 
@@ -343,7 +343,7 @@ test.describe('Phone layout', () => {
 
       const dialog = await openStartDialog(page);
       await expectNoSidewaysOverflow(page);
-      await dialog.getByRole('button', { name: 'Start Meeting' }).click();
+      await dialog.getByRole('button', { name: 'Start meeting' }).click();
       await expect(chairActions(page)).toBeVisible();
       await expect(start).toHaveCount(0);
     });
@@ -369,7 +369,7 @@ test.describe('Phone layout', () => {
         await expect(plusOne).toHaveAttribute('aria-pressed', 'true');
       }
       await switchUser(page, 'admin');
-      const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next Speaker/ });
+      const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next speaker/ });
       await nextSpeaker.click();
       await expect(queueSection(page, 'Your message')).toContainText('I support this');
       await addQueueEntry(page, 'Reply', 'Me too');
@@ -402,7 +402,7 @@ test.describe('Phone layout', () => {
       await expect(strip).toHaveAttribute('aria-hidden', 'true');
       await expect(strip).toContainText('Item 1');
 
-      await page.getByRole('region', { name: 'Agenda Item' }).scrollIntoViewIfNeeded();
+      await page.getByRole('region', { name: 'Agenda item' }).scrollIntoViewIfNeeded();
       await expect(strip).toHaveCount(0);
     });
 
@@ -414,7 +414,7 @@ test.describe('Phone layout', () => {
         'A point that is much too long to fit on the single line that the strip has',
       );
       await chairDock(page)
-        .getByRole('button', { name: /^Next Speaker/ })
+        .getByRole('button', { name: /^Next speaker/ })
         .click();
       await expect(queueSection(page, 'Speaking')).toContainText('A point that is');
 
@@ -451,7 +451,7 @@ test.describe('Phone layout', () => {
       await addQueueEntry(page, 'Clarifying Question', 'A question too long to fit on the line beside the name');
       await switchUser(page, 'admin');
       await chairDock(page)
-        .getByRole('button', { name: /^Next Speaker/ })
+        .getByRole('button', { name: /^Next speaker/ })
         .click();
       await expect(queueSection(page, 'Speaking')).toContainText('Szabolcs Szabolcsi-Toth (BinX Zrt)');
 
@@ -515,9 +515,9 @@ test.describe('Phone layout', () => {
       // A restore too big to send in one message is refused with a toast
       // before anything is sent, leaving the chair on the Queue tab.
       const menu = await openChairActions(page);
-      await menu.getByRole('menuitem', { name: 'Restore Queue' }).click();
+      await menu.getByRole('menuitem', { name: 'Restore queue' }).click();
       await page.getByLabel(/Paste queue items/).fill(`New Topic: ${'a'.repeat(70_000)}`);
-      await page.getByRole('button', { name: 'Add to Queue' }).click();
+      await page.getByRole('button', { name: 'Add to queue' }).click();
 
       const toast = page.getByRole('alert').filter({ hasText: 'There is too much to restore at once' });
       await expect(toast).toBeVisible();
@@ -711,7 +711,7 @@ test.describe('Phone layout', () => {
         await Promise.all([
           author.keyboard.type('tle that first, before a reply', { delay: 50 }),
           chairDock(page)
-            .getByRole('button', { name: /^Next Speaker/ })
+            .getByRole('button', { name: /^Next speaker/ })
             .click(),
         ]);
         await expect(sheet).toContainText('You’ve been called. Finish your question here, or just start speaking.');
@@ -739,7 +739,7 @@ test.describe('Phone layout', () => {
         // The entry being called meanwhile makes no difference.
         await activePoll(page).getByRole('button', { name: 'Hide' }).click();
         await chairDock(page)
-          .getByRole('button', { name: /^Next Speaker/ })
+          .getByRole('button', { name: /^Next speaker/ })
           .click();
         await expect(queueSection(page, 'Speaking')).toContainText('alice');
         await activePoll(author).getByRole('button', { name: 'Hide' }).click();
@@ -753,7 +753,7 @@ test.describe('Phone layout', () => {
       }
     });
 
-    test('it waits for a poll request to be written when undoing Next Speaker brings it back', async ({
+    test('it waits for a poll request to be written when undoing Next speaker brings it back', async ({
       page,
       browser,
     }) => {
@@ -763,13 +763,13 @@ test.describe('Phone layout', () => {
         await goToQueueTab(author);
         await startEntry(author, 'New Topic');
         await author.keyboard.type('Half a topic');
-        const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next Speaker/ });
+        const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next speaker/ });
         await nextSpeaker.click();
         await expect(queueSection(page, 'Speaking')).toContainText('alice');
         await nextSpeaker.click();
         await expect(author.getByRole('dialog')).toHaveCount(0);
 
-        await entryButtons(author).getByRole('button', { name: 'Request Poll' }).click();
+        await entryButtons(author).getByRole('button', { name: 'Request poll' }).click();
         const request = author.getByRole('dialog', { name: 'Request poll' });
         const question = request.getByRole('textbox', { name: /topic/i });
         await question.pressSequentially('Shall');
@@ -825,7 +825,7 @@ test.describe('Phone layout', () => {
 
     test('an item is edited in the sheet, above the keyboard, over its row as it was', async ({ page }) => {
       await chooseMenuAction(page, 'Actions for Iterator helpers', 'Edit');
-      const sheet = sheetFor(page, 'Edit Agenda Item');
+      const sheet = sheetFor(page, 'Edit agenda item');
       await expectRisen(sheet);
       const name = sheet.getByLabel('Agenda item name');
       const presenters = sheet.getByLabel('Presenters');
@@ -860,7 +860,7 @@ test.describe('Phone layout', () => {
 
     test('an item with many presenters scrolls, leaving the buttons above the keyboard', async ({ page }) => {
       await chooseMenuAction(page, 'Actions for Iterator helpers', 'Edit');
-      const sheet = sheetFor(page, 'Edit Agenda Item');
+      const sheet = sheetFor(page, 'Edit agenda item');
       await expectRisen(sheet);
       const presenters = sheet.getByLabel('Presenters');
       for (let i = 1; i <= 12; i++) {
@@ -870,7 +870,7 @@ test.describe('Phone layout', () => {
       await raiseKeyboard(page);
       await expectRisen(sheet, KEYBOARD_TOP);
       for (const part of [
-        sheet.getByRole('heading', { name: 'Edit Agenda Item' }),
+        sheet.getByRole('heading', { name: 'Edit agenda item' }),
         sheet.getByRole('button', { name: 'Save' }),
       ]) {
         await expectAboveKeyboard(part);
@@ -883,7 +883,7 @@ test.describe('Phone layout', () => {
     test('a new item or session says which row it goes below', async ({ page }) => {
       await addAgendaItem(page, 'Decimal');
       await chooseMenuAction(page, 'Actions for Iterator helpers', 'Add session below');
-      const session = sheetFor(page, 'New Session');
+      const session = sheetFor(page, 'New session');
       await expect(session).toContainText('Below “Iterator helpers”');
       await expectFingerSized(session, 'Create');
       await page.keyboard.type('Afternoon');
@@ -1194,7 +1194,7 @@ test.describe('Phone layout', () => {
     for (const item of ['Iterator join', name, 'Amount']) await addAgendaItem(page, item);
     await startMeeting(page);
     await fillQueue(page, 2);
-    await chooseChairAction(page, 'Next Agenda Item');
+    await chooseChairAction(page, 'Next agenda item');
 
     const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
     const starting = nextNamed(dialog, name);
@@ -1216,7 +1216,7 @@ test.describe('Phone layout', () => {
     await list.selectOption({ label: '3. Amount' });
     await expect(nextNamed(dialog, 'Amount')).toBeVisible();
     await dialog.getByRole('button', { name: 'Advance' }).click();
-    await expect(queueSection(page, 'Agenda Item')).toContainText('Amount');
+    await expect(queueSection(page, 'Agenda item')).toContainText('Amount');
   });
 
   test.describe('7C: agenda rows that fit', () => {
@@ -1266,7 +1266,7 @@ test.describe('Phone layout', () => {
     await fillQueue(page, 3);
     await expect(page.getByLabel(/^Drag to reorder/)).toHaveCount(0);
 
-    const rows = queueSection(page, 'Speaker Queue').getByRole('listitem');
+    const rows = queueSection(page, 'Speaker queue').getByRole('listitem');
     const third = rows.filter({ hasText: 'Point number 3' });
     await entryAction(third, 'To the top of New Topics');
     await expect(rows).toContainText(['Point number 3', 'Point number 1', 'Point number 2']);
@@ -1425,9 +1425,9 @@ test.describe('Phone layout at 360px', () => {
     await expectOneRow(chairDock(page));
     await expectNoSidewaysOverflow(page);
 
-    // "Closed" takes room from Next Speaker's preview, not from the row.
+    // "Closed" takes room from Next speaker's preview, not from the row.
     const menu = await openChairActions(page);
-    await menu.getByRole('menuitem', { name: 'Close Queue' }).click();
+    await menu.getByRole('menuitem', { name: 'Close queue' }).click();
     await expect(chairActions(page)).toHaveText('Closed');
     await expectOneRow(chairDock(page));
     await expectNoSidewaysOverflow(page);
@@ -1465,7 +1465,7 @@ test.describe('Tablet', () => {
     // Its width isn't why there are none, as it isn't laid out for a phone.
     await expect(tabBar(page)).toHaveCount(0);
     await expect(page.getByLabel(/^Drag to reorder/)).toHaveCount(0);
-    const rows = queueSection(page, 'Speaker Queue').getByRole('listitem');
+    const rows = queueSection(page, 'Speaker queue').getByRole('listitem');
     await entryAction(rows.filter({ hasText: 'T2' }), 'To the top of New Topics');
     await expect(rows).toContainText(['T2', 'T1']);
 

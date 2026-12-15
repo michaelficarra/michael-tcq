@@ -1439,7 +1439,7 @@ describe('Socket.IO integration', () => {
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
     });
 
-    it('restores a reply without the precondition (Restore Queue is a deliberate chair action)', async () => {
+    it('restores a reply without the precondition (Restore queue is a deliberate chair action)', async () => {
       const { client, meetingId } = await setupWithCurrentTopic();
 
       const ack = await restoreQueue(client, [{ type: 'reply', topic: 'Restored reply', asUsername: 'someone' }]);
@@ -1644,7 +1644,7 @@ describe('Socket.IO integration', () => {
       entries: { type: QueueEntryType; topic: string; asUsername?: string }[],
     ) => new Promise<AdvanceResponse>((resolve) => client.emit('agenda:setSavedQueue', { id, entries }, resolve));
 
-    it('saves each entry for its author, as Restore Queue would add it', async () => {
+    it('saves each entry for its author, as Restore queue would add it', async () => {
       const meeting = createRunningMeeting([CHAIR]);
       const item = ctx.meetingManager.addAgendaItem(meeting.id, 'Next', [])!;
       const googleAuthor = googleUser({ sub: '110169484476', name: 'Ada Lovelace', email: 'ada@example.com' });
@@ -3022,7 +3022,7 @@ describe('Socket.IO integration', () => {
       return entry;
     }
 
-    /** Everything about a meeting that Next Speaker and its undo can change. */
+    /** Everything about a meeting that Next speaker and its undo can change. */
     function snapshot(meetingId: string) {
       const { queue, current } = ctx.meetingManager.get(meetingId)!;
       return structuredClone({ queue, current, log: ctx.meetingManager.getLog(meetingId) });
@@ -3059,7 +3059,7 @@ describe('Socket.IO integration', () => {
 
     const turnId = (meetingId: string) => ctx.meetingManager.get(meetingId)!.current.speaker?.id ?? null;
 
-    /** Send Next Speaker, or its undo, as the app does: naming the turn the client sees. */
+    /** Send Next speaker, or its undo, as the app does: naming the turn the client sees. */
     function send(
       client: TypedClientSocket,
       event: 'queue:next' | 'queue:undoNext',
@@ -3575,7 +3575,7 @@ describe('Socket.IO integration', () => {
         },
       },
       'queue:undoNext': {
-        chairsOnly: 'undo Next Speaker',
+        chairsOnly: 'undo Next speaker',
         payload: (manager) => {
           addTopic(manager, OTHER);
           return { currentSpeakerEntryId: manager.nextSpeaker(meeting.id, CHAIR).speaker!.id };
@@ -5774,7 +5774,7 @@ describe('Socket.IO integration', () => {
       // Parity with the client's "Copy queue": a handle-less author (Google/
       // Microsoft/ORCID) must be written as the full `provider:accountId` key,
       // not the bare accountId — so the log text round-trips through "Restore
-      // Queue" (the colon routes `resolveUserRef` down the key path).
+      // queue" (the colon routes `resolveUserRef` down the key path).
       const meeting = ctx.meetingManager.create([owner]);
       const googleAuthor = googleUser({ sub: '110169484476', name: 'Ada Lovelace', email: 'ada@example.com' });
       ctx.meetingManager.addAgendaItem(meeting.id, 'First', [googleAuthor]);
@@ -6275,7 +6275,7 @@ describe('Socket.IO integration', () => {
   // New Topic / Clarifying Question / Reply presuppose something to discuss,
   // so they're rejected both before the meeting starts and after it has
   // concluded. Unlike the closed-queue rule this binds chairs too, and
-  // Restore Queue is no escape hatch. See issue #54.
+  // Restore queue is no escape hatch. See issue #54.
   describe('queue:add with no current agenda item', () => {
     const OWNER = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
     const OTHER_CHAIR = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
@@ -6329,7 +6329,7 @@ describe('Socket.IO integration', () => {
       });
     }
 
-    it('rejects Restore Queue', async () => {
+    it('rejects Restore queue', async () => {
       // testuser (the joining user) is the chair here, so the only thing
       // standing between the restore and the queue is the no-agenda-item
       // rule.

@@ -44,7 +44,7 @@ test.describe('Multi-tab auth sync (same browser context)', () => {
     await goToAgendaTab(tabB);
     await addChair(tabB, 'bob');
     await tabB.getByRole('button', { name: 'Add item', exact: true }).click();
-    await tabB.getByLabel('Agenda Item Name').fill('In-progress draft');
+    await tabB.getByLabel('Agenda item name').fill('In-progress draft');
 
     await tabA.goto('/');
     await switchUser(tabA, 'bob');
@@ -52,6 +52,6 @@ test.describe('Multi-tab auth sync (same browser context)', () => {
 
     // Once tab B has picked up the switch, its draft is still populated.
     await expect(tabB.getByRole('navigation')).toContainText('bob');
-    await expect(tabB.getByLabel('Agenda Item Name')).toHaveValue('In-progress draft');
+    await expect(tabB.getByLabel('Agenda item name')).toHaveValue('In-progress draft');
   });
 });

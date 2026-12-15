@@ -78,7 +78,7 @@ test('concluding a session pauses the meeting for everyone, until a chair resume
     await expect(pausedCard(bob)).toContainText(/Morning ended at .+\. A chair will resume the meeting\./);
     await expect(pausedCard(bob).getByRole('heading', { name: 'Next up · Afternoon' })).toBeVisible();
     await expect(pausedCard(bob)).toContainText('Bravo');
-    await expect(chairDock(page).getByRole('button')).toHaveText(['Resume Meeting']);
+    await expect(chairDock(page).getByRole('button')).toHaveText(['Resume meeting']);
     await expect(chairDock(bob)).toHaveCount(0);
 
     // Nobody can queue, but points of order still work.
@@ -88,7 +88,7 @@ test('concluding a session pauses the meeting for everyone, until a chair resume
     await expect(pointsOfOrder(page)).toContainText('No sound in the room');
 
     await resumeMeeting(page);
-    await expect(queueSection(bob, 'Agenda Item')).toContainText('Bravo');
+    await expect(queueSection(bob, 'Agenda item')).toContainText('Bravo');
     await expect(pausedCard(bob)).toHaveCount(0);
     // The item, and its presenter's turn, start from nothing.
     await expect(queueSection(bob, 'You’re speaking')).toContainText(/0:0\d/);
@@ -106,7 +106,7 @@ test('a chair can prolong a session that was about to end with a later item', as
   // Everything to come is on offer, the next session's first item included.
   await expect(list.locator('option')).toHaveText(['End of session', '2. Bravo · 20m', '3. Charlie']);
   await list.selectOption({ label: '3. Charlie' });
-  await expect(dialog.getByRole('heading', { name: 'Next Agenda Item' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Next agenda item' })).toBeVisible();
   await expect(dialog.getByRole('term')).toHaveText(['Ending', 'Starting']);
   await expect(nextNamed(dialog, 'Charlie')).toBeVisible();
   await expect(dialog).not.toContainText('The meeting will pause');
@@ -116,7 +116,7 @@ test('a chair can prolong a session that was about to end with a later item', as
   await expect(dialog.getByRole('button', { name: 'Conclude session' })).toBeVisible();
   await list.selectOption({ label: '3. Charlie' });
   await dialog.getByRole('button', { name: 'Advance' }).click();
-  await expect(queueSection(page, 'Agenda Item')).toContainText('Charlie');
+  await expect(queueSection(page, 'Agenda item')).toContainText('Charlie');
   await expect(pausedCard(page)).toHaveCount(0);
 
   // The session goes on with it, and ends after it.
@@ -196,7 +196,7 @@ test('a paused meeting with nothing left on its agenda can be concluded', async 
   await advanceAgenda(page);
   for (const name of ['Bravo', 'Charlie']) {
     await chooseMenuAction(page, `Actions for ${name}`, 'Delete…');
-    await page.getByRole('dialog', { name: 'Delete Agenda Item' }).getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('dialog', { name: 'Delete agenda item' }).getByRole('button', { name: 'Delete' }).click();
     await expect(agendaRows(page).filter({ hasText: name })).toHaveCount(0);
   }
 

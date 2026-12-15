@@ -319,7 +319,7 @@ function CurrentItemRow({
     >
       <section aria-labelledby="agenda-item-heading">
         <h3 id="agenda-item-heading" className="sr-only">
-          Agenda Item
+          Agenda item
         </h3>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-700 dark:text-stone-300">
           <NowChip />

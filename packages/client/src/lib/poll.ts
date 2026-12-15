@@ -1,7 +1,7 @@
 import type { ActivePoll } from '@tcq/shared';
 import { pollResults } from '@tcq/shared';
 
-/** A poll's results as Copy Results copies them: a line for each option, the most popular first. */
+/** A poll's results as Copy results copies them: a line for each option, the most popular first. */
 export function pollResultsAsText(poll: ActivePoll): string {
   return pollResults(poll)
     .map(({ option, count }) => `${option.emoji} ${option.label}: ${count}`)

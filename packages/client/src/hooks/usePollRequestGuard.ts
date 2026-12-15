@@ -1,5 +1,5 @@
 /**
- * Protection against acting on the wrong thing when the Poll Requests
+ * Protection against acting on the wrong thing when the Poll requests
  * section changes under the user (see `useActionPause`):
  *
  * - **Debounce**: rapid repeated poll-request actions (Approve, Dismiss,
@@ -8,7 +8,7 @@
  * - **Cooldown**: when the visible pending-request list changes by someone
  *   *else's* hand — a request added, revised (a new id from the same
  *   requester), or removed by a chair or an agenda advance — `coolingDown` is
- *   true for a beat. The Poll Requests section sits above
+ *   true for a beat. The Poll requests section sits above
  *   the queue, so any change to it shifts every queue entry's Edit/Delete
  *   down or up the page. The caller disables those controls (and the
  *   poll-request actions themselves) while cooling down, so a chair can't

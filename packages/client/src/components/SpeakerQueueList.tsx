@@ -137,7 +137,7 @@ interface SpeakerQueueListProps {
   reorderable: boolean;
 }
 
-/** The queue's entries as a sortable list, in the Queue tab's Speaker Queue section. */
+/** The queue's entries as a sortable list, in the Queue tab's Speaker queue section. */
 export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: SpeakerQueueListProps) {
   const { meeting, user, addedHere } = useMeetingState();
   const dispatch = useMeetingDispatch();

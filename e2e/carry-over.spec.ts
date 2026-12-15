@@ -99,11 +99,11 @@ test('an item carried over a pause comes back with its queue', async ({ browser,
     // The item in between has a queue of its own.
     await resumeMeeting(page);
     await goToQueueTab(bob);
-    await expect(queueSection(bob, 'Agenda Item')).toContainText('Bravo');
+    await expect(queueSection(bob, 'Agenda item')).toContainText('Bravo');
     await expect(queued(bob)).toHaveCount(0);
 
     await advanceAgenda(page);
-    await expect(queueSection(bob, 'Agenda Item')).toContainText('Continuation: Alpha');
+    await expect(queueSection(bob, 'Agenda item')).toContainText('Continuation: Alpha');
     await expect(queued(bob)).toHaveCount(2);
     await expect(queued(bob).first()).toContainText('A new idea');
     await expect(queued(bob).last()).toContainText('I agree');
@@ -201,8 +201,8 @@ test('a queue that was left behind is restored from the Log', async ({ page }) =
   await goToLogTab(page);
   const alpha = page.getByRole('region', { name: /Alpha/ });
   await alpha.getByText('Remaining queue').click();
-  await expect(alpha.getByRole('button', { name: 'Copy Queue' })).toBeVisible();
-  await alpha.getByRole('button', { name: 'Restore Queue' }).click();
+  await expect(alpha.getByRole('button', { name: 'Copy queue' })).toBeVisible();
+  await alpha.getByRole('button', { name: 'Restore queue' }).click();
   await expect(page.getByText('1 entry was added to the queue')).toBeVisible();
 
   await goToQueueTab(page);

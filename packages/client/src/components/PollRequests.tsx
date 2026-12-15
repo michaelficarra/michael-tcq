@@ -1,5 +1,5 @@
 /**
- * The Queue tab's Poll Requests section: the pending requests for polls that
+ * The Queue tab's Poll requests section: the pending requests for polls that
  * the viewer may see, and the dialog in which a chair reviews one, or its
  * requester revises it.
  */
@@ -77,7 +77,7 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
       {visiblePollRequests.length > 0 && (
         <section aria-labelledby="poll-requests-heading" data-focus-home="">
           <h2 id="poll-requests-heading" className={`mb-1 select-none ${sectionHeading}`}>
-            Poll Requests
+            Poll requests
           </h2>
           <ul className="pl-3 space-y-1.5 max-sm:pl-0 max-sm:space-y-2">
             {visiblePollRequests.map((request) => (

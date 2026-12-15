@@ -95,11 +95,11 @@ export const MAX_ACCOUNT_ID_LENGTH = 256;
 /** An account as `provider:accountId`, as an admin may name a premium user. */
 export const MAX_USER_REF_LENGTH = MAX_PROVIDER_LENGTH + 1 + MAX_ACCOUNT_ID_LENGTH;
 
-/** The URL given to "Import Agenda from URL". */
+/** The URL given to "Import from URL". */
 export const MAX_IMPORT_URL_LENGTH = 500;
 
 /**
- * An agenda JSON file for "Import from File", in UTF-8 bytes (what
+ * An agenda JSON file for "Import from file", in UTF-8 bytes (what
  * `File.size` reports). Sized so the file still fits inside the server's
  * 100 KB JSON request body limit once embedded as a JSON string.
  */
@@ -129,7 +129,7 @@ export const MAX_QUEUE_ENTRIES = 400;
 
 /**
  * Entries a non-chair can have in one meeting's queue at once. Chairs are
- * exempt because they add entries on others' behalf (e.g. Restore Queue).
+ * exempt because they add entries on others' behalf (e.g. Restore queue).
  */
 export const MAX_QUEUE_ENTRIES_PER_USER = 30;
 
@@ -161,7 +161,7 @@ export const MAX_SOCKET_MESSAGE_BYTES = 64 * 1024;
  * it however it arrives. Where WebSockets are blocked, messages are sent over
  * HTTP as base64, which takes 4 bytes for every 3, after 1 that marks it.
  * Every payload the limits above allow fits within this, except a large
- * Restore Queue, which the client checks before sending.
+ * Restore queue, which the client checks before sending.
  */
 export const MAX_SENT_MESSAGE_BYTES = Math.floor((MAX_SOCKET_MESSAGE_BYTES - 1) / 4) * 3;
 

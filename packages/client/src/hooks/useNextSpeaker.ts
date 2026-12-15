@@ -1,5 +1,5 @@
 /**
- * Next Speaker, and undoing it.
+ * Next speaker, and undoing it.
  *
  * Advancing takes a single press, on any tab, so a stray one is easily made.
  * After each advance made in this window, a toast names who was called and
@@ -91,7 +91,7 @@ export function useNextSpeaker(): NextSpeaker {
       if (!socket) return;
       lastUndoRef.current = Date.now();
       ask(socket, 'queue:undoNext', { currentSpeakerEntryId: turnId }, (response) => {
-        if (!response.ok) explainUndo(response.error ?? 'Could not undo Next Speaker');
+        if (!response.ok) explainUndo(response.error ?? 'Could not undo Next speaker');
       });
     },
     [socket, explainUndo],

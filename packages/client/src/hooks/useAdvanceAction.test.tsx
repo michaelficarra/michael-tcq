@@ -313,8 +313,8 @@ describe('useAdvanceAction', () => {
     expect(result.current.disabled).toBe(false);
   });
 
-  it('enters cooldown when the next queue entry is deleted (race with Next Speaker click)', () => {
-    // Scenario: chair is about to click Next Speaker to advance to the next
+  it('enters cooldown when the next queue entry is deleted (race with Next speaker click)', () => {
+    // Scenario: chair is about to click Next speaker to advance to the next
     // queue entry. Before the server processes the click, the next entry is
     // deleted (by its owner). Without the cooldown, the chair could skip
     // past the intended speaker to whoever's now first in line.
@@ -367,7 +367,7 @@ describe('useAdvanceAction', () => {
     ['nobody is speaking', {}],
     ['the presenter’s turn is under way', { speakerId: 'turn-presenter', speakerSource: 'agenda' }],
   ] as const)('does not enter cooldown when the queue gains its first entry while %s', (_, turn) => {
-    // While the presenters have the floor, Next Speaker had nothing to do
+    // While the presenters have the floor, Next speaker had nothing to do
     // until the entry arrived, so the chair can't have been about to press it.
     const { result } = renderAcross(
       () => useAdvanceAction(),
@@ -456,7 +456,7 @@ describe('useAdvanceAction', () => {
 
   it('holds the cooldown from deleting the only entry when someone joins straight afterwards', () => {
     // The presenters have the floor, so once the entry is deleted Next
-    // Speaker has nothing to do. A press meant for the withdrawn entry must
+    // speaker has nothing to do. A press meant for the withdrawn entry must
     // still not call whoever joins next.
     const socket = makeSocket();
     const stateRef: { current: WrapperState } = {

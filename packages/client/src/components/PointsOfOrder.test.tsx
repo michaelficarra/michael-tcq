@@ -435,7 +435,7 @@ describe('changes made by somebody else', () => {
     show({ points: [NO_SOUND] });
     expect(locked()).toBe(true);
     fireEvent.click(addItem());
-    expect(screen.queryByLabelText('Agenda Item Name')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Agenda item name')).not.toBeInTheDocument();
     expectUnavailable(button('Done with Alice’s point of order'), POINTS_OF_ORDER_CHANGED);
     expectAvailable(screen.getByRole('button', { name: 'Point of Order' }));
 

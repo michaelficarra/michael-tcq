@@ -19,7 +19,7 @@ import {
 } from './helpers.js';
 
 /**
- * Commit a username via the Premium Users combobox and wait for the
+ * Commit a username via the Premium users combobox and wait for the
  * server's POST response to land — without this, the optimistic + POST
  * response double-render races against the next assertion and Playwright
  * sees the pill as detached/unstable.
@@ -49,7 +49,7 @@ async function removePremiumUser(page: Page, username: string) {
   await expect(page.getByLabel(`Remove ${username}`)).toHaveCount(0);
 }
 
-test.describe('Premium Users admin panel', () => {
+test.describe('Premium users admin panel', () => {
   // Each test starts from a clean DATA_DIR (Playwright's webServer spins up
   // a fresh tempdir per run), but tests within a run share state. Each test
   // adds and removes its own usernames so they don't collide.
@@ -115,7 +115,7 @@ test.describe('Premium Users admin panel', () => {
     const meetingId = await createMeeting(page);
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
     await page.getByRole('button', { name: 'Add item', exact: true }).click();
-    await page.getByLabel('Agenda Item Name').fill('Premium broadcast probe');
+    await page.getByLabel('Agenda item name').fill('Premium broadcast probe');
     const presentersInput = page.getByLabel('Presenters');
     await presentersInput.fill(otherUser);
     await presentersInput.press('Enter');

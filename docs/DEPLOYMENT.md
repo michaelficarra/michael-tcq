@@ -240,7 +240,7 @@ DEPLOY_GITHUB_REPO=<owner>/<repo>
 BUDGET_MONTHLY_AMOUNT=1
 ```
 
-> **Premium users** aren't configured here. Admins manage them from the **Premium Users** section of the home page's Admin tab once the service is running, and the list is persisted in Firestore (`app-settings/singleton`). On a new deployment it starts empty.
+> **Premium users** aren't configured here. Admins manage them from the **Premium users** section of the home page's Admin tab once the service is running, and the list is persisted in Firestore (`app-settings/singleton`). On a new deployment it starts empty.
 
 Generate a random session secret with:
 

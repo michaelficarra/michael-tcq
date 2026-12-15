@@ -29,7 +29,7 @@ const panel = (page: Page): Locator => page.getByRole('complementary', { name: '
 /** The panel's scrolling list, as opposed to the `list` inside it. */
 const scroller = (page: Page): Locator => panel(page).getByRole('group', { name: 'Agenda items' });
 const rows = (page: Page): Locator => panel(page).getByRole('listitem');
-const current = (page: Page): Locator => page.getByRole('region', { name: 'Agenda Item' });
+const current = (page: Page): Locator => page.getByRole('region', { name: 'Agenda item' });
 const show = (page: Page): Locator => page.getByRole('button', { name: 'Show the agenda' });
 const hide = (page: Page): Locator => page.getByRole('button', { name: 'Hide the agenda' });
 const backToTop = (page: Page): Locator => page.getByRole('button', { name: 'Back to top' });
@@ -71,7 +71,7 @@ test.describe('The agenda beside the queue', () => {
     await expect(rows(page).filter({ hasText: 'Session 1' })).toHaveCount(0);
 
     // The current item is in the panel alone, beside the speaker and queue.
-    await expect(panel(page).getByRole('region', { name: 'Agenda Item' })).toContainText('Item 6');
+    await expect(panel(page).getByRole('region', { name: 'Agenda item' })).toContainText('Item 6');
     await expect(current(page)).toHaveCount(1);
     const panelBox = (await panel(page).boundingBox())!;
     const speaking = (await page.getByRole('region', { name: 'Speaking' }).boundingBox())!;

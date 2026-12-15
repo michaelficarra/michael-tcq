@@ -1,6 +1,6 @@
 /**
  * Adds a queue that was kept as text back to the meeting's queue, for the Queue
- * tab's Restore Queue and for the remaining queues in the Log.
+ * tab's Restore queue and for the remaining queues in the Log.
  */
 
 import { MAX_QUEUE_ENTRIES, type QueueRestorePayload } from '@tcq/shared';

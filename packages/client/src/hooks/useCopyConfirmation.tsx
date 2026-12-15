@@ -1,9 +1,9 @@
 /**
  * Copies text to the clipboard and shows a brief floating confirmation just
  * above (or below) an anchor element — the shared affordance behind every
- * copy-to-clipboard control: `CopyButton` (Copy Results, Copy link, and the
- * Copy Queue beside the Next Agenda Item dialog's warning), which anchors
- * the confirmation to itself, and the chair dock's Copy Queue menu
+ * copy-to-clipboard control: `CopyButton` (Copy results, Copy link, and the
+ * Copy queue beside the Next agenda item dialog's warning), which anchors
+ * the confirmation to itself, and the chair dock's Copy queue menu
  * item, which can't, because it unmounts with its menu the moment it is
  * chosen; it anchors the confirmation to the menu's button instead.
  *

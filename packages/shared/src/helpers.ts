@@ -221,7 +221,7 @@ export function placeholderUser(name: string): User {
 // -- The queue as text ---------------------------------------------------
 
 /**
- * How a user is named in text that Restore Queue reads back: by handle for a
+ * How a user is named in text that Restore queue reads back: by handle for a
  * GitHub user, which is what a bare name there means, and by key for anyone
  * else with an account, as their handle could be someone else's on GitHub.
  * Someone without an account has only the name they were entered by.
@@ -238,8 +238,8 @@ export function joinLines(text: string): string {
 
 /**
  * A queue entry as one line of text, "Type: topic (author)", as written by
- * Copy Queue, the log's snapshot of the queue an agenda item left behind, and
- * the editor of the queue saved with one, and read back by Restore Queue and
+ * Copy queue, the log's snapshot of the queue an agenda item left behind, and
+ * the editor of the queue saved with one, and read back by Restore queue and
  * that editor. An EOM entry's topic ends in the "(EOM)" marker, which is turned
  * back into the flag.
  */

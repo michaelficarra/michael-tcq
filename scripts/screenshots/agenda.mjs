@@ -53,7 +53,7 @@ try {
     await page.getByRole('listbox').getByRole('option').filter({ hasText: 'HE Shi-Jun' }).click();
     await page.getByLabel('Estimate', { exact: true }).fill('20');
     // Filled last, so the form is left as it opens: with its name focused.
-    await page.getByLabel('Agenda Item Name').fill('Pattern matching: continuation');
+    await page.getByLabel('Agenda item name').fill('Pattern matching: continuation');
     // Park the pointer in the empty margin beside the rows, where it
     // reveals no row's ⋯ button.
     await page.mouse.move(795, 300);

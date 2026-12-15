@@ -1,5 +1,5 @@
 /**
- * The Queue tab's form for restoring a copied queue (Restore Queue): a
+ * The Queue tab's form for restoring a copied queue (Restore queue): a
  * textarea for pasting entries, one per line, which the server adds on
  * behalf of their original authors.
  */
@@ -65,7 +65,7 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
           }
           className={`${primaryButton} px-4 py-1.5`}
         >
-          Add to Queue
+          Add to queue
         </ActionButton>
         <button onClick={onClose} className={textButton}>
           Cancel

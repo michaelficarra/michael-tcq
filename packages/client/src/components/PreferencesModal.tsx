@@ -43,12 +43,12 @@ import { SettingSwitch } from './SettingSwitch.js';
 const THEME_LABELS: Record<Theme, string> = {
   light: 'Light',
   dark: 'Dark',
-  'high-contrast-light': 'High Contrast Light',
-  'high-contrast-dark': 'High Contrast Dark',
+  'high-contrast-light': 'High contrast light',
+  'high-contrast-dark': 'High contrast dark',
   system: 'System',
-  'inverse-system': 'Inverse System',
+  'inverse-system': 'Inverse system',
   random: 'Random',
-  'inverse-random': 'Inverse Random',
+  'inverse-random': 'Inverse random',
 };
 
 const NOTIFICATION_OPTIONS: { key: keyof NotificationPrefs; label: string }[] = [

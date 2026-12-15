@@ -3,31 +3,31 @@
  * the bottom of the screen on every tab, however long the queue grows, and
  * ordered by how often a chair reaches for each:
  *
- * - **Next Speaker**, the action a chair takes dozens of times an hour, is the
+ * - **Next speaker**, the action a chair takes dozens of times an hour, is the
  *   only saturated control, and shows its shortcut key (see KeyHint). Beside
  *   it is a preview of what it will do (see `nextSpeakerOutcome`): whom it
  *   will call, so the chair doesn't have to read the head of the queue first,
  *   or, with nobody queued, to whom it will hand the floor back.
- * - The agenda step (Next Agenda Item, or Conclude session or Conclude meeting
- *   on the last item of either) and Create Poll sit apart from it on the far
+ * - The agenda step (Next agenda item, or Conclude session or Conclude meeting
+ *   on the last item of either) and Create poll sit apart from it on the far
  *   side.
- * - Close / Open, Copy, and Restore Queue, used a few times a meeting, are
+ * - Close / Open, Copy, and Restore queue, used a few times a meeting, are
  *   folded into a **Queue** menu whose button says whether the queue is open.
  *
- * In a window too narrow for all of that on one line, Create Poll and the
+ * In a window too narrow for all of that on one line, Create poll and the
  * Queue menu's items fold into one ⋯ menu (**Chair actions**), which leaves
- * Next Speaker and the agenda step, a chair's most frequent actions, as
+ * Next speaker and the agenda step, a chair's most frequent actions, as
  * buttons of their own.
  *
  * On a phone the dock is `compact`, a single row: the leading button fills it,
  * with its preview shown inside it, and the ⋯ menu holds the rest — the agenda
- * step, Create Poll, and the Queue menu's items. While the queue is closed,
+ * step, Create poll, and the Queue menu's items. While the queue is closed,
  * the ⋯ button, on any screen, says "Closed".
  *
- * Before the meeting starts, the dock holds only **Start Meeting**, where Next
- * Speaker will be, beside the item it will start on. It opens a dialog to
+ * Before the meeting starts, the dock holds only **Start meeting**, where Next
+ * speaker will be, beside the item it will start on. It opens a dialog to
  * confirm that (see `StartMeetingDialog`). While the meeting is paused, the dock
- * holds only **Resume Meeting**, likewise beside the item it will resume with,
+ * holds only **Resume meeting**, likewise beside the item it will resume with,
  * or **Conclude meeting** if there is nothing left to resume with. There is no
  * dock before the agenda has an item to start on, or after the meeting has
  * concluded.
@@ -61,7 +61,7 @@ import { ChevronDownIcon, EllipsisHorizontalIcon } from './icons.js';
 import { KeyHint } from './KeyHint.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 
-/** The teal chrome of the leading button: Next Speaker, or Start or Resume Meeting while no item is current. */
+/** The teal chrome of the leading button: Next speaker, or Start or Resume meeting while no item is current. */
 const PRIMARY_BUTTON =
   'inline-flex items-center gap-2 whitespace-nowrap rounded bg-teal-700 px-4 py-1.5 text-sm font-semibold text-on-accent transition-colors ' +
   'cursor-pointer not-aria-disabled:hover:bg-teal-800 aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
@@ -79,7 +79,7 @@ const SECONDARY_NEUTRAL =
   'border-stone-300 bg-white text-stone-700 not-aria-disabled:hover:bg-stone-100 ' +
   'dark:border-stone-600 dark:bg-stone-900 dark:text-stone-200 dark:not-aria-disabled:hover:bg-stone-800';
 
-/** Amber colours for the button of the menu holding Open Queue, while the queue is closed. */
+/** Amber colours for the button of the menu holding Open queue, while the queue is closed. */
 const SECONDARY_CLOSED =
   'border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100 ' +
   'dark:border-amber-500/60 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950/70';
@@ -89,14 +89,14 @@ const COMPACT_HEIGHT = 'h-9';
 
 /**
  * The agenda step for the current state (see `agendaStepLabel`), or Start or
- * Resume Meeting while no item is current.
+ * Resume meeting while no item is current.
  */
 export interface ChairAdvance {
   label: string;
   onClick: () => void;
   /**
    * Why it can't be taken at the moment: without a connection, or, for all but
-   * Start Meeting, during its cooldown (see `useAgendaStepHold`).
+   * Start meeting, during its cooldown (see `useAgendaStepHold`).
    */
   unavailable?: string;
 }
@@ -118,7 +118,7 @@ interface ChairDockProps {
   onCreatePoll: (() => void) | null;
   /** Open the restore panel and focus its textarea. */
   onOpenRestore: () => void;
-  /** The queue as Copy Queue's clipboard text, read at copy time. */
+  /** The queue as Copy queue's clipboard text, read at copy time. */
   getQueueText: () => string;
   /** Lay the dock out as a single row, for a phone. */
   compact?: boolean;
@@ -153,7 +153,7 @@ export function ChairDock({
 
   if (!meeting) return null;
 
-  // Start Meeting, until the meeting starts, and Resume Meeting while it is
+  // Start meeting, until the meeting starts, and Resume meeting while it is
   // paused. It is the only agenda step there is while no item is current.
   const start = running ? null : advance;
   if (!running && !start) return null;
@@ -172,7 +172,7 @@ export function ChairDock({
   const presenterIds = currentAgendaItem(meeting)?.presenterIds ?? [];
 
   // What the leading button will do, read out as its description. For Next
-  // Speaker, with nobody queued and nobody to hand the floor back to, it says
+  // speaker, with nobody queued and nobody to hand the floor back to, it says
   // so, whether the button then ends a turn or is disabled.
   let preview;
   if (start) {
@@ -198,17 +198,17 @@ export function ChairDock({
   }
 
   // The leading button is one element, whichever action it has, so that it
-  // keeps the keyboard focus as Start or Resume Meeting gives way to Next Speaker.
+  // keeps the keyboard focus as Start or Resume meeting gives way to Next speaker.
   // Pressing it again then only says that the queue is empty, as it is when the
   // meeting starts, with the presenters given the floor.
-  const leadLabel = start ? start.label : 'Next Speaker';
+  const leadLabel = start ? start.label : 'Next speaker';
   const leadProps = {
     'aria-describedby': previewId,
     ...(start ? { onClick: start.onClick, unavailable: start.unavailable } : nextSpeakerProps),
   } as const;
 
   const createPoll: DockMenuAction | null = onCreatePoll && {
-    label: 'Create Poll',
+    label: 'Create poll',
     onClick: onCreatePoll,
     unavailable: disconnected,
   };
@@ -359,7 +359,7 @@ interface DockMenuProps {
 }
 
 /**
- * The dock's menu, holding Close / Open Queue, Copy Queue, and Restore Queue,
+ * The dock's menu, holding Close / Open queue, Copy queue, and Restore queue,
  * after any `leadingItems`. All of them act on the current item's queue, so
  * the menu is rendered only while an item is current. Placed by
  * `useMenuButton` like the other menus, lined up with its button's right edge;
@@ -371,7 +371,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
   const socket = useSocket();
   const disconnected = useDisconnectedReason();
   const { open, close, buttonRef, buttonProps, menuProps } = useMenuButton('end');
-  // Owned here rather than by the Copy Queue item, which unmounts with the
+  // Owned here rather than by the Copy queue item, which unmounts with the
   // menu the moment it is chosen; the confirmation shows above the button.
   const { copy, confirmation } = useCopyConfirmation();
 
@@ -427,7 +427,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
               socket?.emit('queue:setClosed', { closed: !closed });
             }}
           >
-            {closed ? 'Open Queue' : 'Close Queue'}
+            {closed ? 'Open queue' : 'Close queue'}
           </MenuItem>
           <MenuItem
             unavailable={empty ? QUEUE_EMPTY : undefined}
@@ -436,7 +436,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
               close();
             }}
           >
-            Copy Queue
+            Copy queue
           </MenuItem>
           <MenuItem
             unavailable={disconnected}
@@ -447,7 +447,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
               onOpenRestore();
             }}
           >
-            Restore Queue
+            Restore queue
           </MenuItem>
         </MenuPanel>
       )}

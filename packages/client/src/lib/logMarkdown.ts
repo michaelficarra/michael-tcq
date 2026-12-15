@@ -143,7 +143,7 @@ function serialiseLog(meeting: MeetingState, log: readonly LogEntry[]): string {
         break;
 
       case 'next-speaker-undone':
-        lines.push(`Next Speaker undone — ${userName(users, entry.chairId)} (${formatTimestamp(entry.timestamp)})`);
+        lines.push(`Next speaker undone — ${userName(users, entry.chairId)} (${formatTimestamp(entry.timestamp)})`);
         lines.push('');
         break;
 

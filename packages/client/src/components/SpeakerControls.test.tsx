@@ -222,7 +222,7 @@ describe('SpeakerControls', () => {
       within(group)
         .getAllByRole('button')
         .map((b) => b.getAttribute('aria-label')),
-    ).toEqual(['New Topic', 'Reply', 'Clarifying Question', 'Saved topics', 'Request Poll', 'Point of Order']);
+    ).toEqual(['New Topic', 'Reply', 'Clarifying Question', 'Saved topics', 'Request poll', 'Point of Order']);
   });
 
   it('labels the saved-topics button "Saved"', () => {
@@ -270,25 +270,25 @@ describe('SpeakerControls', () => {
     expect(screen.getByRole('button', { name: 'Saved topics' })).toBeInTheDocument();
   });
 
-  // -- Request Poll --
+  // -- Request poll --
 
   it('opens the poll request form for a participant', () => {
     const { onRequestPoll } = renderControls(makeMeeting());
-    const button = screen.getByRole('button', { name: 'Request Poll' });
-    expect(button).toHaveTextContent('Request Poll');
+    const button = screen.getByRole('button', { name: 'Request poll' });
+    expect(button).toHaveTextContent('Request poll');
     fireEvent.click(button);
     expect(onRequestPoll).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves Request Poll out for a chair, who creates polls from the chair dock', () => {
+  it('leaves Request poll out for a chair, who creates polls from the chair dock', () => {
     renderControls(makeMeeting({ chairIds: ['github:alice'] }));
     expect(screen.getByRole('button', { name: 'Saved topics' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Request Poll' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request poll' })).not.toBeInTheDocument();
   });
 
-  it('keeps Request Poll in its place while a poll runs, disabled, with the reason', () => {
+  it('keeps Request poll in its place while a poll runs, disabled, with the reason', () => {
     renderControls(makeMeeting({ poll: makePoll() }));
-    const button = screen.getByRole('button', { name: 'Request Poll' });
+    const button = screen.getByRole('button', { name: 'Request poll' });
     expectUnavailable(button, 'A poll is already running');
   });
 
@@ -586,9 +586,9 @@ describe('SpeakerControls — shortened to fit', () => {
     return shown;
   }
 
-  it('shortens one thing at a time, Request Poll first and Point of Order’s label last', () => {
+  it('shortens one thing at a time, Request poll first and Point of Order’s label last', () => {
     const [topic, reply, question] = ['New Topic N', 'Reply R', 'Clarifying Question C'];
-    expect(rowAfter(0)).toEqual([topic, reply, question, 'Saved', 'Request Poll', 'Point of Order P']);
+    expect(rowAfter(0)).toEqual([topic, reply, question, 'Saved', 'Request poll', 'Point of Order P']);
     expect(rowAfter(1)).toEqual([topic, reply, question, 'Saved', '(icon)', 'Point of Order P']);
     expect(rowAfter(2)).toEqual([topic, reply, question, '(icon)', '(icon)', 'Point of Order P']);
     expect(rowAfter(3)).toEqual([topic, reply, 'Question C', '(icon)', '(icon)', 'Point of Order P']);
@@ -597,7 +597,7 @@ describe('SpeakerControls — shortened to fit', () => {
     expect(rowAfter(6)).toEqual(['Topic', 'Reply', 'Question', '(icon)', '(icon)', '(icon)']);
   });
 
-  it('starts with Saved for a chair, who has no Request Poll to shorten', () => {
+  it('starts with Saved for a chair, who has no Request poll to shorten', () => {
     const chaired = makeMeeting({ chairIds: ['github:alice'] });
     expect(rowAfter(0, chaired)).toEqual([
       'New Topic N',
@@ -629,7 +629,7 @@ describe('SpeakerControls — shortened to fit', () => {
     for (const name of ['New Topic', 'Reply', 'Clarifying Question']) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
-    for (const name of ['Saved topics', 'Request Poll', 'Point of Order']) {
+    for (const name of ['Saved topics', 'Request poll', 'Point of Order']) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('title', name);
     }
     expect(screen.getByRole('button', { name: 'New Topic' })).toHaveAttribute('aria-keyshortcuts', 'n');
@@ -683,7 +683,7 @@ describe('SpeakerControls — compact', () => {
       within(group)
         .getAllByRole('button')
         .map((b) => b.getAttribute('aria-label')),
-    ).toEqual(['New Topic', 'Reply', 'Clarifying Question', 'Saved topics', 'Request Poll', 'Point of Order']);
+    ).toEqual(['New Topic', 'Reply', 'Clarifying Question', 'Saved topics', 'Request poll', 'Point of Order']);
   });
 
   it('shortens the entry types’ labels to words within their names', () => {
@@ -693,9 +693,9 @@ describe('SpeakerControls — compact', () => {
     expect(screen.getByRole('button', { name: 'Clarifying Question' })).toHaveTextContent(/^Question$/);
   });
 
-  it('shows Saved, Request Poll, and Point of Order as icons, named by their tooltips', () => {
+  it('shows Saved, Request poll, and Point of Order as icons, named by their tooltips', () => {
     renderCompact(makeMeeting());
-    for (const name of ['Saved topics', 'Request Poll', 'Point of Order']) {
+    for (const name of ['Saved topics', 'Request poll', 'Point of Order']) {
       const button = screen.getByRole('button', { name });
       expect(button).toHaveTextContent(/^$/);
       expect(button).toHaveAttribute('title', name);

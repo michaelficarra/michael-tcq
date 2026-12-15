@@ -1,6 +1,6 @@
 /**
  * The contents of the dialog that the chair dock's agenda step opens:
- * **Next Agenda Item**, **Conclude session** on the last item of a session with
+ * **Next agenda item**, **Conclude session** on the last item of a session with
  * more to come after it, or **Conclude meeting** on the last item. It is the
  * chair's last look before the meeting moves on, so it says what the step
  * does before asking them to take it:
@@ -33,10 +33,10 @@
  * - **The poll it closes**: while a poll is running, an amber notice says
  *   that it will close, and that the log will keep it with the ending item.
  *   It gives the votes so far, as they come in, for the chair to go by as
- *   they write the conclusion, and has Copy Results beside it.
+ *   they write the conclusion, and has Copy results beside it.
  * - **The queue it clears**: while entries are queued, an amber warning says
- *   how many will go, with a Copy Queue button beside it, so that a chair who
- *   wants to keep them can copy them in the dock's Copy Queue format, without
+ *   how many will go, with a Copy queue button beside it, so that a chair who
+ *   wants to keep them can copy them in the dock's Copy queue format, without
  *   first cancelling and finding that action in the dock's menu.
  *
  * Confirming is a routine step rather than a destructive one, so the
@@ -290,13 +290,13 @@ export function AdvanceAgendaConfirm({
               id={pollNoticeId}
               icon={<ChartBarIcon className="h-4 w-4" />}
               getCopyText={() => pollResultsAsText(poll)}
-              copyLabel="Copy Results"
+              copyLabel="Copy results"
             >
               <PollToClose poll={poll} ending={ending} />
             </Consequence>
           )}
           {queueCount > 0 && (
-            <Consequence id={queueNoteId} icon="⚠" getCopyText={() => queueAsText(meeting)} copyLabel="Copy Queue">
+            <Consequence id={queueNoteId} icon="⚠" getCopyText={() => queueAsText(meeting)} copyLabel="Copy queue">
               {queueCount} {queueCount === 1 ? 'entry' : 'entries'} will be cleared from the queue
             </Consequence>
           )}

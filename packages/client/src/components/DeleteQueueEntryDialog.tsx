@@ -31,7 +31,7 @@ export function DeleteQueueEntryDialog({ entry, viewerKey, users, onConfirm, onC
   return (
     <ConfirmDialog
       open={entry !== null}
-      title="Delete Queue Entry"
+      title="Delete queue entry"
       body={
         shown && (
           <>

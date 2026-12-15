@@ -224,7 +224,7 @@ describe('useNextSpeaker', () => {
     const undos = (page: ReturnType<typeof setUp>) =>
       page.emitted.filter((e) => e.event === 'queue:undoNext').map((e) => e.args[0]);
 
-    /** Alice presses Next Speaker, then undo, before hearing anything back. */
+    /** Alice presses Next speaker, then undo, before hearing anything back. */
     function advanceAndUndo() {
       const page = setUp(meetingWith(floor('turn-a', ALICE)));
       page.advance();

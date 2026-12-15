@@ -57,7 +57,7 @@ test.describe('When somebody else takes away the control that has the focus', ()
 
   test('a poll that stops, open or hidden, passes the focus on to the rest of the page', async ({ page }) => {
     await startDefaultPoll(page);
-    const stop = () => activePoll(page).getByRole('button', { name: 'Stop Poll' }).click();
+    const stop = () => activePoll(page).getByRole('button', { name: 'Stop poll' }).click();
     await takeAway(activePoll(participant).getByRole('button', { name: /^Support:/ }), stop);
     // While the poll shows how it ended, it keeps the focus, and then gives it
     // back to wherever it came from.
@@ -77,14 +77,14 @@ test.describe('When somebody else takes away the control that has the focus', ()
     await addQueueEntry(page, 'New Topic', 'I agree (EOM)');
     await addQueueEntry(page, 'New Topic', 'Further back');
     await takeAway(participant.getByRole('button', { name: /^\+1 entry: I agree/ }), () =>
-      chairDock(page).getByRole('button', { name: 'Next Speaker' }).click(),
+      chairDock(page).getByRole('button', { name: 'Next speaker' }).click(),
     );
     await expect(queued(participant).filter({ hasText: 'Further back' })).toBeFocused();
   });
 
   test('a queue that closes passes it on from the buttons that go', async ({ page }) => {
     await takeAway(entryButtons(participant).getByRole('button', { name: 'New Topic' }), () =>
-      chooseFromQueueMenu(page, 'Close Queue'),
+      chooseFromQueueMenu(page, 'Close queue'),
     );
     await expect(entryButtons(participant)).toBeFocused();
     // Tabbing carries on from there.
@@ -95,7 +95,7 @@ test.describe('When somebody else takes away the control that has the focus', ()
   test('an entry that is deleted as its author writes it passes it on to the queue', async ({ page }) => {
     await entryButtons(participant).getByRole('button', { name: 'New Topic' }).click();
     await takeAway(participant.getByLabel('Topic description'), () => deleteEntry(queued(page).first()));
-    await expect(queueSection(participant, 'Speaker Queue')).toBeFocused();
+    await expect(queueSection(participant, 'Speaker queue')).toBeFocused();
   });
 
   test('a meeting that concludes passes it on, from a chair’s dock too', async ({ page }) => {
@@ -153,9 +153,9 @@ test.describe('When somebody else takes away the control that has the focus', ()
     });
   }
 
-  test('becoming a chair passes it on from Request Poll', async ({ page }) => {
+  test('becoming a chair passes it on from Request poll', async ({ page }) => {
     await goToAgendaTab(page);
-    await takeAway(participant.getByRole('button', { name: 'Request Poll' }), () => addChair(page, 'bob'));
+    await takeAway(participant.getByRole('button', { name: 'Request poll' }), () => addChair(page, 'bob'));
     await expect(entryButtons(participant)).toBeFocused();
   });
 
@@ -255,10 +255,10 @@ test.describe('When somebody else moves the rows around what has the focus', () 
   }
 
   test('a menu stays open as the tab scrolls to keep its place', async ({ page }) => {
-    await chooseFromQueueMenu(page, 'Restore Queue');
+    await chooseFromQueueMenu(page, 'Restore queue');
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
     await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
-    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    await page.getByRole('button', { name: 'Add to queue' }).click();
     await expect(queued(participant)).toHaveCount(24);
     await addMine();
     const { menu, expectBesideButton } = await openMenu();
@@ -290,7 +290,7 @@ test.describe('Closing an editor', () => {
       await queued(author).getByRole('menuitem', { name: 'Edit', exact: true }).press('Enter');
       const sheet = author.getByRole('dialog', { name: 'New Topic' });
       await sheet.getByLabel('Topic description').fill('Reworded');
-      await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+      await chairDock(page).getByRole('button', { name: 'Next speaker' }).click();
       await expect(queueSection(page, 'Speaking')).toContainText('A topic');
       await drawn(author);
 

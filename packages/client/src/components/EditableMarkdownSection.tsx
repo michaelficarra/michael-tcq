@@ -29,7 +29,7 @@ interface EditableMarkdownSectionProps {
   ariaLabel: string;
 }
 
-/** Title-cased section name used in dialogue copy ("Prologue" / "Epilogue"). */
+/** The section's name, as it begins a label. */
 const SECTION_TITLES = { prologue: 'Prologue', epilogue: 'Epilogue' } as const;
 
 /** Send a section's new value through `submit`. The server treats an empty one as clearing the section. */
@@ -56,7 +56,7 @@ function saveSection(
  * its editor (`MarkdownSectionEditor`), except on phones, where that is in a
  * sheet over the section as it was.
  *
- * Choosing Delete… opens a "Delete Prologue" confirmation dialog
+ * Choosing Delete… opens a "Delete prologue" confirmation dialog
  * (`ConfirmDialog`); the delete only fires after confirmation.
  */
 export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: EditableMarkdownSectionProps) {
@@ -83,8 +83,6 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
   if (deleteConfirm && (!isChair || !value)) {
     setDeleteConfirm(false);
   }
-
-  const kindTitle = SECTION_TITLES[kind];
 
   let resting: ReactNode;
   if (value === undefined || value.length === 0) {
@@ -116,7 +114,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
         {isChair && (
           <span className="absolute top-0 right-0">
             <DropdownMenu
-              label={`${kindTitle} actions`}
+              label={`${SECTION_TITLES[kind]} actions`}
               items={[
                 { label: 'Edit', onSelect: startEditing },
                 'separator',
@@ -132,7 +130,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
 
         <ConfirmDialog
           open={deleteConfirm}
-          title={`Delete ${kindTitle}`}
+          title={`Delete ${kind}`}
           body={
             <>
               Delete the {kind}? This clears it for everyone. You can re-add it later, but the current content will be
@@ -185,7 +183,7 @@ interface MarkdownSectionEditorProps {
  * decide to Save/Cancel/dismiss. In the phone's sheet, it is above the buttons
  * instead, as nothing outside an open modal can be read or dismissed. The local
  * `conflict` flag is what actually gates Save: an active conflict turns Save
- * into an "Overwrite Prologue" confirmation dialog (`ConfirmDialog`), while
+ * into an "Overwrite prologue" confirmation dialog (`ConfirmDialog`), while
  * without one, Save submits directly. The warning is just its presentation.
  */
 function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSectionEditorProps) {
@@ -283,7 +281,7 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
 
       <ConfirmDialog
         open={overwriteConfirm}
-        title={`Overwrite ${SECTION_TITLES[kind]}`}
+        title={`Overwrite ${kind}`}
         body={
           <>
             Another chair has updated the {kind} while you were editing. Saving will overwrite their changes with yours.

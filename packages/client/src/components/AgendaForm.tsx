@@ -113,7 +113,7 @@ export function AgendaForm({ afterId, below, onCancel, onSubmit }: AgendaFormPro
 
   return (
     <EditorForm
-      title="New Agenda Item"
+      title="New agenda item"
       note={below !== undefined ? `Below “${below}”` : undefined}
       label="New agenda item"
       submitLabel="Create"
@@ -127,7 +127,7 @@ export function AgendaForm({ afterId, below, onCancel, onSubmit }: AgendaFormPro
           value={fields.name}
           onChange={fields.setName}
           maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
-          label="Agenda Item Name"
+          label="Agenda item name"
           placeholder="Agenda item name"
           className="w-full"
         />
@@ -198,7 +198,7 @@ export function AgendaItemEditor({ item, users, meetingId, isPast, onClose }: Ag
 
   return (
     <EditorForm
-      title="Edit Agenda Item"
+      title="Edit agenda item"
       submitLabel="Save"
       error={error}
       grownBy={fields.presenters}

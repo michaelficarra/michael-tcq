@@ -36,7 +36,7 @@ describe('useKeyboardShortcuts', () => {
 
   it('calls the action once for a key held down', () => {
     const action = vi.fn();
-    renderHook(() => useKeyboardShortcuts([{ key: 's', description: 'Next Speaker', action }], true));
+    renderHook(() => useKeyboardShortcuts([{ key: 's', description: 'Next speaker', action }], true));
 
     pressKey('s');
     pressKey('s', { repeat: true });

@@ -220,7 +220,7 @@ describe('AgendaPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
 
-    const name = screen.getByLabelText('Agenda Item Name');
+    const name = screen.getByLabelText('Agenda item name');
     expect(name).toHaveFocus();
     expect(screen.getByLabelText('Presenters')).toBeInTheDocument();
     expect(screen.getByLabelText('Estimate')).toBeInTheDocument();
@@ -237,7 +237,7 @@ describe('AgendaPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
     expect(screen.queryByRole('button', { name: 'Add item' })).not.toBeInTheDocument();
-    fireEvent.keyDown(screen.getByLabelText('Agenda Item Name'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByLabelText('Agenda item name'), { key: 'Escape' });
     expect(screen.getByRole('button', { name: 'Add item' })).toBeInTheDocument();
 
     chooseAddAction('Add session');
@@ -297,7 +297,7 @@ describe('AgendaPanel', () => {
   });
 
   it("leaves Delete out of the current agenda item's menu", () => {
-    // The chair must advance off an item (Next Agenda Item) before it can
+    // The chair must advance off an item (Next agenda item) before it can
     // be deleted — discussion is in progress.
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
@@ -391,7 +391,7 @@ describe('AgendaPanel', () => {
       expect(later).toHaveTextContent('2 in queue');
     });
 
-    it('is edited in the format that Copy Queue writes, starting from what is saved', () => {
+    it('is edited in the format that Copy queue writes, starting from what is saved', () => {
       const { emit } = openSavedQueue();
       expect(screen.getByRole('dialog', { name: 'Edit saved queue' })).toHaveTextContent('Up later');
       expect(field()).toHaveValue('Clarifying Question: Why? (alice)\nNew Topic: Agreed (EOM) (alice)');
@@ -601,8 +601,8 @@ describe('AgendaPanel', () => {
     const SESSION_MENU = 'Actions for session Morning';
 
     it.each([
-      ['an item', ITEM_MENU, 'Delete Agenda Item', 'agenda:delete', 'item-2'],
-      ['a session', SESSION_MENU, 'Delete Session', 'session:delete', 's1'],
+      ['an item', ITEM_MENU, 'Delete agenda item', 'agenda:delete', 'item-2'],
+      ['a session', SESSION_MENU, 'Delete session', 'session:delete', 's1'],
     ])('asks first, and deletes %s only once that is confirmed', (_what, menuLabel, title, event, id) => {
       const { emit } = renderStarted(startedMeeting());
       const dialog = openDelete(menuLabel);
@@ -739,11 +739,11 @@ describe('AgendaPanel', () => {
       renderAgenda(emptyMeeting(), chairUser);
 
       fireEvent.click(within(startOptions()).getByRole('button', { name: 'Add item' }));
-      expect(screen.getByLabelText('Agenda Item Name')).toHaveFocus();
+      expect(screen.getByLabelText('Agenda item name')).toHaveFocus();
       expect(screen.queryByRole('region', { name: 'Start the agenda' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Add session' })).not.toBeInTheDocument();
 
-      fireEvent.keyDown(screen.getByLabelText('Agenda Item Name'), { key: 'Escape' });
+      fireEvent.keyDown(screen.getByLabelText('Agenda item name'), { key: 'Escape' });
       expect(startOptions()).toBeInTheDocument();
     });
 
@@ -767,7 +767,7 @@ describe('AgendaPanel', () => {
     it('still lets a chair begin with a session', () => {
       renderAgenda(emptyMeeting(), chairUser);
       fireEvent.click(screen.getByRole('button', { name: 'Add session' }));
-      expect(screen.getByLabelText('Session Name')).toHaveFocus();
+      expect(screen.getByLabelText('Session name')).toHaveFocus();
       expect(screen.queryByRole('region', { name: 'Start the agenda' })).not.toBeInTheDocument();
     });
 
@@ -806,11 +806,11 @@ describe('AgendaPanel', () => {
       renderAgenda(chairMeeting(), chairUser, answeringSocket(emit));
 
       chooseRowAction('First', 'Add item below');
-      const form = formRow('Agenda Item Name');
+      const form = formRow('Agenda item name');
       expect(precedes(screen.getByText('First'), form)).toBe(true);
       expect(precedes(form, screen.getByText('Second'))).toBe(true);
 
-      fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Inserted' } });
+      fireEvent.change(screen.getByLabelText('Agenda item name'), { target: { value: 'Inserted' } });
       fireEvent.click(screen.getByRole('button', { name: 'Create' }));
       expect(emit).toHaveBeenCalledWith('agenda:add', expect.objectContaining({ name: 'Inserted', afterId: 'a' }));
     });
@@ -819,21 +819,21 @@ describe('AgendaPanel', () => {
       renderAgenda(chairMeeting(), chairUser);
 
       chooseRowAction('Second', 'Add session below');
-      const form = formRow('Session Name');
+      const form = formRow('Session name');
       expect(precedes(screen.getByText('Second'), form)).toBe(true);
       expect(precedes(form, screen.getByText('Third'))).toBe(true);
-      expect(screen.getByLabelText('Session Name')).toHaveFocus();
+      expect(screen.getByLabelText('Session name')).toHaveFocus();
 
       chooseRowAction('Third', 'Add item below');
-      expect(screen.queryByLabelText('Session Name')).not.toBeInTheDocument();
-      expect(precedes(screen.getByText('Third'), formRow('Agenda Item Name'))).toBe(true);
+      expect(screen.queryByLabelText('Session name')).not.toBeInTheDocument();
+      expect(precedes(screen.getByText('Third'), formRow('Agenda item name'))).toBe(true);
     });
 
     it('cancels the form on Escape', () => {
       renderAgenda(chairMeeting(), chairUser);
       chooseRowAction('First', 'Add item below');
-      fireEvent.keyDown(screen.getByLabelText('Agenda Item Name'), { key: 'Escape' });
-      expect(screen.queryByLabelText('Agenda Item Name')).not.toBeInTheDocument();
+      fireEvent.keyDown(screen.getByLabelText('Agenda item name'), { key: 'Escape' });
+      expect(screen.queryByLabelText('Agenda item name')).not.toBeInTheDocument();
     });
 
     it('keeps the form and its draft in place when another chair deletes the row it follows', () => {
@@ -842,7 +842,7 @@ describe('AgendaPanel', () => {
       const { rerender } = renderAgenda(chairMeeting(), chairUser, socket);
 
       chooseRowAction('Second', 'Add item below');
-      fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Draft' } });
+      fireEvent.change(screen.getByLabelText('Agenda item name'), { target: { value: 'Draft' } });
 
       const withoutSecond = chairMeeting({
         agenda: [
@@ -858,8 +858,8 @@ describe('AgendaPanel', () => {
         </TestMeetingProvider>,
       );
 
-      expect(screen.getByLabelText('Agenda Item Name')).toHaveValue('Draft');
-      const form = formRow('Agenda Item Name');
+      expect(screen.getByLabelText('Agenda item name')).toHaveValue('Draft');
+      const form = formRow('Agenda item name');
       expect(precedes(screen.getByText('First'), form)).toBe(true);
       expect(precedes(form, screen.getByText('Third'))).toBe(true);
       fireEvent.click(screen.getByRole('button', { name: 'Create' }));
@@ -872,7 +872,7 @@ describe('AgendaPanel', () => {
       const { rerender } = renderAgenda(chairMeeting(), chairUser, socket);
 
       chooseRowAction('First', 'Add session below');
-      fireEvent.change(screen.getByLabelText('Session Name'), { target: { value: 'Morning' } });
+      fireEvent.change(screen.getByLabelText('Session name'), { target: { value: 'Morning' } });
       fireEvent.change(screen.getByLabelText('Capacity'), { target: { value: '90' } });
 
       const withoutFirst = chairMeeting({
@@ -889,7 +889,7 @@ describe('AgendaPanel', () => {
         </TestMeetingProvider>,
       );
 
-      expect(precedes(formRow('Session Name'), screen.getByText('Second'))).toBe(true);
+      expect(precedes(formRow('Session name'), screen.getByText('Second'))).toBe(true);
       fireEvent.click(screen.getByRole('button', { name: 'Create' }));
       expect(emit).toHaveBeenCalledWith('session:add', { name: 'Morning', capacity: 90, afterId: null });
     });
@@ -3528,14 +3528,14 @@ describe('AgendaPanel limits', () => {
   it('caps the new agenda item and session names', () => {
     renderAgenda(chairMeeting(), chairUser, socket());
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
-    expect(screen.getByLabelText('Agenda Item Name')).toHaveAttribute('maxLength', String(MAX_AGENDA_ITEM_NAME_LENGTH));
+    expect(screen.getByLabelText('Agenda item name')).toHaveAttribute('maxLength', String(MAX_AGENDA_ITEM_NAME_LENGTH));
     expect(screen.getByLabelText('Presenters')).toHaveAttribute('maxLength', String(MAX_USER_HANDLE_LENGTH));
   });
 
   it('caps the new session name', () => {
     renderAgenda(chairMeeting(), chairUser, socket());
     fireEvent.click(screen.getByRole('button', { name: 'Add session' }));
-    expect(screen.getByLabelText('Session Name')).toHaveAttribute('maxLength', String(MAX_SESSION_NAME_LENGTH));
+    expect(screen.getByLabelText('Session name')).toHaveAttribute('maxLength', String(MAX_SESSION_NAME_LENGTH));
   });
 
   it('caps names when editing items and sessions in place', () => {
@@ -3855,12 +3855,12 @@ describe('AgendaPanel sessions list', () => {
     );
     const { rerender } = render(panel(agenda.slice(0, 4)));
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
-    const name = screen.getByLabelText('Agenda Item Name');
+    const name = screen.getByLabelText('Agenda item name');
     fireEvent.change(name, { target: { value: 'Half-typed' } });
 
     rerender(panel(agenda));
     expect(contents()).toBeInTheDocument();
-    expect(screen.getByLabelText('Agenda Item Name')).toBe(name);
+    expect(screen.getByLabelText('Agenda item name')).toBe(name);
     expect(name).toHaveValue('Half-typed');
   });
 

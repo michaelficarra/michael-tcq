@@ -7,7 +7,7 @@
  * recognises them all, strips them from the stored topic, and records an
  * `eom` flag on the entry instead (see `QueueEntry.eom`). Text exports put
  * the standard marker back with `withEomMarker`, so an entry stays EOM when
- * its text is pasted into Restore Queue.
+ * its text is pasted into Restore queue.
  *
  * The recognised forms come from a survey of real TC39 meeting logs, plus
  * the spelled-out "end of message", which the logs don't use but which
@@ -101,7 +101,7 @@ export function splitEomMarker(topic: string): { topic: string; eom: boolean } {
 
 /**
  * Whether `text` is a single EOM marker and nothing more, such as "(EOM)"
- * or "(end of message)". Restore Queue uses this to tell a marker apart
+ * or "(end of message)". Restore queue uses this to tell a marker apart
  * from an author in the trailing parentheses of a pasted line.
  */
 export function isEomMarker(text: string): boolean {
@@ -111,7 +111,7 @@ export function isEomMarker(text: string): boolean {
 /**
  * The text form of a queue topic: the topic itself, followed by the
  * standard "(EOM)" marker if the entry is EOM. Used wherever an entry is
- * written out as text (Copy Queue, the remaining-queue log snapshot, the
+ * written out as text (Copy queue, the remaining-queue log snapshot, the
  * Markdown log export) and to pre-fill the editor, so the flag survives a
  * round trip through `splitEomMarker`.
  */

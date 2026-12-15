@@ -593,13 +593,13 @@ export const QueueAddPayloadSchema = z.object({
 });
 export type QueueAddPayload = z.infer<typeof QueueAddPayloadSchema>;
 
-/** One line of a Restore Queue paste, or of a queue saved with an agenda item. */
+/** One line of a Restore queue paste, or of a queue saved with an agenda item. */
 const QueueRestoreEntrySchema = z.object({
   type: QueueEntryTypeSchema,
   topic: queueTopic,
   /**
    * Who the entry is for. Either a bare GitHub handle / free-text name, or
-   * a provider-qualified `provider:accountId` key (what Copy Queue writes
+   * a provider-qualified `provider:accountId` key (what Copy queue writes
    * for the users of every other provider); the server
    * (`resolveUserRef`) branches on the colon and falls back to a
    * placeholder for an unknown ref. When omitted, the entry is the
@@ -611,7 +611,7 @@ const QueueRestoreEntrySchema = z.object({
 });
 
 /**
- * Payload for "Restore Queue" (chair only): re-add a previously copied
+ * Payload for "Restore queue" (chair only): re-add a previously copied
  * queue, entry by entry, on behalf of the original authors. Sent as one
  * message so a restore is a single action rather than a burst of
  * `queue:add`s, and so the server can accept or reject it as a whole.
@@ -1338,7 +1338,7 @@ export interface ClientToServerEvents {
 
   /**
    * Chair only: re-add a copied queue on behalf of its original authors
-   * ("Restore Queue"). Accepted or rejected as a whole; the ack reports
+   * ("Restore queue"). Accepted or rejected as a whole; the ack reports
    * which.
    */
   'queue:restore': (payload: QueueRestorePayload, ack?: Ack) => void;

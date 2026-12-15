@@ -323,7 +323,7 @@ const PARTS: GuidePart[] = [
               Entries of the same type keep the order they were added in. On a computer, each button shows its keyboard
               shortcut if there's room. Where there isn't, as on a phone, the buttons get shorter:{' '}
               <strong>Clarifying Question</strong> reads <strong>Question</strong>, <strong>Reply</strong> may be an
-              arrow, <strong>Saved</strong> is a star, <strong>Request Poll</strong> is a bar chart, and{' '}
+              arrow, <strong>Saved</strong> is a star, <strong>Request poll</strong> is a bar chart, and{' '}
               <strong>Point of Order</strong> is a flag. If a button is faint, press it to see why you can't use it at
               the moment.
             </p>
@@ -433,7 +433,7 @@ const PARTS: GuidePart[] = [
               them.
             </p>
             <p className={PARAGRAPH}>
-              To suggest a poll yourself, click <strong>Request Poll</strong>, beside the entry buttons, set up the
+              To suggest a poll yourself, click <strong>Request poll</strong>, beside the entry buttons, set up the
               question and options, and send it. Only you and the chairs see your request, and a chair can start it,
               edit it first, or dismiss it. Until then, it's listed below the card, with <strong>Edit</strong> and{' '}
               <strong>Withdraw</strong> buttons. Requests are cleared when the meeting moves on to the next item.
@@ -520,7 +520,7 @@ const PARTS: GuidePart[] = [
             </p>
             <p className={PARAGRAPH}>
               Until the agenda has an item, the Queue tab points you to the Agenda tab. After that,{' '}
-              <strong>Start Meeting</strong> appears along the bottom of the screen, beside the name of the first item
+              <strong>Start meeting</strong> appears along the bottom of the screen, beside the name of the first item
               (see <SectionRef to="running" />
               ).
             </p>
@@ -592,16 +592,16 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               You can run the meeting from any tab: every chair action is in the dock, which stays along the bottom of
               the screen, below the entry buttons, until the meeting ends. In a narrow window,{' '}
-              <strong>Create Poll</strong> and the <strong>Queue</strong> menu fold into a <strong>⋯</strong> menu, and
+              <strong>Create poll</strong> and the <strong>Queue</strong> menu fold into a <strong>⋯</strong> menu, and
               on a phone, so does everything but the main action.
             </p>
             <ol className={STEPS}>
               <li>
-                <strong>Start Meeting</strong> names the first item and asks you to confirm, as you'll be starting it
+                <strong>Start meeting</strong> names the first item and asks you to confirm, as you'll be starting it
                 for everyone. Once you do, the item is current, and its first presenter, if it has one, is the speaker.
               </li>
               <li>
-                <strong>Next Speaker</strong>, or <Kbd>s</Kbd>, calls the person at the front of the queue, whom the
+                <strong>Next speaker</strong>, or <Kbd>s</Kbd>, calls the person at the front of the queue, whom the
                 dock names beside it. Once nobody is queued, it ends the turn of the last person called, handing the
                 floor back to the presenters, and while they have it, it has nothing to do. It's unavailable for a
                 moment after each use, and a little longer whenever someone different comes to the front of the queue,
@@ -611,13 +611,13 @@ const PARTS: GuidePart[] = [
                 the floor back, with their timer still running, and the person called returns to the queue.
               </li>
               <li>
-                When the discussion of an item is over, <strong>Next Agenda Item</strong> names the item ending and the
+                When the discussion of an item is over, <strong>Next agenda item</strong> names the item ending and the
                 one starting, and asks for the ending item's conclusion, which the log and the agenda record. On a
                 phone, tap <strong>Add a conclusion</strong> to write one. It needn't be perfect: you or the item's
                 presenters can add or change it later with <strong>Edit conclusion</strong> in the Log. To take a later
                 item first, for a presenter who has to leave early, say, click <strong>Change…</strong> and choose it
                 from the list. You can close the dialog to check the queue: what you've written and chosen is there when
-                you open it again. Like Next Speaker, the button waits a moment whenever someone different comes to the
+                you open it again. Like Next speaker, the button waits a moment whenever someone different comes to the
                 front of the queue. Click <strong>Advance</strong>, or press <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> (
                 <Kbd>Cmd</Kbd>+<Kbd>Enter</Kbd> on a Mac) to move on without leaving the keyboard. Anyone left in the
                 queue is cleared, as the dialog says, unless you come back to the item later, as described next. A poll
@@ -635,12 +635,12 @@ const PARTS: GuidePart[] = [
                 same way, but the next one doesn't start: the meeting pauses, so that lunch, or the night, doesn't count
                 towards anyone's time. If there's time for 1 more, click <strong>Change…</strong> and choose an item,
                 and the session goes on with that instead. You can still change the agenda while the meeting is paused.
-                When everyone's back, <strong>Resume Meeting</strong> starts the next item.
+                When everyone's back, <strong>Resume meeting</strong> starts the next item.
               </li>
               <li>
                 On the last item of all, the button reads <strong>Conclude meeting</strong> and ends the meeting the
                 same way. To carry on afterwards, add items at the end of the agenda. Nothing starts until you click{' '}
-                <strong>Resume Meeting</strong>.
+                <strong>Resume meeting</strong>.
               </li>
             </ol>
             <p className={PARAGRAPH}>
@@ -670,16 +670,16 @@ const PARTS: GuidePart[] = [
             </p>
             <ul className={BULLETS}>
               <li>
-                <strong>Close Queue</strong> stops participants joining the queue (see{' '}
+                <strong>Close queue</strong> stops participants joining the queue (see{' '}
                 <SectionRef to="entering-queue" />
                 ), though chairs still can. While the queue is closed, the menu's button says so, and moving on to the
-                next item reopens it, as does <strong>Open Queue</strong>.
+                next item reopens it, as does <strong>Open queue</strong>.
               </li>
               <li>
-                <strong>Copy Queue</strong> copies the queue as text, 1 entry per line, each with its author.
+                <strong>Copy queue</strong> copies the queue as text, 1 entry per line, each with its author.
               </li>
               <li>
-                <strong>Restore Queue</strong> opens the Queue tab with a box to paste entries in that form, and adds
+                <strong>Restore queue</strong> opens the Queue tab with a box to paste entries in that form, and adds
                 each on behalf of its author.
               </li>
             </ul>
@@ -698,15 +698,15 @@ const PARTS: GuidePart[] = [
         body: (
           <>
             <p className={PARAGRAPH}>
-              Click <strong>Create Poll</strong> in the dock, and give the poll a question if you like. Its options
+              Click <strong>Create poll</strong> in the dock, and give the poll a question if you like. Its options
               start as a range from strong support to strong opposition, followed by a few non-committal ones: remove
               those that don't fit the question, and edit or add others, each with an emoji and a label. Choose whether
-              people may pick several options or just 1, then click <strong>Start Poll</strong>.
+              people may pick several options or just 1, then click <strong>Start poll</strong>.
             </p>
             <p className={PARAGRAPH}>
               You can carry on calling speakers while a poll runs, and hide it, as anyone can (see{' '}
               <SectionRef to="polls" />
-              ). <strong>Copy Results</strong> copies the counts, and <strong>Stop Poll</strong> ends the poll and
+              ). <strong>Copy results</strong> copies the counts, and <strong>Stop poll</strong> ends the poll and
               records its results in the log, as moving on to the next agenda item does.
             </p>
             <p className={PARAGRAPH}>

@@ -74,7 +74,7 @@ export function AdminPanel() {
 
   return (
     <div className="mt-8">
-      <h2 className={`mb-3 ${sectionHeading}`}>Active Meetings</h2>
+      <h2 className={`mb-3 ${sectionHeading}`}>Active meetings</h2>
 
       {meetings.length === 0 ? (
         <p className="text-sm text-stone-600 dark:text-stone-300 italic">
@@ -87,8 +87,8 @@ export function AdminPanel() {
               <tr className="border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-left">
                 <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Meeting ID</th>
                 <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Created</th>
-                <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Last Connection</th>
-                <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Last Activity</th>
+                <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Last connection</th>
+                <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Last activity</th>
                 <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Participants</th>
                 <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400"></th>
               </tr>
@@ -164,7 +164,7 @@ export function AdminPanel() {
 
       <ConfirmDialog
         open={deleteConfirm !== null}
-        title="Delete Meeting"
+        title="Delete meeting"
         body={
           <>
             Are you sure you want to delete meeting <strong>{deleteId}</strong>? This will disconnect all participants

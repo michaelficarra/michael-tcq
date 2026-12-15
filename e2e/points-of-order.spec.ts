@@ -49,10 +49,10 @@ function linesOverQueue(page: Page): Locator {
 
 /** Put `count` topics in the queue at once. */
 async function fillQueue(page: Page, count: number) {
-  await chooseFromQueueMenu(page, 'Restore Queue');
+  await chooseFromQueueMenu(page, 'Restore queue');
   const lines = Array.from({ length: count }, (_, i) => `New Topic: Point number ${i + 1}`);
   await page.getByLabel(/Paste queue items/).fill(lines.join('\n'));
-  await page.getByRole('button', { name: 'Add to Queue' }).click();
+  await page.getByRole('button', { name: 'Add to queue' }).click();
   await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(count);
 }
 
@@ -176,7 +176,7 @@ test.describe('Points of order', () => {
 
     for (const control of [
       page.getByRole('button', { name: 'Save', exact: true }),
-      chairDock(page).getByRole('button', { name: 'Next Speaker' }),
+      chairDock(page).getByRole('button', { name: 'Next speaker' }),
     ]) {
       await expect(control).toBeInViewport({ ratio: 1 });
     }
@@ -202,7 +202,7 @@ test.describe('Points of order', () => {
   test('a chair deals with one while the speaker carries on', async ({ page, browser }) => {
     const meetingId = await createStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'The topic');
-    await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+    await chairDock(page).getByRole('button', { name: 'Next speaker' }).click();
     const speaking = queueSection(page, 'Speaking');
     await expect(speaking).toContainText('The topic');
 
@@ -309,7 +309,7 @@ test.describe('Points of order', () => {
     await expect(queueSection(page, 'Speaking')).toContainText('Introducing');
     await stillUp();
     await addQueueEntry(page, 'New Topic', 'The topic');
-    await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+    await chairDock(page).getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('The topic');
     await stillUp();
     await advanceAgenda(page);
@@ -378,7 +378,7 @@ test.describe('Points of order', () => {
 
   test('anyone can raise one while the queue is closed', async ({ page }) => {
     await createStartedMeeting(page);
-    await chooseFromQueueMenu(page, 'Close Queue');
+    await chooseFromQueueMenu(page, 'Close queue');
     await expect(chairDock(page).getByRole('button', { name: 'Queue: closed' })).toBeVisible();
     await switchUser(page, 'bob');
     await goToQueueTab(page);

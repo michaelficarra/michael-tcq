@@ -135,18 +135,18 @@ test.describe('Joining a Meeting', () => {
 });
 
 test.describe('Meeting Flow', () => {
-  test('before the meeting starts, the queue view says so, and chairs see a "Start Meeting" button', async ({
+  test('before the meeting starts, the queue view says so, and chairs see a "Start meeting" button', async ({
     page,
   }) => {
     await createMeeting(page);
 
-    // Add an agenda item so the Start Meeting button appears
+    // Add an agenda item so the Start meeting button appears
     await goToAgendaTab(page);
     await addAgendaItem(page, 'First Topic', 'admin');
     await goToQueueTab(page);
 
     await expect(page.getByRole('heading', { name: 'This meeting hasn’t started' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Start Meeting' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start meeting' })).toBeVisible();
   });
 
   test('before the meeting starts, participants read who starts it, and what comes first', async ({ page }) => {
@@ -178,7 +178,7 @@ test.describe('Meeting Flow', () => {
     await expect(page.getByText('No agenda yet')).toBeVisible();
     await expect(page.getByText('Add agenda items, then start the meeting.')).toBeVisible();
     await expect(page.getByText('Nobody speaking yet')).not.toBeVisible();
-    await expect(page.getByRole('button', { name: 'Start Meeting' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Start meeting' })).toHaveCount(0);
 
     // The link takes the chair to the Agenda tab, from which they import one.
     await page.getByRole('link', { name: 'Go to Agenda' }).click();
@@ -192,7 +192,7 @@ test.describe('Meeting Flow', () => {
     await page.goBack();
     await expect(page.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'This meeting hasn’t started' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Start Meeting' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start meeting' })).toBeVisible();
   });
 
   test('before the agenda has an item, participants read that the chairs are preparing it', async ({ page }) => {
@@ -209,7 +209,7 @@ test.describe('Meeting Flow', () => {
     await expect(page.getByRole('region', { name: 'Start the agenda' })).toHaveCount(0);
   });
 
-  test('"Start Meeting" asks first, naming the item it starts on, and cancelling leaves the meeting unstarted', async ({
+  test('"Start meeting" asks first, naming the item it starts on, and cancelling leaves the meeting unstarted', async ({
     page,
   }) => {
     await createMeeting(page);
@@ -231,20 +231,20 @@ test.describe('Meeting Flow', () => {
     await expect(page.getByRole('heading', { name: 'This meeting hasn’t started' })).toBeVisible();
   });
 
-  test('"Start Meeting", once confirmed, advances to the first agenda item', async ({ page }) => {
+  test('"Start meeting", once confirmed, advances to the first agenda item', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Opening Remarks', 'admin');
     await startMeeting(page);
 
     // The current agenda item should appear in the Queue panel's Agenda
-    // Item section. Scope the assertion because the Agenda panel (always
+    // item section. Scope the assertion because the Agenda panel (always
     // rendered) also contains the item name.
     const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
-    await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('Opening Remarks');
+    await expect(queuePanel.getByRole('region', { name: 'Agenda item' })).toContainText('Opening Remarks');
   });
 
-  test('"Next Agenda Item" advances to the next item', async ({ page }) => {
+  test('"Next agenda item" advances to the next item', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Item One', 'admin');
@@ -254,7 +254,7 @@ test.describe('Meeting Flow', () => {
     await advanceAgenda(page);
 
     const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
-    await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('Item Two');
+    await expect(queuePanel.getByRole('region', { name: 'Agenda item' })).toContainText('Item Two');
   });
 
   test('items added to a concluded meeting wait for a chair to resume it', async ({ browser, page }) => {
@@ -272,16 +272,16 @@ test.describe('Meeting Flow', () => {
       const agenda = page.getByRole('tabpanel', { name: 'Agenda' });
       await expect(agenda.getByText(/^Paused since /)).toBeVisible();
       await expect(agenda.getByText('Now', { exact: true })).toHaveCount(0);
-      await expect(chairDock(page).getByRole('button')).toHaveText(['Resume Meeting']);
+      await expect(chairDock(page).getByRole('button')).toHaveText(['Resume meeting']);
       await expect(chairDock(page)).toContainText('Follow-up');
       const paused = bob.getByRole('region', { name: 'This meeting is paused' });
       await expect(paused).toContainText('A chair will resume the meeting.');
       await expect(paused).toContainText('Follow-up');
 
       await resumeMeeting(page);
-      const current = bob.getByRole('tabpanel', { name: 'Queue' }).getByRole('region', { name: 'Agenda Item' });
+      const current = bob.getByRole('tabpanel', { name: 'Queue' }).getByRole('region', { name: 'Agenda item' });
       await expect(current).toContainText('Follow-up');
-      await expect(chairDock(page).getByRole('button', { name: 'Next Agenda Item' })).toBeVisible();
+      await expect(chairDock(page).getByRole('button', { name: 'Next agenda item' })).toBeVisible();
     } finally {
       await second.context.close();
     }
@@ -455,8 +455,8 @@ test.describe('Navigation', () => {
       expect(await strip.boundingBox()).toEqual(before);
     }
 
-    // Whom Next Speaker calls from the Log is named there too.
-    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    // Whom Next speaker calls from the Log is named there too.
+    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next speaker' });
     await nextSpeaker.click();
     await expect(queueSection(page, 'Speaking')).toContainText('A point to discuss');
     await expect(page.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');

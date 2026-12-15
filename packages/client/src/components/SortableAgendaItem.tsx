@@ -343,7 +343,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
       )}
 
       {/* Delete is left out for the current agenda item: discussion is in
-          progress, and the chair must advance off it (Next Agenda Item)
+          progress, and the chair must advance off it (Next agenda item)
           before it can be removed. The server enforces the same rule. */}
       {isChair && (
         <RowMenu

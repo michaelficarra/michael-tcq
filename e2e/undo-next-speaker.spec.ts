@@ -30,9 +30,9 @@ const entries = (page: Page) => page.getByRole('list', { name: 'Queued speakers'
 const undoToast = (page: Page) => page.getByRole('status').filter({ hasText: /^Queue advanced to/ });
 const press = (page: Page, key: string) => page.locator('body').press(key);
 
-/** Click Next Speaker, and wait for the entry with `topic` to take the floor. */
+/** Click Next speaker, and wait for the entry with `topic` to take the floor. */
 async function callNext(page: Page, topic: string) {
-  const button = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+  const button = chairDock(page).getByRole('button', { name: 'Next speaker' });
   // It's disabled for a moment after each use, and after others' changes.
   await expect(button).toBeEnabled({ timeout: 5_000 });
   await button.click();
@@ -76,7 +76,7 @@ test.describe('Undoing Next Speaker', () => {
     await undoToast(page).getByRole('button', { name: 'Dismiss notification' }).click();
     await expect(undoToast(page)).toHaveCount(0);
 
-    // From another tab too, as Next Speaker's own shortcut works.
+    // From another tab too, as Next speaker's own shortcut works.
     await goToAgendaTab(page);
     await press(page, 'u');
     await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
@@ -94,7 +94,7 @@ test.describe('Undoing Next Speaker', () => {
   test('says why it can do nothing once the agenda has advanced', async ({ page }) => {
     await setUpDiscussion(page);
     await advanceAgenda(page);
-    await expect(queueSection(page, 'Agenda Item')).toContainText('Item 2');
+    await expect(queueSection(page, 'Agenda item')).toContainText('Item 2');
     await expect(undoToast(page)).toHaveCount(0);
 
     await press(page, 'u');
@@ -103,7 +103,7 @@ test.describe('Undoing Next Speaker', () => {
 
   test('names whose turn ended when there was nobody to call', async ({ page }) => {
     await setUpDiscussion(page);
-    const button = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    const button = chairDock(page).getByRole('button', { name: 'Next speaker' });
     await expect(button).toBeEnabled({ timeout: 5_000 });
     await button.click();
     await expect(page.getByText('Nobody speaking yet')).toBeVisible();
@@ -123,10 +123,10 @@ test.describe('Undoing Next Speaker', () => {
     await expect(undo.getByText('U', { exact: true })).toBeHidden();
   });
 
-  test('keyboard focus stays on Next Speaker, and goes back to it from the toast', async ({ page }) => {
+  test('keyboard focus stays on Next speaker, and goes back to it from the toast', async ({ page }) => {
     await setUpDiscussion(page);
     await addQueueEntry(page, 'New Topic', 'Called by mistake');
-    const button = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    const button = chairDock(page).getByRole('button', { name: 'Next speaker' });
     await expect(button).toBeEnabled({ timeout: 5_000 });
     await button.focus();
     await page.keyboard.press('Enter');
@@ -236,7 +236,7 @@ test.describe('Undoing Next Speaker', () => {
       await expect(turns).toContainText(['Current topic', 'Called by mistake']);
 
       await undoToast(page).getByRole('button', { name: 'Undo' }).click();
-      const undone = ['Current topic', 'Called by mistake', /Next Speaker undone by\s*Admin/, 'Current topic'];
+      const undone = ['Current topic', 'Called by mistake', /Next speaker undone by\s*Admin/, 'Current topic'];
       await expect(turns).toContainText(undone);
 
       // Called again, on purpose this time.

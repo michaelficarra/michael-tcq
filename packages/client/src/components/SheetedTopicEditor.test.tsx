@@ -423,10 +423,10 @@ describe('the topic sheet, on phones', () => {
   // An open modal on a hidden tab would leave nothing on the page to press.
   it('waits for a dialog that is already open, such as that for requesting a poll, to close', () => {
     const { show } = open(meetingWith([]));
-    fireEvent.click(screen.getByRole('button', { name: 'Request Poll' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Request poll' }));
     const request = screen.getByRole<HTMLDialogElement>('dialog', { name: 'Request poll' });
 
-    // As when undoing Next Speaker puts a new entry back in the queue.
+    // As when undoing Next speaker puts a new entry back in the queue.
     show(meetingWith([NEW_ENTRY]));
     expect(screen.getAllByRole('dialog')).toEqual([request]);
 

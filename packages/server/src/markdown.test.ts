@@ -286,7 +286,7 @@ describe('sanitiseBlockMarkdown — HTML closing-tag pairing', () => {
 describe('sanitiseInlineMarkdown — keeps the author’s text as typed', () => {
   // Re-serialising the parsed tree would backslash-escape markdown-significant
   // characters in plain text and renormalise emphasis delimiters, which an
-  // edit form, Copy Queue, and the log export would all show as `\` escapes
+  // edit form, Copy queue, and the log export would all show as `\` escapes
   // the author never typed. (Block fields are re-serialised regardless; see
   // the sparse-table cost tests below.)
   const untouchedInline: Array<[string, string]> = [

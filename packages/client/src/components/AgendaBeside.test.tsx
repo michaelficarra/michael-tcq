@@ -91,7 +91,7 @@ describe('AgendaBeside', () => {
     expect(within(row('Item b')).getByLabelText('Duration: 20m')).toBeInTheDocument();
     expect(within(row('Item b')).queryByText('Alice')).not.toBeInTheDocument();
 
-    const current = within(row('Item c')).getByRole('region', { name: 'Agenda Item' });
+    const current = within(row('Item c')).getByRole('region', { name: 'Agenda item' });
     expect(current).toHaveTextContent('Now');
     expect(current).toHaveTextContent('Alice');
     expect(current).toHaveTextContent('of 30m');

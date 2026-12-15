@@ -42,7 +42,7 @@ describe('AgendaForm', () => {
   it('renders all form fields', () => {
     renderForm();
 
-    expect(screen.getByLabelText('Agenda Item Name')).toBeInTheDocument();
+    expect(screen.getByLabelText('Agenda item name')).toBeInTheDocument();
     expect(screen.getByLabelText('Presenters')).toBeInTheDocument();
     expect(screen.getByLabelText('Estimate')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create' })).toBeInTheDocument();
@@ -60,7 +60,7 @@ describe('AgendaForm', () => {
 
   it('focuses the name input on mount', () => {
     renderForm();
-    expect(screen.getByLabelText('Agenda Item Name')).toHaveFocus();
+    expect(screen.getByLabelText('Agenda item name')).toHaveFocus();
   });
 
   it('places the new item after the entry it was opened after, or first', () => {
@@ -74,7 +74,7 @@ describe('AgendaForm', () => {
         () => {},
         afterId,
       );
-      fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Placed' } });
+      fireEvent.change(screen.getByLabelText('Agenda item name'), { target: { value: 'Placed' } });
       fireEvent.click(screen.getByRole('button', { name: 'Create' }));
       expect(emit).toHaveBeenLastCalledWith('agenda:add', expect.objectContaining({ name: 'Placed', afterId }));
       unmount();
@@ -85,7 +85,7 @@ describe('AgendaForm', () => {
     const emit = vi.fn();
     renderForm(answeringSocket(emit));
 
-    fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Appended' } });
+    fireEvent.change(screen.getByLabelText('Agenda item name'), { target: { value: 'Appended' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     expect(emit.mock.calls[0][1]).not.toHaveProperty('afterId');
@@ -95,7 +95,7 @@ describe('AgendaForm', () => {
     const emit = vi.fn();
     renderForm(answeringSocket(emit));
 
-    fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Two presenters' } });
+    fireEvent.change(screen.getByLabelText('Agenda item name'), { target: { value: 'Two presenters' } });
     const presenters = screen.getByLabelText('Presenters');
     fireEvent.change(presenters, { target: { value: 'bob' } });
     fireEvent.keyDown(presenters, { key: 'Enter' });
@@ -109,7 +109,7 @@ describe('AgendaForm', () => {
     const onCancel = vi.fn();
     renderForm(null, onCancel);
 
-    fireEvent.keyDown(screen.getByLabelText('Agenda Item Name'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByLabelText('Agenda item name'), { key: 'Escape' });
     expect(onCancel).toHaveBeenCalled();
   });
 
@@ -150,7 +150,7 @@ describe('AgendaForm', () => {
     renderForm(mockSocket, () => {}, onSubmit);
 
     // Fill in the name
-    fireEvent.change(screen.getByLabelText('Agenda Item Name'), {
+    fireEvent.change(screen.getByLabelText('Agenda item name'), {
       target: { value: 'Test Item' },
     });
 
@@ -185,7 +185,7 @@ describe('AgendaForm', () => {
 
     renderForm(mockSocket);
 
-    fireEvent.change(screen.getByLabelText('Agenda Item Name'), {
+    fireEvent.change(screen.getByLabelText('Agenda item name'), {
       target: { value: 'Item' },
     });
 
@@ -210,7 +210,7 @@ describe('AgendaForm', () => {
 
     renderForm(mockSocket);
 
-    fireEvent.change(screen.getByLabelText('Agenda Item Name'), {
+    fireEvent.change(screen.getByLabelText('Agenda item name'), {
       target: { value: 'No estimate' },
     });
 
@@ -236,7 +236,7 @@ describe('AgendaForm', () => {
 
     renderForm(mockSocket, () => {}, onSubmit);
 
-    fireEvent.change(screen.getByLabelText('Agenda Item Name'), {
+    fireEvent.change(screen.getByLabelText('Agenda item name'), {
       target: { value: 'Open floor' },
     });
 

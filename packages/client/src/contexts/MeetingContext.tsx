@@ -53,7 +53,7 @@ export interface MeetingContextState {
   /**
    * The ids of the queue entries added in this window, whose topics are
    * written here, and not in any other window that the user has open. Those
-   * of entries that have gone are kept, as undoing Next Speaker can bring one
+   * of entries that have gone are kept, as undoing Next speaker can bring one
    * back. Those of the points of order raised in it are here too, for the same
    * reason. They outlast a refresh of the page (see `lib/addedHere`), and so
    * may include those of somebody who was signed in here before.

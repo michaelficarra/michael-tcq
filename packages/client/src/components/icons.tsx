@@ -170,7 +170,7 @@ export function EllipsisHorizontalIcon({ className = 'w-5 h-5' }: IconProps) {
   );
 }
 
-/** Bars of a chart, marking the running poll's bar (`PollSummary`) and Request Poll (`SpeakerControls`). */
+/** Bars of a chart, marking the running poll's bar (`PollSummary`) and Request poll (`SpeakerControls`). */
 export function ChartBarIcon({ className = 'w-5 h-5' }: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={className}>

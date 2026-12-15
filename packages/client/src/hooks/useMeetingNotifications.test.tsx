@@ -644,7 +644,7 @@ describe('useMeetingNotifications', () => {
     expect(bodies()).toEqual(['Bob · Point p1', 'Bob · Point p3']);
   });
 
-  // Undoing Next Speaker returns the current speaker's entry to the queue.
+  // Undoing Next speaker returns the current speaker's entry to the queue.
   it('does not fire for a clarifying question returned to the queue, which everyone has already heard about', () => {
     seedPreferences({ enabled: true });
     const topic = {

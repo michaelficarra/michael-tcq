@@ -114,7 +114,7 @@ function meetingPageTree(hash: string) {
   );
 }
 
-/** A queue holding a topic of the chair's, so that Next Speaker has someone to call. */
+/** A queue holding a topic of the chair's, so that Next speaker has someone to call. */
 const ONE_QUEUED: MeetingState['queue'] = {
   entries: { q1: { id: 'q1', type: 'topic', topic: 'A point', userId: asUserKey('github:alice') } },
   orderedIds: ['q1'],
@@ -399,7 +399,7 @@ describe('MeetingPage tab–hash sync', () => {
       renderMeetingPage('#queue');
       expect(panel()).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Show the agenda' })).not.toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Agenda Item' })).toHaveTextContent('Iterator helpers');
+      expect(screen.getByRole('region', { name: 'Agenda item' })).toHaveTextContent('Iterator helpers');
     });
 
     it('opens and closes with A, on the Queue tab alone', () => {
@@ -446,7 +446,7 @@ describe('MeetingPage tab–hash sync', () => {
       act(() => void fireEvent.keyDown(document, { key: 'f' }));
       expect(panel()).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /the agenda$/ })).not.toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Agenda Item' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Agenda item' })).toBeInTheDocument();
     });
 
     it.each<[string, Partial<MeetingState>]>([
@@ -888,7 +888,7 @@ describe('MeetingPage queue actions on another tab', () => {
         fireEvent.click(screen.getByRole('menuitem', { name: /I agree/ }));
       },
     ],
-    ['Next Speaker', 'queue:next', () => fireEvent.keyDown(document, { key: 's' })],
+    ['Next speaker', 'queue:next', () => fireEvent.keyDown(document, { key: 's' })],
     ['undoing it', 'queue:undoNext', () => fireEvent.keyDown(document, { key: 'u' })],
   ])('says so if the server never answers %s', (_name, event, send) => {
     localStorage.setItem(

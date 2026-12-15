@@ -166,7 +166,7 @@ describe('PresentedQueue', () => {
   it('leaves an empty queue unsaid while no agenda item is current, but keeps the connection status', () => {
     renderQueue([], { current: { topicSpeakers: [] } });
     expect(screen.queryByText('The queue is empty.')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Speaker Queue' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Speaker queue' })).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('Live');
   });
 
