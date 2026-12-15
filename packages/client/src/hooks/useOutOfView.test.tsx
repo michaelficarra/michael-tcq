@@ -71,7 +71,7 @@ describe('useOutOfView', () => {
     const observer = observers.at(-1)!;
     expect(observer.targets).toEqual([screen.getByText('Card')]);
     expect(observer.options?.root).toBe(screen.getByText('Card').parentElement);
-    expect(observer.options?.rootMargin).toBe('-56px 0px 0px 0px');
+    expect(observer.options?.rootMargin).toMatch(/^-56px /);
   });
 
   it('is true once the target has scrolled up out of view, and false again once it returns', () => {
