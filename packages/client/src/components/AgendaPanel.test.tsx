@@ -124,12 +124,15 @@ function requests(fetchMock: Mock<typeof fetch>) {
   return fetchMock.mock.calls.map(([endpoint, init]) => [endpoint, JSON.parse(init!.body as string)]);
 }
 
-/** Choose a file holding `entries` to import. Returns its text. */
-async function chooseFile(entries: object[]): Promise<string> {
+/**
+ * Choose a file holding `entries` to import. Returns its text. `field` is the
+ * one that the file picker was opened from, if it was opened earlier.
+ */
+async function chooseFile(entries: object[], field = screen.getByLabelText('Agenda file')): Promise<string> {
   const source = JSON.stringify(entries);
   const file = new File([source], 'agenda.json', { type: 'application/json' });
   await act(async () => {
-    fireEvent.change(screen.getByLabelText('Agenda file'), { target: { files: [file] } });
+    fireEvent.change(field, { target: { files: [file] } });
   });
   // Reading the file takes a moment.
   await act(async () => {});
@@ -2617,6 +2620,27 @@ describe('AgendaPanel', () => {
       const fetchMock = stubFetch(async () => Response.json({ entries: [{ type: 'topic', name: 'Imported' }] }));
       renderAgenda(chairedMeeting(), chairUser);
       const source = await chooseFile([{ type: 'topic', name: 'Imported' }]);
+
+      expect(requests(fetchMock)).toEqual([['/api/meetings/meet-123/read-agenda-file', { source }]]);
+      expect(importDialog()).toBeInTheDocument();
+    });
+
+    it('reads a file chosen after somebody else adds the first entry', async () => {
+      const fetchMock = stubFetch(async () => Response.json({ entries: [{ type: 'topic', name: 'Imported' }] }));
+      const { rerender } = renderAgenda(chairedMeeting(), chairUser);
+      const field = screen.getByLabelText('Agenda file');
+
+      rerender(
+        <TestMeetingProvider
+          meeting={chairedMeeting([{ kind: 'item', id: '1', name: 'Existing', presenterIds: [] }])}
+          user={chairUser}
+        >
+          <SocketContext value={null}>
+            <AgendaPanel />
+          </SocketContext>
+        </TestMeetingProvider>,
+      );
+      const source = await chooseFile([{ type: 'topic', name: 'Imported' }], field);
 
       expect(requests(fetchMock)).toEqual([['/api/meetings/meet-123/read-agenda-file', { source }]]);
       expect(importDialog()).toBeInTheDocument();
