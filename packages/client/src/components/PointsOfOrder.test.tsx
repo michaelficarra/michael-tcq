@@ -558,6 +558,38 @@ describe('what screen readers are told', () => {
   });
 });
 
+// The server then sends one only to the chairs and whoever raised it.
+describe('once the meeting has concluded', () => {
+  const overrides = { current: { topicSpeakers: [], startedAt: '2026-01-01T00:00:00.000Z' } };
+  const NOTE = 'Only the chairs see this';
+
+  it.each(EVERY_TAB)('says who sees it, to its raiser and to the chairs, on the %s tab', (tab) => {
+    const { show } = open([NO_SOUND], { tab, overrides, user: alice });
+    expect(rows()[0]).toHaveTextContent(NOTE);
+    expect(buttonsIn()).toEqual(['Edit', 'Withdraw']);
+    show({ user: chair });
+    expect(rows()[0]).toHaveTextContent(NOTE);
+
+    // Everyone does once the meeting resumes.
+    show({ overrides: {} });
+    expect(rows()[0]).toHaveTextContent('No sound');
+    expect(rows()[0]).not.toHaveTextContent(NOTE);
+  });
+
+  it.each(EVERY_TAB)('isn’t put on a screen that the meeting is presented on, with the %s tab open', (tab) => {
+    const { show } = open([NO_SOUND], { tab, overrides, user: chair, presenting: true });
+    expect(screen.queryByText('No sound')).not.toBeInTheDocument();
+    show({ presenting: false });
+    expect(rows()[0]).toHaveTextContent('No sound');
+  });
+
+  it('says in a phone’s sheet that the chairs can see it, rather than the meeting', () => {
+    restorePhone = matchPhone(true);
+    open([UNWRITTEN], { overrides, user: alice });
+    expect(field()).toHaveAccessibleDescription('The chairs can see that you’ve raised one.');
+  });
+});
+
 describe('while the meeting is presented', () => {
   it.each(['queue', 'agenda'] as const)('heads the %s tab with the card, with nothing to press', (tab) => {
     open([{ ...NO_SOUND, supporters: [userKey(bob)] }], { tab, presenting: true, user: chair });

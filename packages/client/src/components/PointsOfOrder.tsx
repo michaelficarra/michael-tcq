@@ -15,6 +15,10 @@
  * in that line, except on phones, where it is in a sheet (see
  * `PointsOfOrderContext`). The raiser can then edit it, or withdraw it. A chair
  * takes one down with Done once it has been dealt with, their own included.
+ *
+ * Once the meeting has concluded, only the chairs and whoever raised one are
+ * sent it, and the card and the lines say so to them. They aren't drawn then
+ * while the meeting is presented, as a room full of people would see them.
  */
 
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
@@ -46,6 +50,9 @@ const MAX_LISTED = 3;
 const LINE_HEIGHT_PX = 44;
 const PHONE_LINE_HEIGHT_PX = 52;
 const MORE_LINE_HEIGHT_PX = 32;
+
+/** Said to everyone who sees a point of order once the meeting has concluded, so that its raiser knows who reads it. */
+const CHAIRS_ONLY_NOTE = 'Only the chairs see this';
 
 /** How tall the lines for `count` points of order are, in CSS pixels. */
 // eslint-disable-next-line react-refresh/only-export-components
@@ -160,6 +167,20 @@ function WritingDots({ point }: { point: PointOfOrder }) {
  */
 const PRESENTED_REASON_LINES = ['line-clamp-3', 'line-clamp-2', 'line-clamp-1'];
 
+/** Something else about a point of order, after a dot. */
+function Detail({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <span className={`text-xs ${className}`}>
+      <span aria-hidden="true" className="mr-1.5 text-stone-400 dark:text-stone-500">
+        ·
+      </span>
+      {children}
+    </span>
+  );
+}
+
+const CARD_DETAIL = 'ml-1.5 text-stone-600 dark:text-stone-300';
+
 interface CardRowProps {
   point: PointOfOrder;
   /** How many points of order are listed, if the meeting is being presented. */
@@ -170,7 +191,7 @@ interface CardRowProps {
 function CardRow({ point, presentedAmong }: CardRowProps) {
   const presenting = presentedAmong !== undefined;
   const { meeting, user } = useMeetingState();
-  const { writingId, writesInSheet, write, holdWhatMoved } = usePointsOfOrder();
+  const { chairsOnly, writingId, writesInSheet, write, holdWhatMoved } = usePointsOfOrder();
   const rowRef = useRef<HTMLLIElement>(null);
 
   // A reason takes up as many lines as it needs, so writing or rewording one
@@ -214,12 +235,10 @@ function CardRow({ point, presentedAmong }: CardRowProps) {
           <UserAvatar user={raiser} size={spacing(4)} />
           <UserName user={raiser} markSize={spacing(4)} className="ml-1.5" organisationClassName="max-sm:hidden" />
           <Support point={point} readOnly={presenting} className="ml-1.5" />
-          <span className="ml-1.5 text-xs text-stone-600 dark:text-stone-300">
-            <span aria-hidden="true" className="mr-1.5 text-stone-400 dark:text-stone-500">
-              ·
-            </span>
+          <Detail className={CARD_DETAIL}>
             <RelativeTime timestamp={point.raisedAt} />
-          </span>
+          </Detail>
+          {chairsOnly && <Detail className={CARD_DETAIL}>{CHAIRS_ONLY_NOTE}</Detail>}
         </div>
       </div>
       {!presenting && <Actions point={point} onEdit={write} />}
@@ -237,11 +256,11 @@ function CardRow({ point, presentedAmong }: CardRowProps) {
  */
 export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean }) {
   const { meeting, user } = useMeetingState();
-  const { points } = usePointsOfOrder();
+  const { points, chairsOnly } = usePointsOfOrder();
   // A hidden tab can still be rendered, and the field is wherever is in sight.
   const tabHidden = useTabHidden();
   const headingId = useId();
-  if (!meeting || points.length === 0 || (tabHidden && !presenting)) return null;
+  if (!meeting || points.length === 0 || (presenting ? chairsOnly : tabHidden)) return null;
 
   const listed = presenting ? listedOf(points, user) : points;
   return (
@@ -303,7 +322,7 @@ function Line({
   children,
 }: LineProps) {
   const { meeting } = useMeetingState();
-  const { writingId, writesInSheet } = usePointsOfOrder();
+  const { chairsOnly, writingId, writesInSheet } = usePointsOfOrder();
   if (!meeting) return null;
   const raiser = meeting.users[point.userId];
   const writing = editable && point.id === writingId && !writesInSheet;
@@ -351,6 +370,12 @@ function Line({
               <>
                 <span className="min-w-0 truncate">{reason}</span>
                 <Support point={point} readOnly={readOnly} tabIndex={tabIndex} className="shrink-0" />
+                {/* It gives way to the reason, as the footer says who will see one too. */}
+                {chairsOnly && (
+                  <Detail className="shrink-0 text-red-800 @max-5xl:hidden dark:text-red-200">
+                    {CHAIRS_ONLY_NOTE}
+                  </Detail>
+                )}
               </>
             )}
           </span>
@@ -401,8 +426,8 @@ interface PointOfOrderLinesProps {
  */
 export function PointOfOrderLines({ phone, presenting }: PointOfOrderLinesProps) {
   const { meeting, user } = useMeetingState();
-  const { points, write } = usePointsOfOrder();
-  if (!meeting || points.length === 0) return null;
+  const { points, chairsOnly, write } = usePointsOfOrder();
+  if (!meeting || points.length === 0 || (presenting && chairsOnly)) return null;
 
   const listed = listedOf(points, user);
   const unlisted = points.length - listed.length;

@@ -8,6 +8,7 @@ import type {
   ForViewer,
   LogEntry,
   MeetingDeltas,
+  PointOfOrder,
   PollRequest,
   PollRequestedEvent,
   PollRequestRemovedEvent,
@@ -16,6 +17,7 @@ import type {
   User,
   UserKey,
   MeetingState,
+  VisiblePointsOfOrderDelta,
 } from '@tcq/shared';
 import { toPlainUser, type SessionUser } from './session.js';
 import {
@@ -277,9 +279,11 @@ export function emitFullState(
 ): void {
   const meeting = meetingManager.get(meetingId);
   if (meeting) {
-    if (meeting.pollRequests && meeting.pollRequests.length > 0) {
+    const { pollRequests = [], pointsOfOrder = [], current } = meeting;
+    if (pollRequests.length > 0 || (pointsOfOrder.length > 0 && meetingConcluded(current))) {
       // Pending poll requests make the snapshot viewer-specific (only
-      // chairs and each requester see them), so emit per socket.
+      // chairs and each requester see them), as do points of order once the
+      // meeting has concluded, so emit per socket.
       for (const s of roomSockets(io, meetingId)) {
         s.emit('state', decorateMeetingForClient(meeting, appSettings, getSocketUser(s)));
       }
@@ -333,41 +337,133 @@ export function broadcastPremiumChange(
   }
 }
 
+/** The changes to a single point of order, which not everyone may be able to see. */
+type PointOfOrderEventName = Extract<DeltaEventName, `pointOfOrder:${string}`>;
+
+/** What every delta carries, whatever the change. */
+type Envelope = Pick<MeetingDeltas[DeltaEventName], 'version' | 'lastActivityTime' | 'users'>;
+
+/** What the sender of a delta gives: all but what every delta carries. */
+type DeltaPayload<E extends DeltaEventName> = Omit<MeetingDeltas[E], keyof Envelope>;
+
+interface DeltaOptions {
+  /**
+   * Whether the change counts as activity in the meeting, for the retention
+   * sweep. It does unless somebody has only come or gone.
+   */
+  isActivity?: boolean;
+}
+
 /**
- * Emit a versioned state-mutation delta to every socket in a meeting's
- * room. Handles the per-meeting version bump and short-circuits if the
- * meeting has been removed in the time between the handler starting
- * and reaching the emit.
+ * Number the next change to a meeting, and make what its delta carries besides
+ * the change itself. Every client must then be sent a delta with that version,
+ * or it will ask for the whole meeting again. Returns null if the meeting has
+ * been removed in the time between the handler starting and reaching the emit.
  *
  * Every delta reports a change someone made to the meeting, so this is
  * also where those changes are recorded as activity for the retention
  * sweep (`MeetingManager.recordActivity`), and clients are told when that
- * was, unless `isActivity` says that this one isn't, as when somebody has
- * only come or gone.
+ * was, unless `isActivity` says that this one isn't.
  */
-function emitDelta<E extends DeltaEventName>(
+function nextEnvelope(
+  meetingManager: MeetingManager,
+  appSettings: AppSettingsManager,
+  meetingId: string,
+  { isActivity = true }: DeltaOptions,
+): Envelope | null {
+  const meeting = meetingManager.get(meetingId);
+  const version = meetingManager.bumpVersion(meetingId);
+  if (!meeting || version === null) return null;
+  if (isActivity) meetingManager.recordActivity(meetingId);
+  const activity = isActivity ? { lastActivityTime: meeting.operational.lastActivityTime } : {};
+  const unsent = takeUnsentUsers(meeting);
+  const users = unsent.length > 0 ? { users: usersRecordFor(unsent, appSettings) } : {};
+  return { ...users, ...activity, version };
+}
+
+/**
+ * Emit a versioned state-mutation delta to every socket in a meeting's
+ * room. A change to a point of order goes through `emitPointOfOrderDelta`
+ * instead.
+ */
+function emitDelta<E extends Exclude<DeltaEventName, PointOfOrderEventName>>(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
   meetingManager: MeetingManager,
   appSettings: AppSettingsManager,
   meetingId: string,
   event: E,
-  payload: Omit<MeetingDeltas[E], 'version' | 'lastActivityTime' | 'users'>,
-  { isActivity = true }: { isActivity?: boolean } = {},
+  payload: DeltaPayload<E>,
+  options: DeltaOptions = {},
 ): void {
-  const meeting = meetingManager.get(meetingId);
-  const version = meetingManager.bumpVersion(meetingId);
-  if (!meeting || version === null) return;
-  if (isActivity) meetingManager.recordActivity(meetingId);
-  const activity = isActivity ? { lastActivityTime: meeting.operational.lastActivityTime } : {};
-  const unsent = takeUnsentUsers(meeting);
-  const users = unsent.length > 0 ? { users: usersRecordFor(unsent, appSettings) } : {};
+  const envelope = nextEnvelope(meetingManager, appSettings, meetingId, options);
+  if (!envelope) return;
   // Socket.IO's typed `emit` resolves to a per-event signature derived
   // from `ServerToClientEvents[E]`, and TypeScript can't reconcile that
   // with a generic `E`. The public `payload` type above
   // still gives the call site full type safety; we route through `any`
   // only at the emit boundary.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (io.to(meetingId).emit as (event: E, payload: any) => void)(event, { ...payload, ...users, ...activity, version });
+  (io.to(meetingId).emit as (event: E, payload: any) => void)(event, { ...payload, ...envelope });
+}
+
+/**
+ * Emit a versioned delta about `point`, as `emitDelta` does for every other
+ * change. Once the meeting has concluded, only those who may see the point of
+ * order are sent it, and everyone else gets `pointsOfOrder:visible`, which
+ * tells them nothing but keeps their version in step.
+ */
+function emitPointOfOrderDelta<E extends PointOfOrderEventName>(
+  io: Server<ClientToServerEvents, ServerToClientEvents>,
+  meetingManager: MeetingManager,
+  appSettings: AppSettingsManager,
+  meetingId: string,
+  point: PointOfOrder,
+  event: E,
+  payload: DeltaPayload<E>,
+  options: DeltaOptions = {},
+): void {
+  const meeting = meetingManager.get(meetingId);
+  const envelope = nextEnvelope(meetingManager, appSettings, meetingId, options);
+  if (!meeting || !envelope) return;
+  const delta = { ...payload, ...envelope };
+  // As in `emitDelta`.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Emit = (event: E, payload: any) => void;
+  if (!meetingConcluded(meeting.current)) {
+    (io.to(meetingId).emit as Emit)(event, delta);
+    return;
+  }
+  for (const s of roomSockets(io, meetingId)) {
+    const viewer = getSocketUser(s);
+    if (canSeePointOfOrder(point, meeting, viewer)) (s.emit as Emit)(event, delta);
+    else s.emit('pointsOfOrder:visible', visiblePointsOfOrder(meeting, viewer, envelope));
+  }
+}
+
+/**
+ * Send everyone the points of order that they may see now that the meeting has
+ * concluded, which hides them from most people, or has resumed, which shows
+ * them again. Nothing is sent if none are up.
+ *
+ * Call this before the delta that concludes the meeting, but after one that
+ * resumes it. No page then has a concluded meeting with a point of order that
+ * its viewer can't see, which it would say only the chairs see.
+ *
+ * This rather than a fresh `state`, which would also take away the results of
+ * a poll that closed as the meeting concluded (see the client's `closedPoll`).
+ */
+function emitVisiblePointsOfOrder(
+  io: Server<ClientToServerEvents, ServerToClientEvents>,
+  meetingManager: MeetingManager,
+  appSettings: AppSettingsManager,
+  meeting: MeetingState,
+): void {
+  if (meeting.pointsOfOrder === undefined) return;
+  const envelope = nextEnvelope(meetingManager, appSettings, meeting.id, {});
+  if (!envelope) return;
+  for (const s of roomSockets(io, meeting.id)) {
+    s.emit('pointsOfOrder:visible', visiblePointsOfOrder(meeting, getSocketUser(s), envelope));
+  }
 }
 
 /**
@@ -383,10 +479,11 @@ function stampPremium(u: User, appSettings: AppSettingsManager): User {
 
 /**
  * Produce a wire-shaped copy of the meeting state for `viewer`: same
- * structure, but without the poll requests that aren't for them, and with
- * each User in `users` decorated via `stampPremium` so premium-tier
- * membership is visible to every client. Every copy of a meeting sent to a
- * client must come from here, as `ForViewer` makes sure of over a socket.
+ * structure, but without the poll requests and points of order that aren't
+ * for them, and with each User in `users` decorated via `stampPremium` so
+ * premium-tier membership is visible to every client. Every copy of a
+ * meeting sent to a client must come from here, as `ForViewer` makes sure
+ * of over a socket.
  *
  * The source meeting is never mutated — important because it's the live
  * in-memory record. Non-premium users are reused by reference, so this
@@ -408,7 +505,17 @@ export function decorateMeetingForClient(
   const visible = meeting.pollRequests?.filter((r) => canSeePollRequest(r, meeting, viewer)) ?? [];
   if (visible.length > 0) decorated.pollRequests = visible;
   else delete decorated.pollRequests;
+  const points = pointsOfOrderFor(meeting, viewer);
+  if (points.length > 0) decorated.pointsOfOrder = points;
+  else delete decorated.pointsOfOrder;
   return decorated as ForViewer<MeetingState>;
+}
+
+/** Whether `viewer` is a chair, or is `userId`, who has sent the chairs something that is for them alone. */
+function isChairOrSender(userId: UserKey, meeting: MeetingState, viewer: SessionUser | undefined): boolean {
+  if (!viewer) return false;
+  const key = userKey(viewer);
+  return userId === key || meeting.chairIds.includes(key);
 }
 
 /**
@@ -416,9 +523,30 @@ export function decorateMeetingForClient(
  * every request, a participant sees only their own.
  */
 function canSeePollRequest(r: PollRequest, meeting: MeetingState, viewer: SessionUser | undefined): boolean {
-  if (!viewer) return false;
-  const key = userKey(viewer);
-  return r.requesterId === key || meeting.chairIds.includes(key);
+  return isChairOrSender(r.requesterId, meeting, viewer);
+}
+
+/**
+ * Whether `viewer` may see `point`. Everyone may until the meeting concludes.
+ * From then on, people come to read its minutes, and a point of order has only
+ * the chairs left to reach.
+ */
+function canSeePointOfOrder(point: PointOfOrder, meeting: MeetingState, viewer: SessionUser | undefined): boolean {
+  return !meetingConcluded(meeting.current) || isChairOrSender(point.userId, meeting, viewer);
+}
+
+/** The points of order that are up and that `viewer` may see. */
+function pointsOfOrderFor(meeting: MeetingState, viewer: SessionUser | undefined): PointOfOrder[] {
+  return (meeting.pointsOfOrder ?? []).filter((point) => canSeePointOfOrder(point, meeting, viewer));
+}
+
+/** The payload of `pointsOfOrder:visible` for `viewer`. The only way to make one, as `ForViewer` makes sure of. */
+function visiblePointsOfOrder(
+  meeting: MeetingState,
+  viewer: SessionUser | undefined,
+  envelope: Envelope,
+): ForViewer<VisiblePointsOfOrderDelta> {
+  return { pointsOfOrder: pointsOfOrderFor(meeting, viewer), ...envelope } as ForViewer<VisiblePointsOfOrderDelta>;
 }
 
 /**
@@ -696,7 +824,16 @@ export function registerSocketHandlers(
         emitDelta(io, meetingManager, appSettings, meeting.id, 'speaker:edited', { current }, notActivity);
       }
       if (pointOfOrder) {
-        emitDelta(io, meetingManager, appSettings, meeting.id, 'pointOfOrder:edited', { pointOfOrder }, notActivity);
+        emitPointOfOrderDelta(
+          io,
+          meetingManager,
+          appSettings,
+          meeting.id,
+          pointOfOrder,
+          'pointOfOrder:edited',
+          { pointOfOrder },
+          notActivity,
+        );
       }
     };
 
@@ -828,8 +965,9 @@ export function registerSocketHandlers(
     /**
      * Tell everyone who the chairs are now that `changed` has become or
      * stopped being one. That gives them a different set of pending poll
-     * requests (all of them as a chair, only their own otherwise), so they
-     * are also sent a fresh, correctly filtered snapshot.
+     * requests (all of them as a chair, only their own otherwise), and of
+     * points of order once the meeting has concluded, so they are also sent a
+     * fresh, correctly filtered snapshot.
      */
     const broadcastChairs = (meeting: MeetingState, changed: User) => {
       emitDelta(io, meetingManager, appSettings, meeting.id, 'chairs:updated', {
@@ -961,6 +1099,7 @@ export function registerSocketHandlers(
         lastAdvancementBy: chairId,
       });
       if (resumed) {
+        emitVisiblePointsOfOrder(io, meetingManager, appSettings, meeting);
         // Auto-activation is a high-value event (it transitions the
         // meeting from past-final back into in-progress) — persist
         // immediately like the advance handler.
@@ -1723,7 +1862,9 @@ export function registerSocketHandlers(
         return;
       }
       accept({ pointOfOrderId: pointOfOrder.id });
-      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'pointOfOrder:raised', { pointOfOrder });
+      emitPointOfOrderDelta(io, meetingManager, appSettings, joinedMeetingId, pointOfOrder, 'pointOfOrder:raised', {
+        pointOfOrder,
+      });
     });
 
     // --- pointOfOrder:edit ---
@@ -1754,20 +1895,24 @@ export function registerSocketHandlers(
       const pointOfOrder = meetingManager.editPointOfOrder(joinedMeetingId, parsed.id, parsed.reason);
       if (!pointOfOrder) return;
       accept();
-      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'pointOfOrder:edited', { pointOfOrder });
+      emitPointOfOrderDelta(io, meetingManager, appSettings, joinedMeetingId, pointOfOrder, 'pointOfOrder:edited', {
+        pointOfOrder,
+      });
     });
 
     // --- pointOfOrder:support ---
-    // Anyone but its raiser gives or withdraws a +1 on a point of order, once it
-    // says what they would be agreeing with.
+    // Anyone who can see it but its raiser gives or withdraws a +1 on a point of
+    // order, once it says what they would be agreeing with.
     socket.on('pointOfOrder:support', (payload) => {
       if (!joinedMeetingId) return;
 
       const parsed = parsePayload(PointOfOrderSupportPayloadSchema, payload, sendError);
       if (!parsed) return;
 
+      const meeting = meetingManager.get(joinedMeetingId);
       const point = meetingManager.getPointOfOrder(joinedMeetingId, parsed.id);
-      if (!point) {
+      // To somebody it was hidden from as the meeting concluded, it has gone.
+      if (!meeting || !point || !canSeePointOfOrder(point, meeting, user)) {
         sendError(POINT_OF_ORDER_GONE_MESSAGE);
         return;
       }
@@ -1790,7 +1935,7 @@ export function registerSocketHandlers(
       // Null means the +1 was already as asked, so there's nothing to send.
       const supporters = meetingManager.setPointOfOrderSupport(joinedMeetingId, parsed.id, user, parsed.supported);
       if (!supporters) return;
-      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'pointOfOrder:supported', {
+      emitPointOfOrderDelta(io, meetingManager, appSettings, joinedMeetingId, point, 'pointOfOrder:supported', {
         id: parsed.id,
         supporters,
       });
@@ -1814,7 +1959,9 @@ export function registerSocketHandlers(
       }
 
       meetingManager.removePointOfOrder(joinedMeetingId, parsed.id);
-      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'pointOfOrder:removed', { id: parsed.id });
+      emitPointOfOrderDelta(io, meetingManager, appSettings, joinedMeetingId, point, 'pointOfOrder:removed', {
+        id: parsed.id,
+      });
     });
 
     // --- pointOfOrder:abandon ---
@@ -1835,7 +1982,9 @@ export function registerSocketHandlers(
       }
 
       meetingManager.removePointOfOrder(joinedMeetingId, parsed.id);
-      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'pointOfOrder:removed', { id: parsed.id });
+      emitPointOfOrderDelta(io, meetingManager, appSettings, joinedMeetingId, point, 'pointOfOrder:removed', {
+        id: parsed.id,
+      });
     });
 
     // --- poll:start ---
@@ -2074,6 +2223,7 @@ export function registerSocketHandlers(
 
       accept();
       emitLogAppended(io, meetingManager, meetingId, logged);
+      if (result.kind === 'concluded') emitVisiblePointsOfOrder(io, meetingManager, appSettings, meeting);
       emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:advanced', {
         current: meeting.current,
         queue: meeting.queue,

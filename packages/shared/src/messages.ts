@@ -264,6 +264,16 @@ export type PointOfOrderSupportedDelta = DeltaEnvelope & { id: string; supporter
 export type PointOfOrderRemovedDelta = DeltaEnvelope & { id: string };
 
 /**
+ * Payload for `pointsOfOrder:visible`: every point of order that the recipient
+ * may now see, in place of those they had. Once the meeting has concluded, only
+ * chairs and its raiser may see one. So each client is sent this as the meeting
+ * concludes or resumes with any up, and, in between, in place of each change to
+ * one that they can't see. The latter leaves their list as it was, but brings
+ * them the version and the time of the change, as any delta does.
+ */
+export type VisiblePointsOfOrderDelta = DeltaEnvelope & { pointsOfOrder: PointOfOrder[] };
+
+/**
  * Payload for `poll:started`. When the poll was started by approving a
  * participant's request, `requestId` names the request that was consumed
  * so clients drop it from `pollRequests` in the same delta.
@@ -1160,6 +1170,7 @@ export interface MeetingDeltas {
   'pointOfOrder:edited': PointOfOrderEditedDelta;
   'pointOfOrder:supported': PointOfOrderSupportedDelta;
   'pointOfOrder:removed': PointOfOrderRemovedDelta;
+  'pointsOfOrder:visible': ForViewer<VisiblePointsOfOrderDelta>;
   'poll:started': PollStartedDelta;
   'poll:stopped': PollStoppedDelta;
   'poll:reacted': PollReactedDelta;
@@ -1174,9 +1185,10 @@ declare const madeForViewer: unique symbol;
 /**
  * Something the server has made for the client it sends it to, or for any
  * client, leaving out what they mustn't see, such as other people's poll
- * requests. Only the server's `decorateMeetingForClient` and
- * `emitToPollRequestAudience` make one, so that it can't send anything else
- * in its place. To a client, it is what it would otherwise be.
+ * requests. Only the server's `decorateMeetingForClient`,
+ * `emitToPollRequestAudience`, and `visiblePointsOfOrder` make one, so that it
+ * can't send anything else in its place. To a client, it is what it would
+ * otherwise be.
  */
 export type ForViewer<T> = T & { readonly [madeForViewer]: true };
 

@@ -2197,7 +2197,7 @@ describe('QueuePanel', () => {
 
   it('says what can still be added once the meeting has been advanced past its last item', () => {
     renderQueue(makeMeeting({ current: currentOf({ startedAt: TEST_TIME }) }), otherUser);
-    expect(blockedNotice()).toHaveTextContent(/^You can still raise a Point of Order\.$/);
+    expect(blockedNotice()).toHaveTextContent(/^You can still raise a Point of Order\. Only the chairs will see it\.$/);
   });
 
   it('shows no notice while an agenda item is current and the queue is open', () => {

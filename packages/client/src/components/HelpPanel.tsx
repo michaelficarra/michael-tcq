@@ -403,6 +403,10 @@ const PARTS: GuidePart[] = [
               speaker keeps the floor, and the queue stays as it is. If someone else has raised the problem that you
               have, press 👍 beside it to +1 it, so that the chairs know it isn't only them.
             </p>
+            <p className={PARAGRAPH}>
+              Once the meeting has concluded, only the chairs see a point of order, the next time that they open the
+              meeting. You can use one then to tell them that a conclusion is wrong, for example.
+            </p>
           </>
         ),
       },
