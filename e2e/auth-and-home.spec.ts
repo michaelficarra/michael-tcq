@@ -404,6 +404,20 @@ test.describe('Home Page', () => {
     await expectTabUnderlined(tabs, 'Help');
   });
 
+  test('the user guide is laid out as on a meeting’s Help tab', async ({ page }) => {
+    const id = await createMeeting(page);
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      /** Where the guide's title is across the window, with the guide open at `url`. */
+      const titleAt = async (url: string) => {
+        await page.goto(url);
+        const { x, width } = (await page.getByRole('heading', { name: 'How to Use TCQ' }).boundingBox())!;
+        return { x, width };
+      };
+      expect(await titleAt('/#help')).toEqual(await titleAt(`/meeting/${id}#help`));
+    }
+  });
+
   test('the tab labels sit level with the logo and the user name', async ({ page }) => {
     await waitForHomePage(page);
 
