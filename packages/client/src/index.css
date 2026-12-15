@@ -1142,11 +1142,12 @@ emoji-picker.light {
 
 /*
  * On phones, the running poll (MeetingBody's active-poll dialog, a
- * `.tcq-dialog`), and whatever is written on one of the meeting's tabs, such as
- * a queue topic (`FormSheet`): a sheet along the bottom edge, no taller than
- * about two thirds of the screen, so that what heads the page, points of order
- * and the speaker, stays in view above it. It slides up as it opens and down as
- * it closes, in place of the centred dialog's scale.
+ * `.tcq-dialog`), the Log's contents list (`ContentsSheet`), and whatever is
+ * written on one of the meeting's tabs, such as a queue topic (`FormSheet`): a
+ * sheet along the bottom edge, no taller than about two thirds of the screen, so
+ * that what heads the page, points of order and the speaker, stays in view above
+ * it. It slides up as it opens and down as it closes, in place of the centred
+ * dialog's scale.
  *
  * While an on-screen keyboard covers the bottom of the page, the sheet sits on
  * top of that (see `useKeyboardInset`), and must fit above it.

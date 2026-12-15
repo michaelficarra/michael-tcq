@@ -4,7 +4,8 @@
  * hidden poll leaves (see `PollBar`). Each shows a grab handle, and the handle
  * works: a swipe down on the top of a sheet puts it away, which lowers the
  * running poll to its bar, and cancels what is being written (see `FormSheet`),
- * and a swipe up on the bar raises the poll.
+ * and a swipe up on the bar raises the poll. The sheet with the Log's contents
+ * list (see `ContentsSheet`) just closes.
  *
  * Put the returned `onPointerDown` on the element to swipe, and give it
  * `touch-action: none` on phones, so that the browser leaves the gesture to

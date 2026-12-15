@@ -5,7 +5,10 @@
  *
  * On wider screens it stays in view beside the document as that scrolls, and
  * once it is taller than the window allows, it scrolls by itself, keeping the
- * marked link in view. The caller places it beside the document.
+ * marked link in view. The caller places it beside the document, or where there
+ * is no room for that, in a `ContentsSheet`, where each link is a row to fit a
+ * finger. The groups and links tell that they are in one by the list's
+ * `data-sheet` attribute.
  *
  * Paper leaves it out. The caller's grid has to give way there too, with
  * `print:block`, or the document would take the list's narrow column.
@@ -30,10 +33,19 @@ interface ContentsListProps {
   current: string | null;
   /** Classes that place the list beside the document. */
   className?: string;
+  /** Whether it is in a `ContentsSheet`, rather than beside the document. */
+  inSheet?: boolean;
   children: ReactNode;
 }
 
-export function ContentsList({ current, className = '', children }: ContentsListProps) {
+/** How the list sits beside the document. The heights are those of whatever is above and below the tab. */
+const BESIDE_DOCUMENT =
+  'md:sticky md:top-6 md:max-h-[calc(100dvh-8rem-var(--tcq-top-strips-height,0px)-var(--tcq-dock-height,0px))] ' +
+  'md:self-start md:overflow-y-auto';
+/** How it fills a `ContentsSheet` below the title. Scrolling past either end leaves the document where it is. */
+const IN_SHEET = 'min-h-0 overflow-y-auto overscroll-contain pb-2';
+
+export function ContentsList({ current, className = '', inSheet = false, children }: ContentsListProps) {
   const ref = useRef<HTMLElement>(null);
 
   // Scrolls only the list: `scrollIntoView` could move the document too, and
@@ -54,8 +66,8 @@ export function ContentsList({ current, className = '', children }: ContentsList
     <nav
       ref={ref}
       aria-label="Contents"
-      className={`md:sticky md:top-6 md:max-h-[calc(100dvh-8rem-var(--tcq-top-strips-height,0px)-var(--tcq-dock-height,0px))]
-                  md:self-start md:overflow-y-auto print:hidden ${className}`}
+      data-sheet={inSheet || undefined}
+      className={`${inSheet ? IN_SHEET : BESIDE_DOCUMENT} print:hidden ${className}`}
     >
       {children}
     </nav>
@@ -66,18 +78,19 @@ export function ContentsList({ current, className = '', children }: ContentsList
 export function ContentsGroup({ heading, children }: { heading?: ReactNode; children: ReactNode }) {
   const headingId = useId();
   return (
-    <div className="mb-4">
+    <div className="mb-4 in-data-sheet:mb-0">
       {heading !== undefined && (
         <p
           id={headingId}
-          className="mb-1 text-xs font-bold uppercase tracking-wider wrap-break-word text-stone-500 dark:text-stone-400"
+          className="mb-1 text-xs font-bold uppercase tracking-wider wrap-break-word text-stone-500 in-data-sheet:mb-0
+                     in-data-sheet:px-4 in-data-sheet:pt-3 in-data-sheet:pb-2 dark:text-stone-400"
         >
           {heading}
         </p>
       )}
       <ol
         aria-labelledby={heading !== undefined ? headingId : undefined}
-        className="border-l border-stone-200 dark:border-stone-700"
+        className="border-l border-stone-200 in-data-sheet:border-l-0 dark:border-stone-700"
       >
         {children}
       </ol>
@@ -100,15 +113,16 @@ interface ContentsLinkProps {
 
 export function ContentsLink({ sectionId, current, number, numberClassName, children }: ContentsLinkProps) {
   return (
-    <li>
+    <li className="border-stone-200 in-data-sheet:border-t dark:border-stone-700">
       <a
         href={`#${sectionId}`}
         aria-current={current ? 'location' : undefined}
-        className={`-ml-px flex border-l-2 py-0.5 pl-3 text-sm ${
+        className={`${
           current
             ? 'border-teal-600 font-medium text-teal-800 dark:border-teal-400 dark:text-teal-300'
             : 'border-transparent text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
-        }`}
+        } -ml-px flex border-l-2 py-0.5 pl-3 text-sm in-data-sheet:ml-0 in-data-sheet:min-h-11 in-data-sheet:items-center
+          in-data-sheet:px-3.5`}
       >
         {numberClassName !== undefined && (
           <>

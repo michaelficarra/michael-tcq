@@ -195,6 +195,19 @@ export function SidebarIcon({ className = 'w-5 h-5' }: IconProps) {
   );
 }
 
+/** Lines of text, on the button that opens a contents list in a dialog (`ContentsSheet`). */
+export function ListIcon({ className = 'w-5 h-5' }: IconProps) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={className}>
+      <path
+        fillRule="evenodd"
+        d="M2 4.75A.75.75 0 0 1 2.75 4h14.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 4.75ZM2 10a.75.75 0 0 1 .75-.75h14.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 10Zm0 5.25a.75.75 0 0 1 .75-.75h7.5a.75.75 0 0 1 0 1.5h-7.5a.75.75 0 0 1-.75-.75Z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
 /**
  * Chain links marking the home page's join field as one that takes a pasted
  * meeting link, and an empty agenda's import from a URL (`AgendaAddBar`).
