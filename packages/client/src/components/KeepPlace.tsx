@@ -6,11 +6,15 @@
  * on to the first row in view. They follow that row if it is the one that
  * moved, taking the viewer along, and they also lose hold of it when React
  * takes it out of the page and puts it back, which it does to each row that
- * another moves up past.
+ * another moves up past, and to one that moves down.
+ *
+ * That would also close a menu that the viewer has open in such a row, and take
+ * the keyboard focus from the row itself, so this puts both back.
  */
 
 import { Component, type ReactNode, type RefObject } from 'react';
 import { useDndContext } from '@dnd-kit/core';
+import { focusOnce } from '../lib/focusOnce.js';
 import { unmoved } from '../lib/unmoved.js';
 
 interface KeepPlaceProps {
@@ -39,6 +43,8 @@ type Places = ReadonlyMap<Element, number>;
 
 /** How things were before an update. */
 interface Before {
+  /** What in the list had the keyboard focus, if anything did. */
+  focused: Element | null;
   places: Places;
   /** How far the tab was scrolled, and how far down its content the list started, if the top of the list was in view. */
   top?: { scrollTop: number; listStart: number };
@@ -67,14 +73,20 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
     );
     const { scrollTop } = scroller;
     const listStart = startOf(list, scroller);
-    return listStart >= scrollTop ? { places, top: { scrollTop, listStart } } : { places };
+    return {
+      focused: list.contains(document.activeElement) ? document.activeElement : null,
+      places,
+      top: listStart >= scrollTop ? { scrollTop, listStart } : undefined,
+    };
   }
 
   override componentDidUpdate(_props: unknown, _state: unknown, before: Before | null) {
     const list = this.props.listRef.current;
     const scroller = this.scroller();
     if (!before || !list || !scroller) return;
-    const { places, top } = before;
+    const { focused, places, top } = before;
+    reopenPopovers(list);
+    if (focused) giveFocusBack(focused);
 
     // A row being written in stays put, even if it is the one that moved. One
     // that has only just appeared, for the viewer to write in, scrolls itself
@@ -99,6 +111,32 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
   override render() {
     return this.props.children;
   }
+}
+
+/**
+ * Show the popovers in `list` again that went as their rows were taken out of
+ * the page. They are in the page only while they are open, and nothing tells
+ * whatever opened them that they have gone.
+ */
+function reopenPopovers(list: HTMLElement) {
+  for (const popover of list.querySelectorAll<HTMLElement>('[popover]')) {
+    try {
+      popover.showPopover();
+    } catch {
+      /* already showing */
+    }
+  }
+}
+
+/**
+ * Give `focused` the focus back if it lost it as its row was taken out of the
+ * page. React does so itself, but not to something in a popover, which is still
+ * hidden then, nor to a row, which can take the focus only from `focusOnce`.
+ */
+function giveFocusBack(focused: Element) {
+  if (!(focused instanceof HTMLElement) || !focused.isConnected || document.activeElement !== document.body) return;
+  if (focused.matches('[data-focus-home]')) focusOnce(focused);
+  else focused.focus({ preventScroll: true });
 }
 
 /** Whether the viewer is typing in a text field. */

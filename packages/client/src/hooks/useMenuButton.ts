@@ -54,7 +54,7 @@ export function useMenuButton(align: 'start' | 'end', anchorRef?: RefObject<HTML
 
   const dismiss = useCallback(() => setOpen(false), []);
   const { popoverRef, popoverElementRef, triggerProps, consumeTriggerClick } = usePopover(open, dismiss);
-  useMenuPlacement(open, popoverElementRef, anchorRef ?? buttonRef, align);
+  const hasButtonMoved = useMenuPlacement(open, popoverElementRef, anchorRef ?? buttonRef, align);
 
   // Focus the first item on opening. A hidden popover's items can't take
   // focus, so this must follow `useMenuPlacement`, whose layout effect shows
@@ -64,12 +64,12 @@ export function useMenuButton(align: 'start' | 'end', anchorRef?: RefObject<HTML
   }, [open, popoverElementRef]);
 
   // A fixed-position menu would drift away from its button as whatever holds
-  // the button scrolls, so that closes it. Captured, to catch scrolling
-  // containers as well as the window.
+  // the button scrolls, so that closes it, if it has moved the button. Captured,
+  // to catch scrolling containers as well as the window.
   useEffect(() => {
     if (!open) return;
     const onScroll = (e: Event) => {
-      if ((e.target as Node).contains(buttonRef.current)) dismiss();
+      if ((e.target as Node).contains(buttonRef.current) && hasButtonMoved()) dismiss();
     };
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     window.addEventListener('resize', dismiss);
@@ -77,7 +77,7 @@ export function useMenuButton(align: 'start' | 'end', anchorRef?: RefObject<HTML
       window.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('resize', dismiss);
     };
-  }, [open, dismiss]);
+  }, [open, dismiss, hasButtonMoved]);
 
   /**
    * Close the menu, returning focus to its button. An item whose action moves

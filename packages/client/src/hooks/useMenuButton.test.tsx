@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useMenuButton } from './useMenuButton.js';
 
@@ -73,12 +73,32 @@ describe('useMenuButton', () => {
     expect(button()).not.toHaveFocus();
   });
 
-  it('closes when its button scrolls away from it, but not when something else scrolls', () => {
-    render(<Harness />);
-    fireEvent.click(button());
-    fireEvent.scroll(screen.getByTestId('elsewhere'));
-    expect(screen.getByRole('menu')).toBeInTheDocument();
-    fireEvent.scroll(screen.getByTestId('list'));
-    expect(screen.queryByRole('menu')).toBeNull();
+  describe('as something scrolls', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    /** Put the button that far down the window. */
+    const placeButton = (top: number) =>
+      vi.spyOn(button(), 'getBoundingClientRect').mockReturnValue(new DOMRect(100, top, 80, 30));
+
+    it('closes if that takes its button away from it, but not if it was something else that scrolled', () => {
+      render(<Harness />);
+      placeButton(200);
+      fireEvent.click(button());
+      fireEvent.scroll(screen.getByTestId('elsewhere'));
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+      placeButton(150);
+      fireEvent.scroll(screen.getByTestId('list'));
+      expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('stays open if that keeps its button where it was, as when something is added above', () => {
+      render(<Harness />);
+      placeButton(200);
+      fireEvent.click(button());
+      fireEvent.scroll(screen.getByTestId('list'));
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+    });
   });
 });

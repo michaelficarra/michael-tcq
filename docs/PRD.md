@@ -311,7 +311,7 @@ What was typed is also kept when the user looks at another tab, which closes the
 
 ## Menus
 
-Every menu (the hamburger menu, **Saved** topics, a queue entry's or agenda row's ⋯ menu, the one beside **Add item**, the chair dock's, and **More** on phones) opens from a button and works by keyboard. It opens with focus on its first action, the arrow keys, Home, and End move between actions, disabled ones included, and Esc closes it, returning focus to its button. Choosing a disabled action shows why it can't be taken (see **Accessibility**), and leaves the menu open. Keys pressed in an open menu don't act as keyboard shortcuts. Clicking outside the menu, or its button again, also dismisses it, as does scrolling the list that its button is in.
+Every menu (the hamburger menu, **Saved** topics, a queue entry's or agenda row's ⋯ menu, the one beside **Add item**, the chair dock's, and **More** on phones) opens from a button and works by keyboard. It opens with focus on its first action, the arrow keys, Home, and End move between actions, disabled ones included, and Esc closes it, returning focus to its button. Choosing a disabled action shows why it can't be taken (see **Accessibility**), and leaves the menu open. Keys pressed in an open menu don't act as keyboard shortcuts. Clicking outside the menu, or its button again, also dismisses it, as does scrolling the list that its button is in. A menu in a row of the agenda or the queue stays open, beside its button and with its focus, as others add and move entries.
 
 ## Copying to the Clipboard
 
