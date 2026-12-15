@@ -145,7 +145,7 @@ describe('AgendaBeside', () => {
     expect(screen.queryByText('Now')).not.toBeInTheDocument();
   });
 
-  it('is closed by its button, and links to the whole agenda', () => {
+  it('is closed by its button, the only control in its header', () => {
     const onToggle = vi.fn();
     render(panelOf(runningMeeting(), onToggle));
     const panel = screen.getByRole('complementary', { name: 'Agenda' });
@@ -153,7 +153,8 @@ describe('AgendaBeside', () => {
     expect(hide).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(hide);
     expect(onToggle).toHaveBeenCalledTimes(1);
-    expect(within(panel).getByRole('link', { name: 'Full agenda' })).toHaveAttribute('href', '#agenda');
+    expect(within(panel).getAllByRole('button')).toEqual([hide]);
+    expect(within(panel).queryByRole('link')).toBeNull();
   });
 
   describe('scrolling', () => {

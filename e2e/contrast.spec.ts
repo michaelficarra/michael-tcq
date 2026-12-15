@@ -465,7 +465,6 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await expectReadable(current.getByText(/^expected to end by/));
       await expectReadable(panel.getByLabel(/^Estimate: 50m/));
       await expectReadable(panel.getByText(/over$/));
-      await expectReadable(panel.getByRole('link', { name: 'Full agenda' }));
       const hide = panel.getByRole('button', { name: 'Hide the agenda' });
       await expectVisible(hide, 'border');
       await focusFromKeyboard(hide);
