@@ -31,6 +31,7 @@ import {
   importAgenda,
   importedItems,
   meetingIdOf,
+  nextNamed,
   openSecondContext,
   queueSection,
   startDefaultPoll,
@@ -1193,8 +1194,8 @@ test.describe('Phone layout', () => {
     await chooseChairAction(page, 'Next Agenda Item');
 
     const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
-    const starting = dialog.getByRole('definition').last().locator('> *').first();
-    await expect(starting).toHaveText(name);
+    const starting = nextNamed(dialog, name);
+    await expect(starting).toBeVisible();
     const list = dialog.getByRole('combobox', { name: 'Change what comes next' });
     for (const part of [starting, list, dialog.getByRole('button', { name: 'Advance' })]) {
       await expect(part).toBeInViewport({ ratio: 1 });
@@ -1208,7 +1209,7 @@ test.describe('Phone layout', () => {
     await list.click({ trial: true });
 
     await list.selectOption({ label: '3. Amount' });
-    await expect(starting).toHaveText('Amount');
+    await expect(nextNamed(dialog, 'Amount')).toBeVisible();
     await dialog.getByRole('button', { name: 'Advance' }).click();
     await expect(queueSection(page, 'Agenda Item')).toContainText('Amount');
   });

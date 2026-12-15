@@ -349,7 +349,9 @@ describe('QueuePanel', () => {
         .getAllByRole('term', { hidden: true })
         .map((t) => t.textContent);
     expect(terms()).toEqual(['Ending', 'Next']);
-    expect(within(dialog).getAllByRole('definition')[1].firstElementChild).toHaveTextContent(/^End of session$/);
+    // The list offers it too, which doesn't count.
+    const next = within(dialog).getByRole('group', { name: 'Next' });
+    expect(within(next).getByText('End of session', { ignore: 'select *' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Conclude session' })).toHaveAccessibleDescription(
       'The meeting will pause until you resume it.',
     );
@@ -723,20 +725,27 @@ describe('QueuePanel', () => {
         agenda: order.map((id) => ({ kind: 'item' as const, id, name: names[id], presenterIds: [] })),
         current: currentOf({ agendaItemId }),
       });
-    /** The names in the dialog's summary. Read from a closing dialog too, which leaves the accessibility tree first. */
-    const namedItems = (dialog: HTMLElement) =>
-      within(dialog)
-        .getAllByRole('definition', { hidden: true })
-        .map((definition) => definition.firstElementChild!.textContent);
+    /**
+     * What the dialog says under `term`, as the item ending or the one starting. Found in a closing dialog too, which
+     * leaves the accessibility tree first.
+     */
+    const row = (dialog: HTMLElement, term: 'Ending' | 'Starting') =>
+      within(within(dialog).getByRole('group', { name: term, hidden: true }));
+    /** Expect the dialog to name `ending` and `starting`. The list offers each item too, which doesn't count. */
+    const expectNamed = (dialog: HTMLElement, ending: string, starting: string) => {
+      expect(row(dialog, 'Ending').getByText(ending, { ignore: 'select *' })).toBeInTheDocument();
+      expect(row(dialog, 'Starting').getByText(starting, { ignore: 'select *' })).toBeInTheDocument();
+    };
 
     it('follows a change to the item that would start', () => {
       const { rerender } = renderQueue(meetingOn('1'), chairUser);
       const dialog = openAdvanceDialog();
-      expect(namedItems(dialog)).toEqual(['First', 'Second']);
+      expectNamed(dialog, 'First', 'Second');
 
       rerender(queueTree(meetingOn('1', ['1', '3', '2']), chairUser));
       expect(dialog).toHaveAttribute('open');
-      expect(namedItems(dialog)).toEqual(['First', 'Third']);
+      expectNamed(dialog, 'First', 'Third');
+      expect(row(dialog, 'Starting').queryByText('Second', { ignore: 'select *' })).not.toBeInTheDocument();
     });
 
     it('closes when another chair advances past the item it names', () => {
@@ -746,7 +755,7 @@ describe('QueuePanel', () => {
       rerender(queueTree(meetingOn('2'), chairUser));
       expect(dialog).not.toHaveAttribute('open');
       // Reopening names the item now current.
-      expect(namedItems(openAdvanceDialog())).toEqual(['Second', 'Third']);
+      expectNamed(openAdvanceDialog(), 'Second', 'Third');
     });
 
     it('still names the items it advanced between while it animates closed', () => {
@@ -757,7 +766,7 @@ describe('QueuePanel', () => {
       // The server's advance can arrive before the exit animation ends.
       rerender(queueTree(meetingOn('2'), chairUser, answeringSocket(vi.fn())));
       expect(dialog).not.toHaveAttribute('open');
-      expect(namedItems(dialog)).toEqual(['First', 'Second']);
+      expectNamed(dialog, 'First', 'Second');
     });
   });
 

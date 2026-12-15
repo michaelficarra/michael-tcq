@@ -22,6 +22,7 @@ import {
   createStartedMeeting,
   pickUpByKeyboard,
   expectDismissed,
+  nextNamed,
 } from './helpers.js';
 import { getClipboard, installClipboardMock } from './mocks.js';
 
@@ -695,20 +696,20 @@ test.describe('Agenda tab', () => {
 
       await page.getByRole('button', { name: 'Next Agenda Item' }).click();
       const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
-      const starting = dialog.getByRole('definition').last().locator('> *').first();
       const list = dialog.getByRole('combobox', { name: 'Change what comes next' });
-      await expect(starting).toHaveText('Bravo');
+      await expect(nextNamed(dialog, 'Bravo')).toBeVisible();
       await expect(list.locator('option:checked')).toHaveText('2. Bravo');
       await expect(list.locator('option')).toHaveText(['2. Bravo', '3. Charlie', '4. Delta · 30m']);
       await list.selectOption({ label: '4. Delta · 30m' });
-      await expect(starting).toHaveText('Delta');
-      await expect(dialog.getByRole('definition').last()).toContainText('Admin');
+      await expect(nextNamed(dialog, 'Delta')).toBeVisible();
+      await expect(nextNamed(dialog, 'Bravo')).toHaveCount(0);
+      await expect(dialog.getByRole('group', { name: 'Starting' })).toContainText('Admin');
 
       // A stray click outside doesn't lose it.
       await page.mouse.click(5, 300);
       await expectDismissed(page, 'Confirm agenda advancement');
       await page.getByRole('button', { name: 'Next Agenda Item' }).click();
-      await expect(starting).toHaveText('Delta');
+      await expect(nextNamed(dialog, 'Delta')).toBeVisible();
       await expect(list.locator('option:checked')).toHaveText('4. Delta · 30m');
       await dialog.getByRole('button', { name: 'Advance' }).click();
       await expect(dialog).not.toBeVisible();
