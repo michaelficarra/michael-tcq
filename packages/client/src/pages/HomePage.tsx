@@ -156,7 +156,7 @@ export function HomePage() {
       <main className="flex-1 overflow-y-auto min-h-0">
         {visibleTab === 'home' && <HomeTabContent />}
         {visibleTab === 'admin' && <AdminTab />}
-        {visibleTab === 'help' && <HelpPanel showChairHelp={true} />}
+        {visibleTab === 'help' && <HelpTab />}
       </main>
 
       {/* Registers the tab shortcuts plus the app-wide General group (`?` and
@@ -194,6 +194,17 @@ function AdminTab() {
       <AdminPanel />
       <PremiumUsersPanel />
       <DiagnosticsPanel />
+    </div>
+  );
+}
+
+// -- Help tab --
+
+/** The user guide, with the width and padding that a meeting's Help tab gives it (see MeetingBody). */
+function HelpTab() {
+  return (
+    <div className="p-4 sm:p-6 max-w-3xl mx-auto">
+      <HelpPanel showChairHelp={true} />
     </div>
   );
 }
