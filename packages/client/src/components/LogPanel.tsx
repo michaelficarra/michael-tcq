@@ -60,6 +60,7 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { QUEUE_BEING_RESTORED, useRestoreQueue } from '../hooks/useRestoreQueue.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { sectionHeading } from '../lib/headingStyles.js';
 import { IDLE_STATUS_HEADINGS } from '../lib/idleStatus.js';
 import { exportLog } from '../lib/logMarkdown.js';
 import type { LogGroup, LogOrder, LogSection, SectionEvent } from '../lib/logSections.js';
@@ -134,7 +135,7 @@ const GAP_HEADINGS = {
 function GroupHeading({ group }: { group: LogGroup }) {
   if (group.place === undefined) return null;
   return (
-    <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+    <h2 className={sectionHeading}>
       {group.place === 'before-sessions' ? (
         BEFORE_SESSIONS_HEADING
       ) : (
@@ -446,7 +447,7 @@ const LogSectionView = memo(function LogSectionView({
       // before is out of view once a link has scrolled to this one. The first
       // of a group leaves its session's heading in view.
       className={`break-inside-avoid border-stone-200 outline-none dark:border-stone-700 ${
-        headsGroup ? 'scroll-mt-14' : 'mt-5 scroll-mt-1 border-t pt-5'
+        headsGroup ? 'scroll-mt-15' : 'mt-5 scroll-mt-1 border-t pt-5'
       }`}
     >
       <div className="flex flex-wrap break-after-avoid items-baseline justify-between gap-x-4 gap-y-1">

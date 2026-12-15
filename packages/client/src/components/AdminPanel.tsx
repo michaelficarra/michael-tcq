@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../contexts/ToastContext.js';
 import { usePolled } from '../hooks/usePolled.js';
+import { sectionHeading } from '../lib/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 
@@ -73,9 +74,7 @@ export function AdminPanel() {
 
   return (
     <div className="mt-8">
-      <h2 className="text-sm font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-3">
-        Active Meetings
-      </h2>
+      <h2 className={`mb-3 ${sectionHeading}`}>Active Meetings</h2>
 
       {meetings.length === 0 ? (
         <p className="text-sm text-stone-600 dark:text-stone-300 italic">

@@ -26,6 +26,7 @@ import { useId, type RefObject } from 'react';
 import { countVoters } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
+import { subheadingType } from '../lib/headingStyles.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';
@@ -70,7 +71,7 @@ export function PollBar({ onShow, presenting, voteRef }: PollBarProps) {
           className="flex min-w-0 flex-1 items-center gap-3 text-sm whitespace-nowrap text-stone-600 max-sm:gap-1.5
                      dark:text-stone-300"
         >
-          <span id={labelId} className="text-xs font-bold tracking-wider text-teal-800 uppercase dark:text-teal-200">
+          <span id={labelId} className={`text-teal-800 dark:text-teal-200 ${subheadingType}`}>
             Poll
           </span>{' '}
           {question && (

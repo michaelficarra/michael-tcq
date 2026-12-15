@@ -15,6 +15,7 @@ import { Dialog } from './Dialog.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { UserBadge } from './UserBadge.js';
 import { LazyPollSetup } from './LazyPollSetup.js';
+import { sectionHeading } from '../lib/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
@@ -75,10 +76,7 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
     <>
       {visiblePollRequests.length > 0 && (
         <section aria-labelledby="poll-requests-heading" data-focus-home="">
-          <h2
-            id="poll-requests-heading"
-            className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none mb-1"
-          >
+          <h2 id="poll-requests-heading" className={`mb-1 select-none ${sectionHeading}`}>
             Poll Requests
           </h2>
           <ul className="pl-3 space-y-1.5 max-sm:pl-0 max-sm:space-y-2">

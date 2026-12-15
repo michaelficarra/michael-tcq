@@ -8,6 +8,7 @@ import {
   addQueueEntry,
   advanceAgenda,
   advancePastItems,
+  agendaRows,
   chooseMenuAction,
   createMeeting,
   drawn,
@@ -76,6 +77,21 @@ test.describe('The agenda beside the queue', () => {
     const speaking = (await page.getByRole('region', { name: 'Speaking' }).boundingBox())!;
     expect(panelBox.width).toBe(384);
     expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(speaking.x);
+  });
+
+  test('a session’s name looks as it does on the Agenda tab and in the Log', async ({ page }) => {
+    await startLongMeeting(page);
+    const look = (name: Locator) =>
+      name.evaluate((el) => {
+        const { color, fontSize, fontWeight, letterSpacing, textTransform } = getComputedStyle(el);
+        return { color, fontSize, fontWeight, letterSpacing, textTransform };
+      });
+    const beside = await look(rows(page).first().getByText('Session 1', { exact: true }));
+
+    await goToAgendaTab(page);
+    expect(await look(agendaRows(page).first().getByText('Session 1', { exact: true }))).toEqual(beside);
+    await goToLogTab(page);
+    expect(await look(page.getByRole('heading', { name: 'Session 1', exact: true }))).toEqual(beside);
   });
 
   test('closes from anywhere on its header, and opens from anywhere on the now card’s agenda line', async ({

@@ -69,6 +69,7 @@ import { useIsOwnTurn } from '../hooks/useIsOwnTurn.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { outlineButton } from '../lib/buttonStyles.js';
 import { calledHint } from '../lib/calledHint.js';
+import { subheading, subheadingType } from '../lib/headingStyles.js';
 import { idleStatus } from '../lib/idleStatus.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { ownTurn } from '../lib/rowStyles.js';
@@ -90,12 +91,6 @@ import { TopicEditor } from './TopicEditor.js';
 import { SheetedTopicEditor } from './SheetedTopicEditor.js';
 import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserBadge, UserName } from './UserBadge.js';
-
-/** The small uppercase label that heads each part of the card below the agenda strip, without its colour. */
-const LABEL_TYPE_CLASSES = 'text-xs font-bold uppercase tracking-wider select-none';
-
-/** That label in the colour it has everywhere but on the viewer's own turn. */
-const LABEL_CLASSES = `${LABEL_TYPE_CLASSES} text-stone-500 dark:text-stone-400`;
 
 /** The tinted band behind the agenda strip and the Up Next row. */
 const BAND_CLASSES = 'bg-stone-50 dark:bg-stone-800/60';
@@ -204,7 +199,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                   <div className="min-w-0 flex-1">
                     <h2
                       id="speaking-heading"
-                      className={isOwnTurn ? `${LABEL_TYPE_CLASSES} text-teal-700 dark:text-teal-400` : LABEL_CLASSES}
+                      className={`select-none ${isOwnTurn ? `text-teal-700 dark:text-teal-400 ${subheadingType}` : subheading}`}
                     >
                       {speakerHeading(speaker, isOwnTurn)}
                     </h2>
@@ -256,7 +251,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
               </>
             ) : (
               <>
-                <h2 id="speaking-heading" className={LABEL_CLASSES}>
+                <h2 id="speaking-heading" className={`select-none ${subheading}`}>
                   Speaking
                 </h2>
                 <p className="text-stone-500 dark:text-stone-400">
@@ -273,7 +268,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
               className={`flex items-center gap-2 border-t pt-3 text-sm text-stone-600 dark:border-stone-800
                           dark:text-stone-300 ${isOwnTurn ? 'border-teal-100' : 'border-stone-100'}`}
             >
-              <h2 id="topic-heading" className={`shrink-0 ${LABEL_CLASSES}`}>
+              <h2 id="topic-heading" className={`shrink-0 select-none ${subheading}`}>
                 Topic
               </h2>
               {/* On phones, the +1s go below the topic where they would leave it too narrow. */}
@@ -317,7 +312,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
           className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-stone-200 px-4 py-2 text-sm
                       text-stone-700 dark:border-stone-700 dark:text-stone-200 ${BAND_CLASSES}`}
         >
-          <h2 id="up-next-heading" className={`mr-1 ${LABEL_CLASSES}`}>
+          <h2 id="up-next-heading" className={`mr-1 select-none ${subheading}`}>
             Up Next
           </h2>
           {head ? (

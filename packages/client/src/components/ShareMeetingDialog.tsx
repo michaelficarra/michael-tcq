@@ -10,6 +10,7 @@ import { Dialog } from './Dialog.js';
 import { DialogHeader } from './DialogHeader.js';
 import { CopyButton } from './CopyButton.js';
 import { QrCode } from './QrCode.js';
+import { subheading } from '../lib/headingStyles.js';
 import { meetingUrl } from '../lib/meetingLink.js';
 import { primaryButton } from '../lib/buttonStyles.js';
 
@@ -83,7 +84,7 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
           className="w-48 h-48 shrink-0 rounded border border-stone-200 dark:border-stone-700"
         />
         <div className="min-w-0 text-center sm:text-left">
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-500 dark:text-stone-400">Meeting ID</p>
+          <p className={subheading}>Meeting ID</p>
           <p className="text-2xl leading-tight font-bold text-stone-900 dark:text-stone-100">
             {breakableId(meetingId)}
           </p>

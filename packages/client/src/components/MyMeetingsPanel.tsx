@@ -18,6 +18,7 @@ import { Link } from 'react-router-dom';
 import { userKey, type MeetingStatus, type MyMeetingSummary } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { usePolled } from '../hooks/usePolled.js';
+import { sectionHeading } from '../lib/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
@@ -82,7 +83,7 @@ function MeetingList({ heading, meetings }: { heading: string; meetings: MyMeeti
   const ordered = [...meetings.filter(isLive), ...meetings.filter((m) => !isLive(m))];
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="mb-3 text-sm font-bold tracking-wider text-stone-500 uppercase dark:text-stone-400">
+      <h2 id={headingId} className={`mb-3 ${sectionHeading}`}>
         {heading}
       </h2>
       {/* One bordered box, with a rule between its rows. */}

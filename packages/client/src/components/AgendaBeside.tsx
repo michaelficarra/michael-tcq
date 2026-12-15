@@ -27,6 +27,7 @@ import { currentAgendaItem, isAgendaItem, isSession, passedEntries, userKey } fr
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useContainment } from '../hooks/useContainment.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { sectionHeading } from '../lib/headingStyles.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
 import { currentRow } from '../lib/rowStyles.js';
@@ -131,10 +132,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
                      dark:hover:bg-teal-950/40"
         >
           <AgendaSwitch open onToggle={onToggle} />
-          <h2
-            id="agenda-beside-heading"
-            className="flex-1 text-sm font-bold tracking-wider text-stone-700 uppercase dark:text-stone-300"
-          >
+          <h2 id="agenda-beside-heading" className={`flex-1 ${sectionHeading}`}>
             Agenda
           </h2>
         </div>
@@ -247,10 +245,7 @@ const SessionRow = memo(function SessionRow({
   return (
     <li className="my-1 border-y border-stone-300 bg-stone-100 px-2 pt-1 pb-1.5 dark:border-stone-600 dark:bg-stone-800">
       <div className="flex items-baseline gap-2">
-        <span
-          className="min-w-0 flex-1 truncate text-xs font-bold tracking-wide text-stone-700 uppercase dark:text-stone-200"
-          title={plainDisplayText(session.name)}
-        >
+        <span className={`min-w-0 flex-1 truncate ${sectionHeading}`} title={plainDisplayText(session.name)}>
           <InlineMarkdown>{session.name}</InlineMarkdown>
         </span>
         {/* The current session and those after it aren't past yet. */}

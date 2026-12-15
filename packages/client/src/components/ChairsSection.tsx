@@ -16,6 +16,7 @@ import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
+import { sectionHeading } from '../lib/headingStyles.js';
 import { textField } from '../lib/inputStyles.js';
 import { spacing } from '../lib/spacing.js';
 import { nameIn } from '../lib/userNames.js';
@@ -45,7 +46,7 @@ export function ChairsSection() {
 
   return (
     <section className="flex flex-wrap items-center gap-3" aria-label="Meeting chairs">
-      <h2 className="text-sm font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">Chairs</h2>
+      <h2 className={sectionHeading}>Chairs</h2>
       <AvatarStack
         userKeys={meeting.chairIds}
         users={meeting.users}

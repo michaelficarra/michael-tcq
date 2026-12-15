@@ -27,6 +27,7 @@ import { POINT_OF_ORDER_LABEL, userKey } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { editorEntryOf, usePointsOfOrder } from '../contexts/PointsOfOrderContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
+import { subheadingType } from '../lib/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { spacing } from '../lib/spacing.js';
 import { nameIn } from '../lib/userNames.js';
@@ -275,8 +276,7 @@ export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean
     >
       <h2
         id={headingId}
-        className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-red-700 uppercase select-none
-                   dark:text-red-400"
+        className={`flex items-center gap-1.5 text-red-700 select-none dark:text-red-400 ${subheadingType}`}
       >
         <FlagIcon className="h-3.5 w-3.5" />
         {headingOf(points.length)}

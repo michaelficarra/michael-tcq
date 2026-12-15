@@ -20,6 +20,7 @@
 import { userKey, userOfRef, type PremiumUser, type PremiumUsersResponse } from '@tcq/shared';
 import { useToast } from '../contexts/ToastContext.js';
 import { usePolled } from '../hooks/usePolled.js';
+import { sectionHeading } from '../lib/headingStyles.js';
 import { textField } from '../lib/inputStyles.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
@@ -114,9 +115,7 @@ export function PremiumUsersPanel() {
 
   return (
     <div className="mt-8">
-      <h2 className="text-sm font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-3">
-        Premium Users
-      </h2>
+      <h2 className={`mb-3 ${sectionHeading}`}>Premium Users</h2>
 
       <div className="bg-white dark:bg-stone-900 rounded-lg shadow-sm dark:shadow-stone-950/50 border border-stone-200 dark:border-stone-700 p-4 space-y-3">
         <UserCombobox
