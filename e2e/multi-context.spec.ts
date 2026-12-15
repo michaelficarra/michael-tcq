@@ -35,6 +35,7 @@ import {
   startDefaultPoll,
   openManageChairs,
   queueSection,
+  raisePointOfOrder,
 } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -230,6 +231,66 @@ test.describe('reading along while others make changes', () => {
       await entryAction(rowOf(page, 'Queued 14'), 'Clarifying Question');
       await expect(second.page.locator('[data-queue-group]').first()).toHaveText('Clarifying Questions · 1');
       await expectStillAt(rowOf(second.page, 'Queued 12'), place);
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('the Queue tab stays where it is as an entry goes to the top of the queue, which is in view too', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createStartedMeeting(page);
+    const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
+    await chooseFromQueueMenu(page, 'Restore Queue');
+    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    await raisePointOfOrder(page, 'No sound');
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      const listOf = (on: Page) => on.getByRole('list', { name: 'Queued speakers' });
+      const list = listOf(second.page);
+      await expect(list).toContainText('Queued 24');
+      // The list starts just below the top of the tab. The point of order,
+      // whose card is out of view, has a line pinned there, and browsers don't
+      // hold on to what is under that, which leaves them only the rows.
+      await list.evaluate((el) => {
+        const scroller = el.closest('[data-tab-scroller]')!;
+        scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 30;
+      });
+      const place = await placeOf(list);
+      await entryAction(
+        listOf(page)
+          .getByRole('listitem')
+          .filter({ has: page.getByText('Queued 5', { exact: true }) }),
+        'Clarifying Question',
+      );
+      await expect(list.locator('[data-queue-group]').first()).toHaveText('Clarifying Questions · 1');
+      await expectStillAt(list, place);
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('the Queue tab stays at its top as a speaker with a long topic is called', async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    const long = 'A topic that takes up more than a line of the now card. '.repeat(6).trim();
+    const topics = [long, ...Array.from({ length: 24 }, (_, i) => `Queued ${i + 1}`)];
+    await chooseFromQueueMenu(page, 'Restore Queue');
+    await page.getByLabel(/Paste queue items/).fill(topics.map((topic) => `New Topic: ${topic}`).join('\n'));
+    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      const list = second.page.getByRole('list', { name: 'Queued speakers' });
+      await expect(list.getByRole('listitem')).toHaveCount(25);
+      const place = await placeOf(list);
+      await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+      await expect(list.getByRole('listitem')).toHaveCount(24);
+      // The now card has grown, which moves the list down.
+      expect(await placeOf(list)).toBeGreaterThan(place);
+      expect(await list.evaluate((el) => el.closest('[data-tab-scroller]')!.scrollTop)).toBe(0);
     } finally {
       await second.context.close();
     }

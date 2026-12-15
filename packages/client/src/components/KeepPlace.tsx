@@ -37,36 +37,58 @@ export function KeepPlace(props: KeepPlaceProps) {
 /** Where each row was on the screen before an update, in pixels from the top, in the order they had. */
 type Places = ReadonlyMap<Element, number>;
 
+/** How things were before an update. */
+interface Before {
+  places: Places;
+  /** How far the tab was scrolled, and how far down its content the list started, if the top of the list was in view. */
+  top?: { scrollTop: number; listStart: number };
+}
+
+/** How far down the content of `scroller` the list starts, wherever it is scrolled to. */
+function startOf(list: HTMLElement, scroller: HTMLElement): number {
+  return list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+}
+
 /** A class, as hooks have no counterpart to `getSnapshotBeforeUpdate`, which runs just before the page changes. */
 class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
   private scroller(): HTMLElement | null {
     return this.props.listRef.current?.closest<HTMLElement>('[data-tab-scroller]') ?? null;
   }
 
-  override getSnapshotBeforeUpdate(prev: KeepPlaceProps & { dragging: boolean }): Places | null {
+  override getSnapshotBeforeUpdate(prev: KeepPlaceProps & { dragging: boolean }): Before | null {
     if (prev.order === this.props.order || prev.dragging || this.props.dragging) return null;
     const list = this.props.listRef.current;
     const scroller = this.scroller();
     if (!list || !scroller) return null;
-    // While the top of the list is in view, what is added there should be too.
-    if (list.getBoundingClientRect().top >= scroller.getBoundingClientRect().top) return null;
-    return new Map(
+    const places = new Map(
       [...list.children]
         .filter((row) => !row.matches('[data-list-divider]'))
         .map((row) => [row, row.getBoundingClientRect().top]),
     );
+    const { scrollTop } = scroller;
+    const listStart = startOf(list, scroller);
+    return listStart >= scrollTop ? { places, top: { scrollTop, listStart } } : { places };
   }
 
-  override componentDidUpdate(_props: unknown, _state: unknown, places: Places | null) {
+  override componentDidUpdate(_props: unknown, _state: unknown, before: Before | null) {
     const list = this.props.listRef.current;
     const scroller = this.scroller();
-    if (!places || !list || !scroller) return;
+    if (!before || !list || !scroller) return;
+    const { places, top } = before;
 
     // A row being written in stays put, even if it is the one that moved. One
     // that has only just appeared, for the viewer to write in, scrolls itself
     // into view.
     const writingIn = [...list.children].find((row) => row.contains(document.activeElement) && isTextField());
     if (writingIn && !places.has(writingIn)) return;
+
+    // While the top of the list is in view, what is added there should be too,
+    // so the tab stays where it is. If it has been scrolled, though everything
+    // above the list is as tall as it was, the browser followed a row that moved.
+    if (top) {
+      if (Math.abs(startOf(list, scroller) - top.listStart) < 1) scroller.scrollTop = top.scrollTop;
+      return;
+    }
 
     const row = writingIn ?? firstInView(places, unmoved([...places.keys()], [...list.children]), scroller);
     if (!row) return;
