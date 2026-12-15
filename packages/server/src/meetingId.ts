@@ -1,27 +1,31 @@
 /**
  * Generates memorable, human-readable meeting IDs using the `human-id` library.
  *
- * IDs look like "brave-otters-swim-quickly" or "calm-foxes-hide-quietly" —
- * 4 lowercase words (adjective, noun, verb, adverb) separated by hyphens,
- * which read as a short sentence. The word pool yields 300M combinations, so
- * collisions are vanishingly unlikely.
+ * IDs look like "calm-foxes-hide" or "brave-otters-swim-quickly" — 3 or 4
+ * lowercase words (adjective, noun, verb, and sometimes an adverb) separated
+ * by hyphens, which read as a short sentence. There are 15M IDs of 3 words and
+ * 300M of 4, so collisions are very unlikely.
  */
 
 import type { RequestParamHandler } from 'express';
 import { humanId } from 'human-id';
 import { canonicalMeetingId } from '@tcq/shared';
 
-/** Generate a single candidate ID. */
+/**
+ * Generate a single candidate ID, as likely to have 3 words as 4. Choosing
+ * evenly among all the possible IDs instead would rarely give one of 3, as
+ * there are 20 times as many of 4.
+ */
 function generate(): string {
-  return humanId({ separator: '-', capitalize: false, addAdverb: true });
+  return humanId({ separator: '-', capitalize: false, addAdverb: Math.random() < 0.5 });
 }
 
 /**
  * Generate a meeting ID that doesn't collide with any existing meeting.
  *
  * The `isCollision` callback should return true if a meeting with the
- * given ID already exists. In practice, collisions are extremely unlikely
- * with 300M combinations, but we check anyway.
+ * given ID already exists. In practice, collisions are very unlikely, even
+ * among the 15M IDs of 3 words, but we check anyway.
  */
 export function generateMeetingId(isCollision: (id: string) => boolean): string {
   // Try up to a reasonable number of times (defensive; collisions are near-impossible)

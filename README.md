@@ -53,7 +53,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 ### General UX
 
 - **Multiple sign-in providers** — sign in with GitHub, ORCID, Discord, Google, or Microsoft.
-- **Memorable meeting IDs** — meetings use human-readable word-based IDs (e.g. `brave-otters-swim-quickly`).
+- **Memorable meeting IDs** — meetings use human-readable word-based IDs (e.g. `calm-foxes-hide` or `brave-otters-swim-quickly`).
 - **Meeting titles** — chairs can give a meeting a title, shown in the navigation bar.
 - **Sharing** — **Share** gives a meeting's link, a QR code, and its ID in large type.
 - **Joining and rejoining** — a link names its meeting before you sign in, and a mistyped one can be corrected on the spot. The home page takes a pasted link or an ID, and lists the meetings you've been part of, by whether they're in progress, coming up, or concluded.
