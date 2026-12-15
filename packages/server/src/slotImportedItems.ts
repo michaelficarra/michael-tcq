@@ -104,7 +104,7 @@ export function applyImport(
     const presenters = mapImportedPresenters(presentersOf(entry), resolvedPresenters);
     const slot = findSessionSlotForDuration(slots, (entry.duration ?? 0) * MS_PER_MINUTE);
     // Add the item where it belongs, rather than moving it there afterwards: an
-    // item added after all the others resumes a concluded meeting.
+    // item added after all the others is one for a concluded meeting to resume with.
     const created = meetingManager.addAgendaItem(
       meetingId,
       entry.name,

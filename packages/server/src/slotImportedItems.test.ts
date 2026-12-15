@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { AgendaDocumentEntry, AgendaEntry } from '@tcq/shared';
-import { MS_PER_MINUTE, userKey } from '@tcq/shared';
+import { meetingConcluded, MS_PER_MINUTE, nextAgendaItem, userKey } from '@tcq/shared';
 import { MeetingManager } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
@@ -152,7 +152,7 @@ describe('applyImport', () => {
     },
   );
 
-  it('resumes a concluded meeting, whose sessions are all over, with the first item imported', () => {
+  it('pauses a concluded meeting, whose sessions are all over, before the first item imported', () => {
     const manager = new MeetingManager(new InMemoryStore());
     const meeting = manager.create([testUser]);
     manager.addSession(meeting.id, 'Morning', 60);
@@ -161,8 +161,7 @@ describe('applyImport', () => {
     manager.addAgendaItem(meeting.id, 'Discussed in the afternoon', [testUser], 30);
     // Start, end the morning, resume, and conclude.
     for (let i = 0; i < 4; i++) manager.nextAgendaItem(meeting.id, CHAIR);
-    const currentItem = () => manager.get(meeting.id)!.current.agendaItemId;
-    expect(currentItem()).toBeUndefined();
+    expect(meetingConcluded(meeting.current)).toBe(true);
 
     const first: AgendaDocumentEntry = {
       type: 'topic',
@@ -173,7 +172,8 @@ describe('applyImport', () => {
     applyImport(manager, meeting.id, [first, { ...first, name: 'Next' }], new Map(), true);
     const { agenda } = manager.get(meeting.id)!;
     expect(agenda.slice(-2).map((entry) => entry.name)).toEqual(['Would have fitted the morning', 'Next']);
-    expect(currentItem()).toBe(agenda.at(-2)!.id);
+    expect(meeting.current.agendaItemId).toBeUndefined();
+    expect(nextAgendaItem(meeting)).toBe(agenda.at(-2));
   });
 
   it('adds sessions after everything else, along with the items that fit no other', () => {

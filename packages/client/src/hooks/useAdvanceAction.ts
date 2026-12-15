@@ -77,8 +77,9 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
   //     hand, as the queue advanced or an advance was undone. Every place in
   //     the queue is renumbered, and the one chosen may have gone.
   //  5. The agenda step only: the meeting paused, by any chair's hand. Resume
-  //     Meeting then stands where Next Speaker did, so a press meant for that
-  //     would end the pause as it began, with no way to undo it.
+  //     Meeting then stands where Next Speaker did, or, if the meeting had
+  //     concluded, where the Point of Order button did on a phone, so a press
+  //     meant for that would end the pause as it began, with no way to undo it.
   useLayoutEffect(() => {
     // Until the meeting loads there is no speaker to compare with. Recording
     // "nobody" would make whoever is speaking when it does look newly called.

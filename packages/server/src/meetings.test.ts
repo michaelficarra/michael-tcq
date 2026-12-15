@@ -650,54 +650,11 @@ describe('MeetingManager', () => {
       expect(meeting.agenda).toHaveLength(1);
     });
 
-    it('auto-activates a new item when the meeting is in the past-final state', () => {
-      const meeting = manager.create([testUser]);
-      manager.addAgendaItem(meeting.id, 'Original', [testUser]);
-      manager.nextAgendaItem(meeting.id, CHAIR); // start
-      const startedAt = meeting.current.startedAt;
-      manager.nextAgendaItem(meeting.id, CHAIR); // conclude — enters past-final
-
-      // Sanity: in past-final.
-      expect(meeting.current.agendaItemId).toBeUndefined();
-      expect(meeting.current.startedAt).toBe(startedAt);
-
-      // Adding an item now should make it the current item without
-      // requiring a separate Start Meeting / advance call.
-      const item = manager.addAgendaItem(meeting.id, 'Follow-up', [testUser])!;
-      expect(meeting.current.agendaItemId).toBe(item.id);
-      expect(meeting.current.agendaItemStartTime).toBeDefined();
-      expect(meeting.current.speaker?.topic).toBe('Introducing: Follow-up');
-      // startedAt is preserved across the past-final → in-progress transition.
-      expect(meeting.current.startedAt).toBe(startedAt);
-      // Queue is reset (closed: false).
-      expect(meeting.queue.closed).toBe(false);
-      expect(meeting.queue.orderedIds).toHaveLength(0);
-    });
-
-    it('does not auto-activate when the meeting has never been started', () => {
+    it('starts nothing before the meeting has started', () => {
       const meeting = manager.create([testUser]);
       manager.addAgendaItem(meeting.id, 'First', [testUser]);
 
-      // No advance has happened — startedAt is undefined, so the
-      // chair must explicitly Start Meeting before any item becomes
-      // current.
-      expect(meeting.current.startedAt).toBeUndefined();
-      expect(meeting.current.agendaItemId).toBeUndefined();
-    });
-
-    it('does not auto-activate session headers (only agenda items)', () => {
-      // Reach the past-final state.
-      const meeting = manager.create([testUser]);
-      manager.addAgendaItem(meeting.id, 'Item', [testUser]);
-      manager.nextAgendaItem(meeting.id, CHAIR);
-      manager.nextAgendaItem(meeting.id, CHAIR); // concluded
-
-      // Adding a session header doesn't take the meeting out of
-      // past-final — sessions are never `current` and can't seed a
-      // speaker.
-      manager.addSession(meeting.id, 'Session header', 30);
-      expect(meeting.current.agendaItemId).toBeUndefined();
-      expect(meeting.current.startedAt).toBeDefined();
+      expect(meeting.current).toEqual({ topicSpeakers: [] });
     });
 
     it('inserts at the start when afterId is null', () => {
@@ -727,36 +684,6 @@ describe('MeetingManager', () => {
       expect(item).toBeNull();
       expect(meeting.agenda.map((e) => e.name)).toEqual(['First']);
       expect(meeting.users).toEqual(usersBefore);
-    });
-
-    it('auto-activates an item inserted after every other agenda item in the past-final state', () => {
-      const meeting = manager.create([testUser]);
-      const first = manager.addAgendaItem(meeting.id, 'First', [testUser])!;
-      manager.nextAgendaItem(meeting.id, CHAIR); // start
-      manager.nextAgendaItem(meeting.id, CHAIR); // conclude
-      // A trailing session header holds no item, so an item inserted
-      // before it still comes after every agenda item.
-      manager.addSession(meeting.id, 'Trailing session', 30);
-
-      const item = manager.addAgendaItem(meeting.id, 'Follow-up', [testUser], undefined, first.id)!;
-
-      expect(meeting.current.agendaItemId).toBe(item.id);
-    });
-
-    it('does not auto-activate an item inserted before completed items in the past-final state', () => {
-      const meeting = manager.create([testUser]);
-      const first = manager.addAgendaItem(meeting.id, 'First', [testUser])!;
-      manager.addAgendaItem(meeting.id, 'Second', [testUser]);
-      manager.nextAgendaItem(meeting.id, CHAIR); // start
-      manager.nextAgendaItem(meeting.id, CHAIR); // Second
-      manager.nextAgendaItem(meeting.id, CHAIR); // conclude
-
-      // Activating it would turn "Second", already discussed, into an
-      // upcoming item.
-      manager.addAgendaItem(meeting.id, 'Inserted', [testUser], undefined, first.id);
-
-      expect(meeting.current.agendaItemId).toBeUndefined();
-      expect(meeting.current.startedAt).toBeDefined();
     });
   });
 
@@ -2672,6 +2599,128 @@ describe('MeetingManager', () => {
       const after = new MeetingManager(store);
       await after.restore();
       expect(after.get(meeting.id)!.current.paused?.afterId).toBe(a.id);
+    });
+  });
+
+  describe('adding to a concluded meeting', () => {
+    const START = new Date('2026-01-01T11:00:00.000Z');
+    const END = new Date('2026-01-01T17:00:00.000Z');
+    const NEXT_DAY = new Date('2026-01-02T09:00:00.000Z');
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(START);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A meeting whose 2 items, both in 1 session, finished the day before. */
+    function dayAfter() {
+      const meeting = manager.create([testUser]);
+      const session = manager.addSession(meeting.id, 'Closing', 60)!;
+      const a = manager.addAgendaItem(meeting.id, 'A', [testUser])!;
+      const b = manager.addAgendaItem(meeting.id, 'B', [testUser])!;
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      vi.setSystemTime(END);
+      expect(manager.nextAgendaItem(meeting.id, CHAIR).kind).toBe('concluded');
+      vi.setSystemTime(NEXT_DAY);
+      return { meeting, session, a, b, concluded: meeting.current };
+    }
+
+    it('pauses it, from when its last item ended, rather than starting the new item', () => {
+      const { meeting, b } = dayAfter();
+      const logged = [...manager.getLog(meeting.id)];
+
+      manager.addAgendaItem(meeting.id, 'One more thing', [otherUser]);
+      expect(meeting.current).toEqual({
+        topicSpeakers: [],
+        startedAt: START.toISOString(),
+        paused: { afterId: b.id, since: END.toISOString() },
+      });
+      expect(meeting.queue).toEqual({ entries: {}, orderedIds: [], closed: false });
+      expect(manager.getLog(meeting.id)).toEqual(logged);
+    });
+
+    it('lets a chair add several items before it resumes with the first, which is then logged', () => {
+      const { meeting, b } = dayAfter();
+      manager.addAgendaItem(meeting.id, 'Second', [testUser]);
+      manager.addAgendaItem(meeting.id, 'Third', [testUser]);
+      const first = manager.addAgendaItem(meeting.id, 'First', [otherUser], undefined, b.id)!;
+
+      expect(manager.nextAgendaItem(meeting.id, CHAIR)).toMatchObject({
+        kind: 'advanced',
+        item: { id: first.id },
+        finished: undefined,
+        logged: [{ type: 'agenda-item-started', itemId: first.id, timestamp: NEXT_DAY.toISOString(), chairId: CHAIR }],
+      });
+      expect(meeting.current).toMatchObject({
+        agendaItemId: first.id,
+        agendaItemStartTime: NEXT_DAY.toISOString(),
+        startedAt: START.toISOString(),
+        speaker: { userId: userKey(otherUser) },
+      });
+      expect(meeting.current.paused).toBeUndefined();
+    });
+
+    it('leaves sessions without items that follow the last one still to come', () => {
+      const { meeting, b } = dayAfter();
+      manager.addSession(meeting.id, 'Overtime', 30);
+      manager.addSession(meeting.id, 'More overtime', 30);
+      manager.addAgendaItem(meeting.id, 'One more thing', [testUser]);
+      expect(meeting.current.paused?.afterId).toBe(b.id);
+    });
+
+    it('does so for an item added before such a session', () => {
+      const { meeting, b } = dayAfter();
+      manager.addSession(meeting.id, 'Overtime', 30);
+      const item = manager.addAgendaItem(meeting.id, 'One more thing', [testUser], undefined, b.id)!;
+      expect(meeting.current.paused?.afterId).toBe(b.id);
+      expect(manager.nextAgendaItem(meeting.id, CHAIR)).toMatchObject({ kind: 'advanced', item: { id: item.id } });
+    });
+
+    it('pauses it at the top of an agenda whose items have all been deleted', () => {
+      const { meeting, a, b } = dayAfter();
+      manager.deleteAgendaItem(meeting.id, a.id);
+      manager.deleteAgendaItem(meeting.id, b.id);
+      manager.addAgendaItem(meeting.id, 'One more thing', [testUser]);
+      expect(meeting.current.paused).toEqual({ afterId: null, since: END.toISOString() });
+    });
+
+    it('can be taken back, after which the meeting can conclude again', () => {
+      const { meeting, concluded } = dayAfter();
+      const item = manager.addAgendaItem(meeting.id, 'One more thing', [testUser])!;
+      manager.deleteAgendaItem(meeting.id, item.id);
+      expect(meeting.current.paused).toBeDefined();
+
+      expect(manager.nextAgendaItem(meeting.id, CHAIR)).toMatchObject({ kind: 'concluded', logged: [] });
+      expect(meeting.current).toEqual(concluded);
+    });
+
+    it('leaves it concluded if the item goes before one that has finished', () => {
+      // That one, already discussed, would otherwise be to come again.
+      const { meeting, a, concluded } = dayAfter();
+      manager.addAgendaItem(meeting.id, 'Too late', [testUser], undefined, a.id);
+      expect(meeting.current).toEqual(concluded);
+    });
+
+    it('leaves it concluded if all that is added is a session', () => {
+      const { meeting, concluded } = dayAfter();
+      manager.addSession(meeting.id, 'Overtime', 30);
+      expect(meeting.current).toEqual(concluded);
+    });
+
+    it('survives a restart', async () => {
+      const store = new InMemoryStore();
+      manager = new MeetingManager(store);
+      const { meeting } = dayAfter();
+      manager.addAgendaItem(meeting.id, 'One more thing', [testUser]);
+      await manager.syncOne(meeting.id);
+
+      const after = new MeetingManager(store);
+      await after.restore();
+      expect(after.get(meeting.id)).toEqual(meeting);
     });
   });
 

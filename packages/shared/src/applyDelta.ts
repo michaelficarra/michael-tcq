@@ -135,20 +135,10 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
   },
 
   'agenda:added'(meeting, delta) {
-    // The server auto-activates a newly-added agenda item when the
-    // meeting is in the past-final state. In that case the delta also
-    // carries fresh `current`/`queue` snapshots, which we apply
-    // atomically so the client never observes a torn state where the
-    // new item exists but isn't yet current.
-    const hasAutoActivation = delta.current !== undefined;
     return {
       ...meeting,
       agenda: insertAfter(meeting.agenda, delta.entry, delta.afterId),
-      current: hasAutoActivation ? delta.current! : meeting.current,
-      queue: hasAutoActivation && delta.queue ? delta.queue : meeting.queue,
-      operational: hasAutoActivation
-        ? { ...meeting.operational, lastAdvancementBy: delta.lastAdvancementBy }
-        : meeting.operational,
+      current: delta.current ?? meeting.current,
     };
   },
 

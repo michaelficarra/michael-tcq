@@ -963,14 +963,18 @@ test.describe('The Log once the meeting has concluded', () => {
       await expectInPlace(carol.page, 'Echo', read);
       await expect(dave.page.getByText('This meeting has concluded.')).toBeInViewport();
 
-      // Adding an item resumes the meeting, which turns the Log back.
+      // Once it has an item to resume with, the meeting is no longer over, which
+      // turns the Log back.
       const readNext = await placeOf(carol.page, 'Echo');
       await goToAgendaTab(page);
       await addAgendaItem(page, 'India', 'admin');
+      await expect(itemHeadings(carol.page)).toHaveText(items.toReversed().map((item) => new RegExp(item)));
+      await expectInPlace(carol.page, 'Echo', readNext);
+
+      await resumeMeeting(page);
       await expect(itemHeadings(carol.page)).toHaveText(
         ['India', ...items.toReversed()].map((item) => new RegExp(item)),
       );
-      await expectInPlace(carol.page, 'Echo', readNext);
       await expect(dave.page.getByRole('heading', { name: 'India' })).toBeInViewport();
     } finally {
       for (const { context } of [bob, carol, dave]) await context.close();

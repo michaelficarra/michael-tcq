@@ -6,7 +6,8 @@ import { isAgendaItem, meetingConcluded } from '@tcq/shared';
  *
  * - `no-agenda`: it can't start until its agenda has an item to start on;
  * - `not-started`: it is ready for a chair to start it;
- * - `paused`: a session has ended, and a chair has yet to resume it;
+ * - `paused`: a session has ended, or an item has been added since the last one
+ *   ended, and a chair has yet to resume it;
  * - `concluded`: a chair has advanced past the last item.
  */
 export type IdleStatus = 'no-agenda' | 'not-started' | 'paused' | 'concluded';

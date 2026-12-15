@@ -210,7 +210,7 @@ function parsePayload<T>(schema: ZodType<T>, payload: unknown, refuse: (message:
  * the topic being discussed from the meeting's state, and one that has ended
  * from the log, so the other way round it would briefly show neither.
  */
-export function emitLogAppended(
+function emitLogAppended(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
   meetingManager: MeetingManager,
   meetingId: string,
@@ -442,12 +442,12 @@ function emitPointOfOrderDelta<E extends PointOfOrderEventName>(
 
 /**
  * Send everyone the points of order that they may see now that the meeting has
- * concluded, which hides them from most people, or has resumed, which shows
- * them again. Nothing is sent if none are up.
+ * concluded, which hides them from most people, or has been given another item,
+ * which shows them again. Nothing is sent if none are up.
  *
  * Call this before the delta that concludes the meeting, but after one that
- * resumes it. No page then has a concluded meeting with a point of order that
- * its viewer can't see, which it would say only the chairs see.
+ * adds that item. No page then has a concluded meeting with a point of order
+ * that its viewer can't see, which it would say only the chairs see.
  *
  * This rather than a fresh `state`, which would also take away the results of
  * a poll that closed as the meeting concluded (see the client's `closedPoll`).
@@ -1074,6 +1074,7 @@ export function registerSocketHandlers(
         return;
       }
 
+      const wasConcluded = meetingConcluded(meeting.current);
       // The schema already constrains duration to a positive whole number of
       // minutes; undefined = no estimate.
       const entry = meetingManager.addAgendaItem(meetingId, name, presenters, parsed.duration, parsed.afterId);
@@ -1082,34 +1083,14 @@ export function registerSocketHandlers(
         return;
       }
 
-      // Adding to the end of a concluded meeting resumes it: the new item is
-      // already the current one. That is logged, and the new state goes with
-      // the item, so that clients show both at once.
-      const resumed = meeting.current.agendaItemId === entry.id;
-      const chairId = resumed ? ensureUser(meeting, user) : undefined;
-      const logged = chairId ? meetingManager.logResumption(meeting, entry, chairId) : [];
-
       accept();
-      emitLogAppended(io, meetingManager, meetingId, logged);
       emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:added', {
         entry,
         afterId: parsed.afterId,
-        current: resumed ? meeting.current : undefined,
-        queue: resumed ? meeting.queue : undefined,
-        lastAdvancementBy: chairId,
+        current: meeting.current.paused && meeting.current,
       });
-      if (resumed) {
+      if (wasConcluded && !meetingConcluded(meeting.current)) {
         emitVisiblePointsOfOrder(io, meetingManager, appSettings, meeting);
-        // Auto-activation is a high-value event (it transitions the
-        // meeting from past-final back into in-progress) — persist
-        // immediately like the advance handler.
-        meetingManager.syncOne(meetingId).catch((err) => {
-          logError('meeting_sync_failed', {
-            meetingId: meetingId,
-            trigger: 'agenda_added_auto_activated',
-            error: serialiseError(err),
-          });
-        });
       }
     });
 

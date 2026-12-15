@@ -639,7 +639,8 @@ const PARTS: GuidePart[] = [
               </li>
               <li>
                 On the last item of all, the button reads <strong>Conclude meeting</strong> and ends the meeting the
-                same way. To carry on afterwards, add an item at the end of the agenda, and it starts at once.
+                same way. To carry on afterwards, add items at the end of the agenda. Nothing starts until you click{' '}
+                <strong>Resume Meeting</strong>.
               </li>
             </ol>
             <p className={PARAGRAPH}>

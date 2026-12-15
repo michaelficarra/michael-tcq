@@ -7,6 +7,8 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
 import type {
   AdvanceResponse,
+  AgendaAddedDelta,
+  AgendaAdvancedDelta,
   AgendaEntry,
   AgendaItem,
   ClientToServerEvents,
@@ -28,7 +30,9 @@ import type {
   VisiblePointsOfOrderDelta,
 } from '@tcq/shared';
 import {
+  currentAgendaItem,
   isAgendaItem,
+  meetingConcluded,
   MS_PER_MINUTE,
   userKey,
   MAX_AGENDA_ENTRIES,
@@ -541,9 +545,10 @@ describe('Socket.IO integration', () => {
     await advanceAgenda();
     await advanceAgenda();
     await client.emitWithAck('agenda:add', { name: 'One more thing', presenters: [] });
+    await advanceAgenda();
 
     const log = ctx.meetingManager.getLog(meeting.id);
-    await vi.waitFor(() => expect(order.at(-1)).toBe('agenda:added'));
+    await vi.waitFor(() => expect(order.slice(-3)).toEqual(['agenda:added', 'log:appended', 'agenda:advanced']));
     expect(received).toEqual(JSON.parse(JSON.stringify(log)));
     expect(new Set(received.map((e) => e.type)).size).toBe(6);
     expect(order).toEqual([
@@ -554,7 +559,8 @@ describe('Socket.IO integration', () => {
       ...['log:appended', 'poll:stopped'],
       ...['log:appended', 'agenda:advanced'],
       ...['log:appended', 'agenda:advanced'],
-      ...['log:appended', 'agenda:added'],
+      'agenda:added',
+      ...['log:appended', 'agenda:advanced'],
     ]);
   });
 
@@ -875,68 +881,48 @@ describe('Socket.IO integration', () => {
       expect(ctx.meetingManager.get(meeting.id)!.agenda).toHaveLength(0);
     });
 
-    it('auto-activates the new item when the meeting is in the past-final state', async () => {
+    it('pauses a concluded meeting for a chair to resume, rather than starting the new item', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);
-      ctx.meetingManager.addAgendaItem(meeting.id, 'Original', [owner]);
-      // Start, then advance past the last item — meeting is now past-final.
+      const { id: afterId } = ctx.meetingManager.addAgendaItem(meeting.id, 'Original', [owner])!;
       ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
       ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
-      expect(ctx.meetingManager.get(meeting.id)!.current.agendaItemId).toBeUndefined();
-      expect(ctx.meetingManager.get(meeting.id)!.current.startedAt).toBeDefined();
-
+      const logged = [...ctx.meetingManager.getLog(meeting.id)];
       const client = await joinMeeting(meeting.id);
 
-      // The agenda:added delta should bundle the fresh `current` and
-      // `queue` snapshots so clients atomically transition out of
-      // past-final.
-      const deltaPromise = waitForEvent<{
-        version: number;
-        entry: { id: string; name: string };
-        current?: { agendaItemId?: string };
-        queue?: { closed: boolean };
-        lastAdvancementBy?: string;
-      }>(client, 'agenda:added');
+      // The new state comes with the item, so that clients show both at once.
+      const added = waitForEvent<AgendaAddedDelta>(client, 'agenda:added');
       client.emit('agenda:add', { name: 'Follow-up', presenters: [{ handle: 'testuser' }] });
-      const delta = await deltaPromise;
+      const { entry, current } = await added;
+      expect(entry.name).toBe('Follow-up');
+      expect(current).toEqual({
+        topicSpeakers: [],
+        startedAt: meeting.current.startedAt,
+        paused: { afterId, since: logged.at(-1)!.timestamp },
+      });
+      expect(ctx.meetingManager.getLog(meeting.id)).toEqual(logged);
 
-      expect(delta.entry.name).toBe('Follow-up');
-      expect(delta.current).toBeDefined();
-      expect(delta.current!.agendaItemId).toBe(delta.entry.id);
-      expect(delta.queue).toBeDefined();
-      expect(delta.queue!.closed).toBe(false);
-      expect(delta.lastAdvancementBy).toBeDefined();
-
-      // Server state confirms the auto-activation.
-      const post = ctx.meetingManager.get(meeting.id)!;
-      expect(post.current.agendaItemId).toBe(delta.entry.id);
-
-      // A new agenda-item-started log entry is appended for the
-      // auto-activated item. No meeting-started — the manager
-      // method we used to drive the past-final transition doesn't
-      // emit log entries (that's the socket handler's job), so the
-      // log only contains the entry the auto-activation just added.
-      const log = ctx.meetingManager.getLog(meeting.id);
-      const lastStarted = log.filter((e) => e.type === 'agenda-item-started').at(-1) as
-        Extract<(typeof log)[number], { type: 'agenda-item-started' }> | undefined;
-      expect(lastStarted?.itemName).toBe('Follow-up');
-      expect(lastStarted?.itemId).toBe(delta.entry.id);
+      const resumed = waitForEvent<AgendaAdvancedDelta>(client, 'agenda:advanced');
+      expect(await client.emitWithAck('meeting:nextAgendaItem', { currentAgendaItemId: null })).toEqual({ ok: true });
+      expect((await resumed).current.agendaItemId).toBe(entry.id);
+      expect(ctx.meetingManager.getLog(meeting.id)).toEqual([
+        ...logged,
+        expect.objectContaining({ type: 'agenda-item-started', itemId: entry.id, chairId: userKey(owner) }),
+      ]);
     });
 
-    it('does not auto-activate when adding a session header', async () => {
-      // Session adds go through a separate handler — covered for
-      // completeness: even in past-final, a session should not become
-      // the "current" item (sessions are never current).
+    it('leaves a concluded meeting as it is when a session is added', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [owner]);
       ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
       ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
+      const client = await joinMeeting(meeting.id);
 
-      ctx.meetingManager.addSession(meeting.id, 'Session', 30);
-      const post = ctx.meetingManager.get(meeting.id)!;
-      expect(post.current.agendaItemId).toBeUndefined();
-      expect(post.current.startedAt).toBeDefined();
+      const added = waitForEvent<AgendaAddedDelta>(client, 'agenda:added');
+      client.emit('session:add', { name: 'Overtime', capacity: 30 });
+      expect(await added).not.toHaveProperty('current');
+      expect(meetingConcluded(meeting.current)).toBe(true);
     });
 
     it('inserts after the entry afterId names, and says where in the delta', async () => {
@@ -5056,7 +5042,7 @@ describe('Socket.IO integration', () => {
         expect(pages.reader.surrogate.resyncRequestCount).toBe(0);
       });
 
-      it('goes from everybody else’s page as the meeting concludes, and returns if it resumes', async () => {
+      it('goes from everybody else’s page as the meeting concludes, and returns if an item is added', async () => {
         const { chair, pages, shown, conclude } = await openWithPages();
         await raise(pages.raiser.socket, 'No sound');
         const toAll = { chair: ['No sound'], raiser: ['No sound'], reader: ['No sound'] };
@@ -5075,6 +5061,11 @@ describe('Socket.IO integration', () => {
         await chair.emitWithAck('agenda:add', { name: 'One more thing', presenters: [] });
         expect(await shown()).toEqual(toAll);
         expect(events.slice(seen).map(({ event }) => event)).toEqual(['agenda:added', 'pointsOfOrder:visible']);
+
+        seen = events.length;
+        await chair.emitWithAck('meeting:nextAgendaItem', { currentAgendaItemId: null });
+        expect(await shown()).toEqual(toAll);
+        expect(events.slice(seen).map(({ event }) => event)).toEqual(['agenda:advanced']);
       });
 
       it('sends nothing more as the meeting concludes with none up', async () => {
@@ -7054,6 +7045,29 @@ describe('Socket.IO integration', () => {
       });
       expect(surrogate.state!.current).toMatchObject({ agendaItemId: c });
       expect(surrogate.state!.current.paused).toBeUndefined();
+    });
+
+    it('surrogate state matches server state as a concluded meeting is added to, and resumes', async () => {
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
+      const a = ctx.meetingManager.addAgendaItem(meeting.id, 'A', [owner])!.id;
+      ctx.meetingManager.nextAgendaItem(meeting.id, userKey(owner));
+      const { socket: driver, surrogate } = await joinWithSurrogate(meeting.id);
+      await surrogate.waitForVersion(ctx.meetingManager.get(meeting.id)!.operational.version);
+      const step = (label: string, emit: () => void) => runStep(label, driver, surrogate, meeting.id, emit);
+
+      await step('agenda:advanced (concludes)', () => {
+        driver.emit('meeting:nextAgendaItem', { currentAgendaItemId: a }, () => {});
+      });
+      expect(meetingConcluded(surrogate.state!.current)).toBe(true);
+      await step('agenda:added (pauses)', () => driver.emit('agenda:add', { name: 'C', presenters: [] }));
+      expect(surrogate.state!.current.paused?.afterId).toBe(a);
+      await step('agenda:added (before the first to come)', () => {
+        driver.emit('agenda:add', { name: 'B', presenters: [], afterId: a });
+      });
+      await step('agenda:advanced (resumes)', () => {
+        driver.emit('meeting:nextAgendaItem', { currentAgendaItemId: null }, () => {});
+      });
+      expect(currentAgendaItem(surrogate.state!)?.name).toBe('B');
     });
 
     it('a profile that no page has been sent goes out with the next change, whatever that is', async () => {

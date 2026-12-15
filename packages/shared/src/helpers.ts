@@ -397,8 +397,8 @@ export function continuationNameError(itemName: string): string | undefined {
  * Why the queue is not accepting discussion entries right now, or `undefined`
  * when it is. New Topic / Clarifying Question / Reply all presuppose an agenda
  * item to discuss, so none of them are addable while no item is current —
- * before the meeting starts, while it is paused between sessions, or after the
- * chair has advanced past the final item.
+ * before the meeting starts, while it is paused, or after the chair has
+ * advanced past the final item.
  *
  * Unlike the queue-closed rule, this one has no chair exemption: the reason is
  * semantic (there's nothing to discuss), not a matter of permission.
@@ -469,8 +469,9 @@ export function canonicalMeetingId(id: string): string {
 
 /**
  * Whether the chair has advanced past the final agenda item, leaving no item
- * current after the meeting started. Adding an agenda item resumes it. A paused
- * meeting has no current item either, but hasn't concluded.
+ * current after the meeting started. A paused meeting has no current item
+ * either, but hasn't concluded, and adding an item after all the others turns a
+ * concluded meeting into one (see `MeetingPause`).
  */
 export function meetingConcluded(current: CurrentContext): boolean {
   // `startedAt` is never cleared once stamped, so it's what separates the
