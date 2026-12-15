@@ -92,14 +92,14 @@ describe('MeetingNotFound', () => {
     expect(joinField()).toHaveValue('bright-pin-lake');
   });
 
-  it('lists the user’s own meetings beneath, live ones apart, as the home page does', async () => {
+  it('lists the user’s own meetings beneath, by where each stands, as the home page does', async () => {
     mine = [
       {
         id: 'quiet-river-otter',
         title: 'TC39 112th plenary',
         lastActivity: '2026-04-22T09:00:00.000Z',
         currentConnections: 3,
-        concluded: false,
+        status: 'in-progress',
         currentAgendaItemName: 'Iterator join for Stage 3',
       },
       {
@@ -107,16 +107,16 @@ describe('MeetingNotFound', () => {
         title: 'Editors’ call',
         lastActivity: '2026-04-20T09:00:00.000Z',
         currentConnections: 0,
-        concluded: false,
+        status: 'not-started',
       },
     ];
     renderNotFound();
-    const live = await screen.findByRole('region', { name: 'Live now' });
-    const recent = screen.getByRole('region', { name: 'Recent' });
-    expect(within(live).getByRole('link', { name: 'TC39 112th plenary' })).toBeInTheDocument();
-    expect(live).toHaveTextContent('Live · 3 connected');
-    expect(within(recent).getByRole('link', { name: 'Editors’ call' })).toBeInTheDocument();
-    expect(joinField().compareDocumentPosition(live)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const inProgress = await screen.findByRole('region', { name: 'In progress' });
+    const comingUp = screen.getByRole('region', { name: 'Coming up' });
+    expect(within(inProgress).getByRole('link', { name: 'TC39 112th plenary' })).toBeInTheDocument();
+    expect(inProgress).toHaveTextContent('Live · 3 connected');
+    expect(within(comingUp).getByRole('link', { name: 'Editors’ call' })).toBeInTheDocument();
+    expect(joinField().compareDocumentPosition(inProgress)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('links the logo to the home page', async () => {

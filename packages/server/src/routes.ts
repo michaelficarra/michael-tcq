@@ -20,7 +20,7 @@ import {
   SwitchUserBodySchema,
   isAgendaItem,
   currentAgendaItem,
-  meetingConcluded,
+  meetingStatus,
   userKey,
   utf8ByteLength,
   MAX_AGENDA_FILE_BYTES,
@@ -385,8 +385,9 @@ export function createMeetingRoutes(
   // `MyMeetingSummary`): the title; `lastActivity`, the ISO timestamp of the
   // meeting's most recent interaction (`operational.lastActivityTime`);
   // `currentConnections`, the number of sockets connected right now; whether
-  // the meeting has concluded; the name of the agenda item under discussion,
-  // if any; and the caller's role, if they chair the meeting or present in it.
+  // the meeting has yet to start, is in progress, or has concluded; the name of
+  // the agenda item under discussion, if any; and the caller's role, if they
+  // chair the meeting or present in it.
   router.get('/my-meetings', (req, res) => {
     const user = req.session.user;
     if (!user) {
@@ -413,7 +414,7 @@ export function createMeetingRoutes(
           title: meeting.title,
           lastActivity: meeting.operational.lastActivityTime,
           currentConnections: getActiveConnectionCount(meeting.id),
-          concluded: meetingConcluded(meeting.current),
+          status: meetingStatus(meeting.current),
           ...(currentItem ? { currentAgendaItemName: currentItem.name } : {}),
           ...(role ? { role } : {}),
         });

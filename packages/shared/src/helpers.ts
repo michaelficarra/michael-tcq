@@ -8,6 +8,7 @@ import type {
   CurrentContext,
   MeetingQueueState,
   MeetingState,
+  MeetingStatus,
   QueueEntryType,
   SavedQueueEntry,
   Session,
@@ -475,6 +476,12 @@ export function meetingConcluded(current: CurrentContext): boolean {
   // `startedAt` is never cleared once stamped, so it's what separates the
   // concluded (past-final) state from the pre-start one.
   return current.agendaItemId === undefined && current.startedAt !== undefined && current.paused === undefined;
+}
+
+/** How far along the meeting is, from before its start to after its end. */
+export function meetingStatus(current: CurrentContext): MeetingStatus {
+  if (current.startedAt === undefined) return 'not-started';
+  return meetingConcluded(current) ? 'concluded' : 'in-progress';
 }
 
 /** What finding a meeting's place in its agenda needs of the meeting. */

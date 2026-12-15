@@ -5,8 +5,10 @@ import {
   switchUser,
   goToAgendaTab,
   addAgendaItem,
+  addSession,
   startMeeting,
   advanceAgenda,
+  resumeMeeting,
   openMeeting,
   openManageChairs,
   openNewMeeting,
@@ -446,17 +448,12 @@ test.describe('Home Page', () => {
  */
 const UNTIL_REFRESHED = { timeout: 15_000 };
 
-/** The home page's list of live meetings. */
-function liveNow(page: Page) {
-  return page.getByRole('region', { name: 'Live now' });
+/** One of the home page's lists of meetings. */
+function meetingList(page: Page, name: 'In progress' | 'Coming up' | 'Concluded') {
+  return page.getByRole('region', { name });
 }
 
-/** The home page's list of meetings nobody is connected to. */
-function recent(page: Page) {
-  return page.getByRole('region', { name: 'Recent' });
-}
-
-test.describe('Live now and Recent meetings', () => {
+test.describe('Lists of meetings', () => {
   test('are hidden for a user with no associated meetings', async ({ page }) => {
     await waitForHomePage(page);
     // The lists are empty from the moment the user changes, so wait for the
@@ -467,31 +464,32 @@ test.describe('Live now and Recent meetings', () => {
     });
     await switchUser(page, freshUsername());
     await answered;
-    await expect(page.getByRole('heading', { name: 'Live now' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Recent' })).toHaveCount(0);
+    for (const list of ['In progress', 'Coming up', 'Concluded'] as const) {
+      await expect(meetingList(page, list)).toHaveCount(0);
+    }
   });
 
-  test('list a meeting the user just left under Recent, linked to it', async ({ page }) => {
+  test('have a meeting the user just left, linked to it', async ({ page }) => {
     // Default mock auth user ('admin') is the chair of the new meeting, so
     // their UserKey lands in `meeting.users` and the lists surface it. Left
     // untitled, the meeting's link is named by its unique ID.
     const id = await createMeeting(page, { title: '' });
     await waitForHomePage(page);
-    const link = recent(page).getByRole('link', { name: id });
+    const link = meetingList(page, 'Coming up').getByRole('link', { name: id });
     await expect(link).toBeVisible(UNTIL_REFRESHED);
     await link.click();
     await page.waitForURL(`**/meeting/${encodeURIComponent(id)}`);
     expect(page.url()).toContain(`/meeting/${encodeURIComponent(id)}`);
   });
 
-  test("open a recent meeting from its row's Rejoin button", async ({ page }) => {
+  test("open a meeting that nobody is in from its row's Rejoin button", async ({ page }) => {
     // A user of this test's own, so meetings that parallel tests create don't
     // join the lists and shift the row as it's clicked.
     await waitForHomePage(page);
     await switchUser(page, freshUsername());
     const id = await createMeeting(page, { title: '' });
     await waitForHomePage(page);
-    const rejoin = recent(page)
+    const rejoin = meetingList(page, 'Coming up')
       .getByRole('listitem')
       .filter({ has: page.getByRole('link', { name: id }) })
       .getByText('Rejoin');
@@ -509,17 +507,14 @@ test.describe('Live now and Recent meetings', () => {
     const { id } = await res.json();
 
     await waitForHomePage(page);
-    const row = recent(page)
+    const row = meetingList(page, 'Coming up')
       .getByRole('listitem')
       .filter({ has: page.getByRole('link', { name: id }) });
     await expect(row.locator('time')).toBeVisible();
-    await expect(liveNow(page).getByRole('link', { name: id })).toHaveCount(0);
+    await expect(row).not.toContainText('Live');
   });
 
-  test('list a meeting under Live now, with its connection count, while anyone has it open', async ({
-    page,
-    browser,
-  }) => {
+  test('say that a meeting is live, with its connection count, while anyone has it open', async ({ page, browser }) => {
     const id = await createMeeting(page, { title: '' });
     const second = await openSecondContext(browser, id);
     try {
@@ -527,14 +522,14 @@ test.describe('Live now and Recent meetings', () => {
 
       // Leaving the meeting leaves the second context as its only connection.
       await waitForHomePage(page);
-      const row = liveNow(page)
+      const row = meetingList(page, 'Coming up')
         .getByRole('listitem')
         .filter({ has: page.getByRole('link', { name: id }) });
       await expect(row).toContainText('Live · 1 connected', UNTIL_REFRESHED);
       await expect(row.getByText('Chair', { exact: true })).toBeVisible();
       await expect(row).toContainText('Rejoin');
       await expect(row).not.toContainText('Now:');
-      await expect(recent(page).getByRole('link', { name: id })).toHaveCount(0);
+      await expect(row.locator('time')).toHaveCount(0);
     } finally {
       await second.context.close();
     }
@@ -550,7 +545,7 @@ test.describe('Live now and Recent meetings', () => {
       await expect(second.page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
 
       await waitForHomePage(page);
-      const row = liveNow(page)
+      const row = meetingList(page, 'In progress')
         .getByRole('listitem')
         .filter({ has: page.getByRole('link', { name: id }) });
       await expect(row).toContainText('Now: Iterator helpers for Stage 4');
@@ -573,7 +568,7 @@ test.describe('Live now and Recent meetings', () => {
 
       await page.setViewportSize({ width: 390, height: 844 });
       await waitForHomePage(page);
-      const row = liveNow(page)
+      const row = meetingList(page, 'In progress')
         .getByRole('listitem')
         .filter({ has: page.getByRole('link', { name: id }) });
       const title = row.getByRole('link', { name: id });
@@ -623,7 +618,7 @@ test.describe('Live now and Recent meetings', () => {
 
       // The chair still has the meeting open, so it's live.
       await waitForHomePage(attendee.page);
-      const row = liveNow(attendee.page)
+      const row = meetingList(attendee.page, 'Coming up')
         .getByRole('listitem')
         .filter({ has: linkTo(attendee.page) });
       await expect(row).toContainText('Live · 1 connected', UNTIL_REFRESHED);
@@ -634,7 +629,7 @@ test.describe('Live now and Recent meetings', () => {
 
     await waitForHomePage(page);
     await switchUser(page, 'homepresenter');
-    const row = recent(page)
+    const row = meetingList(page, 'Coming up')
       .getByRole('listitem')
       .filter({ has: linkTo(page) });
     const tag = row.getByText('Presenter', { exact: true });
@@ -654,23 +649,56 @@ test.describe('Live now and Recent meetings', () => {
     }).toPass({ timeout: 5_000 });
   });
 
-  test('list a concluded meeting under Recent, even while someone has it open', async ({ page, browser }) => {
-    const id = await createMeeting(page, { title: '' });
-    await goToAgendaTab(page);
+  test('move a meeting from Coming up to In progress, through a pause, and on to Concluded', async ({
+    page,
+    context,
+  }) => {
+    // A user of this test's own, so that these are the only meetings listed.
+    await waitForHomePage(page);
+    await switchUser(page, freshUsername());
+    const other = await createMeeting(page, { title: 'Next plenary' });
+    const id = await createMeeting(page, { title: 'This plenary' });
+    await addSession(page, 'Opening session', 60);
+    await addAgendaItem(page, 'Iterator helpers');
+    await addSession(page, 'Closing session', 60);
     await addAgendaItem(page, 'Closing remarks');
+
+    const home = await context.newPage();
+    /** The home page's lists, each as its heading and the IDs of its meetings. */
+    const lists = async () => {
+      await waitForHomePage(home);
+      await expect(home.getByRole('region').first()).toBeVisible();
+      return home.evaluate(() =>
+        Array.from(document.querySelectorAll('main section'), (section) => [
+          section.querySelector('h2')!.textContent,
+          ...Array.from(section.querySelectorAll('a'), (link) => link.getAttribute('href')!.replace('/meeting/', '')),
+        ]),
+      );
+    };
+
+    // The chair has it open, so it comes before the other.
+    expect(await lists()).toEqual([['Coming up', id, other]]);
+
+    const underWay = [
+      ['In progress', id],
+      ['Coming up', other],
+    ];
     await startMeeting(page);
+    expect(await lists()).toEqual(underWay);
+
+    // Between sessions no item is current, as before the start, but the meeting goes on.
+    expect(await advanceAgenda(page)).toBe(true);
+    expect(await lists()).toEqual(underWay);
+
+    // Over once its last item is, even while the chair still has it open.
+    await resumeMeeting(page);
     await advanceAgenda(page);
     await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
-    const second = await openSecondContext(browser, id);
-    try {
-      await expect(second.page.getByRole('tabpanel', { name: 'Log' })).toBeVisible();
-
-      await waitForHomePage(page);
-      await expect(recent(page).getByRole('link', { name: id })).toBeVisible();
-      await expect(liveNow(page).getByRole('link', { name: id })).toHaveCount(0);
-    } finally {
-      await second.context.close();
-    }
+    expect(await lists()).toEqual([
+      ['Coming up', other],
+      ['Concluded', id],
+    ]);
+    await expect(meetingList(home, 'Concluded')).not.toContainText('Live');
   });
 });
 
@@ -753,7 +781,7 @@ test.describe('Admin soft-delete and restore', () => {
 
     // The newly-created meeting surfaces in the lists while live.
     await waitForHomePage(page);
-    await expect(recent(page).getByRole('link', { name: id })).toBeVisible(UNTIL_REFRESHED);
+    await expect(meetingList(page, 'Coming up').getByRole('link', { name: id })).toBeVisible(UNTIL_REFRESHED);
 
     // Soft-delete via the admin panel.
     await page.getByRole('tab', { name: 'Admin' }).click();
@@ -764,7 +792,7 @@ test.describe('Admin soft-delete and restore', () => {
 
     // Back on Home, the deleted meeting is gone from the lists.
     await page.getByRole('tab', { name: 'Home' }).click();
-    await expect(recent(page).getByRole('link', { name: keptId })).toBeVisible();
+    await expect(meetingList(page, 'Coming up').getByRole('link', { name: keptId })).toBeVisible();
     await expect(page.getByRole('link', { name: id })).toHaveCount(0);
   });
 

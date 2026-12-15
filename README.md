@@ -56,7 +56,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Memorable meeting IDs** — meetings use human-readable word-based IDs (e.g. `brave-otters-swim-quickly`).
 - **Meeting titles** — chairs can give a meeting a title, shown in the navigation bar.
 - **Sharing** — **Share** gives a meeting's link, a QR code, and its ID in large type.
-- **Joining and rejoining** — a link names its meeting before you sign in, and a mistyped one can be corrected on the spot. The home page takes a pasted link or an ID, and lists the meetings you're live in or have recently been part of.
+- **Joining and rejoining** — a link names its meeting before you sign in, and a mistyped one can be corrected on the spot. The home page takes a pasted link or an ID, and lists the meetings you've been part of, by whether they're in progress, coming up, or concluded.
 - **Presentation mode** ([bterlson/tcq#22](https://github.com/bterlson/tcq/issues/22)) — choose **Present** from the menu, or press `f`, to project the meeting, with the Queue and Agenda tabs laid out as full-screen slides. The agenda follows the meeting as it moves on.
 - **Keyboard shortcuts** — press `?` for the list, covering entering the queue, advancing the speaker and undoing it, and switching tabs.
 - **In-app user guide** — a Help tab guides participants and chairs through the tool, in numbered sections with a contents list that follows the reader and links to every section.
@@ -82,7 +82,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 ## Screenshots
 
 <figure>
-<figcaption>Join a meeting from a link or ID, create one, or rejoin a live or recent meeting from the home page.</figcaption>
+<figcaption>On the home page, join a meeting from a link or ID, create one, or rejoin one of yours, whether it's in progress, coming up, or concluded.</figcaption>
 <img src="docs/screenshots/home-page.png" alt="Home page">
 </figure>
 

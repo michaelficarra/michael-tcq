@@ -3,26 +3,33 @@
  * home page and on the page at a link to no meeting (`MeetingNotFound`), for
  * any authenticated user, so a returning user can find their way back into
  * meetings they've taken part in (as a chair, presenter, or queue speaker, or
- * by joining). Meetings anyone is connected to right now, unless they have
- * concluded, are listed under **Live now**, saying how many are connected and
- * what is being discussed; the rest are listed under **Recent**, with when
- * each was last active. Both lists lead each row with the meeting's title,
- * tagged "Chair" or "Presenter" when the caller chairs the meeting or presents
- * in it, and keep the server's most-recently-active-first order.
+ * by joining). They are in 3 lists, by how far along each is: **In progress**,
+ * **Coming up**, and **Concluded**.
+ *
+ * Each row leads with the meeting's title, tagged "Chair" or "Presenter" when
+ * the caller chairs the meeting or presents in it. A live meeting, which is one
+ * that anyone is connected to right now and that hasn't concluded, says how
+ * many are connected and what is being discussed; any other says when it was
+ * last active.
  */
 
+import { useId } from 'react';
 import { Link } from 'react-router-dom';
-import { userKey, type MyMeetingSummary } from '@tcq/shared';
+import { userKey, type MeetingStatus, type MyMeetingSummary } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { usePolled } from '../hooks/usePolled.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
-const HEADING_CLASSES = 'text-sm font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-3';
-
-/** Both lists are drawn alike: one bordered box, with a rule between its rows. */
-const LIST_CLASSES = `divide-y divide-stone-200 dark:divide-stone-700 overflow-hidden rounded-lg border border-stone-200
-                      dark:border-stone-700 bg-white dark:bg-stone-800 shadow-sm`;
+/**
+ * The lists, in the order they are shown: the meetings that the user is most
+ * likely to be coming back to first, and those that are over last.
+ */
+const LISTS: readonly { status: MeetingStatus; heading: string }[] = [
+  { status: 'in-progress', heading: 'In progress' },
+  { status: 'not-started', heading: 'Coming up' },
+  { status: 'concluded', heading: 'Concluded' },
+];
 
 /** A row, positioned so its title's link can stretch over it (see `MeetingLink`), and highlighted on hover. */
 const ROW_CLASSES = 'relative px-4 py-3 transition-colors hover:bg-stone-100 dark:hover:bg-stone-700/60';
@@ -38,9 +45,8 @@ export function MyMeetingsPanel() {
 /** The lists of the signed-in user's meetings. */
 function MeetingLists() {
   // Asked for again every 10 seconds, which is also how meetings move between
-  // the two lists. A failure shows nothing: the panel is best-effort
-  // discovery, and a transient network blip shouldn't paint an error onto the
-  // home page.
+  // the lists. A failure shows nothing: the panel is best-effort discovery, and
+  // a transient network blip shouldn't paint an error onto the home page.
   const { data: meetings } = usePolled<MyMeetingSummary[]>('/api/my-meetings');
 
   // Hide everything until the meetings arrive and when the caller has no
@@ -50,39 +56,45 @@ function MeetingLists() {
     return null;
   }
 
-  // A concluded meeting isn't live, even while people still have it open.
-  const isLive = (m: MyMeetingSummary) => m.currentConnections > 0 && !m.concluded;
-  const live = meetings.filter(isLive);
-  const recent = meetings.filter((m) => !isLive(m));
-
   return (
     <div className="mt-8 space-y-8">
-      {live.length > 0 && (
-        <section aria-labelledby="live-meetings-heading">
-          <h2 id="live-meetings-heading" className={HEADING_CLASSES}>
-            Live now
-          </h2>
-          <ul className={LIST_CLASSES}>
-            {live.map((m) => (
-              <LiveMeetingRow key={m.id} meeting={m} />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {recent.length > 0 && (
-        <section aria-labelledby="recent-meetings-heading">
-          <h2 id="recent-meetings-heading" className={HEADING_CLASSES}>
-            Recent
-          </h2>
-          <ul className={LIST_CLASSES}>
-            {recent.map((m) => (
-              <RecentMeetingRow key={m.id} meeting={m} />
-            ))}
-          </ul>
-        </section>
-      )}
+      {LISTS.map(({ status, heading }) => (
+        <MeetingList key={status} heading={heading} meetings={meetings.filter((m) => m.status === status)} />
+      ))}
     </div>
+  );
+}
+
+/** A concluded meeting isn't live, even while people still have it open. */
+function isLive(meeting: MyMeetingSummary): boolean {
+  return meeting.currentConnections > 0 && meeting.status !== 'concluded';
+}
+
+/**
+ * One of the lists, or nothing when it has no meetings. Live meetings come
+ * first, so that one filling up before it starts isn't below those whose
+ * agendas have been edited since its own. Otherwise they keep the order the
+ * server gives them in, which is most recently active first.
+ */
+function MeetingList({ heading, meetings }: { heading: string; meetings: MyMeetingSummary[] }) {
+  const headingId = useId();
+  if (meetings.length === 0) return null;
+  const ordered = [...meetings.filter(isLive), ...meetings.filter((m) => !isLive(m))];
+  return (
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId} className="mb-3 text-sm font-bold tracking-wider text-stone-500 uppercase dark:text-stone-400">
+        {heading}
+      </h2>
+      {/* One bordered box, with a rule between its rows. */}
+      <ul
+        className="divide-y divide-stone-200 overflow-hidden rounded-lg border border-stone-200 bg-white shadow-sm
+                   dark:divide-stone-700 dark:border-stone-700 dark:bg-stone-800"
+      >
+        {ordered.map((m) =>
+          isLive(m) ? <LiveMeetingRow key={m.id} meeting={m} /> : <QuietMeetingRow key={m.id} meeting={m} />,
+        )}
+      </ul>
+    </section>
   );
 }
 
@@ -173,8 +185,8 @@ function LiveMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
   );
 }
 
-/** A meeting nobody is connected to, with when it was last active. */
-function RecentMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
+/** A meeting nobody is connected to, or one that has concluded, with when it was last active. */
+function QuietMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
   return (
     <li className={`${ROW_CLASSES} flex items-center justify-between gap-4`}>
       <div className="min-w-0">
@@ -199,7 +211,7 @@ function RecentMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
 /**
  * "Rejoin", drawn as a button but hidden from screen readers, because the
  * title's link already covers the whole row. A live meeting's is filled
- * teal; a recent one's, less urgent, is outlined, at the same height.
+ * teal; a quiet one's, less urgent, is outlined, at the same height.
  * `className` places it in its row.
  */
 function RejoinButton({ live, className = '' }: { live: boolean; className?: string }) {

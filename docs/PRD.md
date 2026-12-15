@@ -118,12 +118,18 @@ The **Home** tab leads with a single row for joining or starting a meeting:
 - **Join** — a field that takes a pasted meeting link or a meeting ID, and a "Join" button. A link is any address with a `/meeting/{id}` path, from any host and with or without its scheme, query, or fragment; the ID is read from that path. Anything else is taken as an ID. Joining checks that the meeting exists before opening it, and shows a "Meeting not found" toast when it doesn't.
 - **New meeting** — a "New meeting" button that opens a popover holding an optional "Title" input, which takes focus as it opens; a note that the user will be the meeting's first chair and can rename it later; a "Cancel" button; and a "Start meeting" button that creates a meeting with the current user as the sole chair and redirects to it (see **Creating a Meeting**). Pressing Enter in the title input also creates the meeting. Pressing Esc or "Cancel", clicking outside the popover, or pressing "New meeting" again closes it; Esc and "Cancel" return focus to the "New meeting" button. Each time it opens, the title input starts empty. If the meeting can't be created, the popover stays open and an error toast says why.
 
-Below the row, the home page lists every meeting the current user is associated with — as a chair, an agenda-item presenter, a queue speaker, or anyone who has joined via socket — in 2 lists, each ordered most-recently-active first. Each meeting is shown by its title, and clicking anywhere on its entry opens it. A meeting the user chairs is tagged "Chair" after its title, and one in which they present an agenda item, but don't chair, is tagged "Presenter"; other meetings carry no tag.
+Below the row, the home page lists every meeting the current user is associated with — as a chair, an agenda-item presenter, a queue speaker, or anyone who has joined via socket — in 3 lists, by how far along the meeting is (see **Meetings → Meeting Flow**). They are shown in this order:
 
-- **Live now** — meetings at least 1 client is connected to, unless the meeting has concluded (see **Meetings → Meeting Flow**). Each row shows "Live · N connected", where N is the current count of connected sockets; what is being discussed, as "Now:" and the current agenda item's name, while an item is current; and a "Rejoin" button.
-- **Recent** — every other meeting. Each row shows the meeting's ID beneath its title, unless the title is the ID; its last activity: a relative duration since anyone last interacted with the meeting (e.g. "5 min ago"; see **Persistence** for what counts as an interaction); and a "Rejoin" button.
+- **In progress** — meetings that have started and haven't concluded, including those paused between sessions.
+- **Coming up** — meetings that haven't started, whether or not they have an agenda yet.
+- **Concluded** — meetings that have concluded.
 
-A list with no meetings is hidden, so a user with no associated meetings sees neither. The lists refresh every 10 seconds while the home page is open, moving meetings between them as clients connect and disconnect and as meetings conclude or resume.
+Each meeting is shown by its title, and clicking anywhere on its entry opens it. A meeting the user chairs is tagged "Chair" after its title, and one in which they present an agenda item, but don't chair, is tagged "Presenter"; other meetings carry no tag. Every entry has a "Rejoin" button. The rest of it depends on whether the meeting is live, which means that at least 1 client is connected to it and that it hasn't concluded:
+
+- A live meeting's entry shows "Live · N connected", where N is the current count of connected sockets, and, while an agenda item is current, what is being discussed, as "Now:" and the item's name.
+- Any other meeting's entry shows the meeting's ID beneath its title, unless the title is the ID, and its last activity: a relative duration since anyone last interacted with the meeting (e.g. "5 min ago"; see **Persistence** for what counts as an interaction).
+
+Within each list, live meetings come first, and meetings are otherwise ordered most-recently-active first. A list with no meetings is hidden, so a user with no associated meetings sees none of them. The lists refresh every 10 seconds while the home page is open, so that they follow clients connecting and disconnecting, and meetings starting, concluding, and resuming.
 
 ## Meetings
 
@@ -153,7 +159,7 @@ If a user navigates to a non-existent meeting, whether through a mistake in the 
 
 - the heading "There’s no meeting called “{ID}”", and a line suggesting that they check the link for a typing mistake, and saying that meetings are deleted some time after their last use (see **Persistence**);
 - the home page's join field and "Join" button, with the ID already in the field, ready to correct. It works as on the home page, so an ID that is still wrong shows a "Meeting not found" toast;
-- the user's meetings, under **Live now** and **Recent**, exactly as the home page lists them (see **Home Page**).
+- the user's meetings, exactly as the home page lists them (see **Home Page**).
 
 The page has none of the meeting view's tabs, connection status, or keyboard shortcuts, as there is no meeting for them to act on. Its top bar holds only the TCQ logo, which leads to the home page, and the user menu, whose badge shows only the avatar when the bar is short of room, as on the home page (see **Home Page**).
 

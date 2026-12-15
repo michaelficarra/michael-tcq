@@ -108,8 +108,8 @@ test.describe('Joining a Meeting', () => {
     const meetingId = await createMeeting(page, { title: '' });
     await page.goto('/meeting/nonexistent-fake-meeting');
 
-    const recent = page.getByRole('region', { name: 'Recent' });
-    await recent.getByRole('link', { name: meetingId }).click();
+    const comingUp = page.getByRole('region', { name: 'Coming up' });
+    await comingUp.getByRole('link', { name: meetingId }).click();
     await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
     expect(page.url()).toContain(`/meeting/${encodeURIComponent(meetingId)}`);
   });

@@ -206,8 +206,9 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               Follow a link to the meeting, scan its QR code, or paste its link or ID into the field at the top of the
               home page and click <strong>Join</strong>. The home page also lists the meetings you've taken part in, so
-              that you can rejoin them: under <strong>Live now</strong> while anyone is connected to them, and under{' '}
-              <strong>Recent</strong> otherwise. It tags those you chair or present in.
+              that you can rejoin them, under <strong>In progress</strong>, <strong>Coming up</strong>, and{' '}
+              <strong>Concluded</strong>. It tags those you chair or present in, and says which are{' '}
+              <strong>Live</strong>, with people connected to them now.
             </p>
             <p className={PARAGRAPH}>
               To invite others, choose <strong>Share</strong> from the menu (☰), or from <strong>More</strong> on a
