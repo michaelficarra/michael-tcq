@@ -11,8 +11,8 @@
  * sets its fixed position — all in a layout effect, before the browser
  * paints, so the menu never appears in the wrong place first.
  *
- * A popover in a list's row can be hidden and shown again as rows are moved (see
- * `KeepPlace`), and is then placed afresh, as its button may have moved.
+ * The menu then stays there, even if others change the page in a way that moves
+ * its button, as whoever opened it may be about to press something in it.
  *
  * For a popover that points at its button, it also says where that is: the
  * side of the button that the popover is on, as `data-side`, and how far along
@@ -80,20 +80,12 @@ export function useMenuPlacement(
       menu.style.setProperty('--tcq-anchor-x', `${(anchor.left + anchor.right) / 2 - left}px`);
     };
     place();
-
-    // It can be measured only once it is shown, which is just after this event,
-    // and is placed before the browser next paints.
-    const onBeforeToggle = (e: Event) => {
-      if ((e as ToggleEvent).newState === 'open') queueMicrotask(place);
-    };
-    menu.addEventListener('beforetoggle', onBeforeToggle);
     if (follow) {
       // Captured, to catch scrolling containers as well as the window.
       window.addEventListener('scroll', place, { capture: true, passive: true });
       window.addEventListener('resize', place);
     }
     return () => {
-      menu.removeEventListener('beforetoggle', onBeforeToggle);
       window.removeEventListener('scroll', place, { capture: true });
       window.removeEventListener('resize', place);
     };

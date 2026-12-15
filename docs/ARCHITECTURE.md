@@ -253,7 +253,7 @@ When the control that has the keyboard focus leaves the page, browsers leave the
 
 The observer is called after React has finished changing the page, and only if the focus is still nowhere does the hook do anything. So whatever knows better where the focus belongs moves it there itself, in a ref or layout effect: an editor that takes over from another (see **Submitting forms**), the switch for the agenda beside the queue, the poll's card and bar as they swap, and a row's ⋯ button once the editor that its Edit opened has closed (`hooks/useReturnFocus`).
 
-Moving a row of the agenda or the queue can also take the focus away, though nothing has gone for good. To move a row, React takes some out of the page and puts them back: that row, or those it moves past. This hides a menu open in one, without the `toggle` event that would tell `usePopover`, and a row that had the focus can't take it again. `components/KeepPlace`, which wraps both lists, runs just before and just after the change, so it shows the menu again, for `useMenuPlacement` to place, and gives the focus back.
+Moving a row of the agenda or the queue can also take the focus away, though nothing has gone for good. To move a row, React takes some out of the page and puts them back: that row, or those it moves past. This hides a menu open in one, without the `toggle` event that would tell `usePopover`, and a row that had the focus can't take it again. `components/KeepPlace`, which wraps both lists, runs just before and just after the change, so it shows the menu again, where it was, and gives the focus back.
 
 ### Failures to render: `ErrorBoundary`
 
