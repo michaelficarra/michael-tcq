@@ -1,6 +1,7 @@
 import { blockOtherSites, test, expect, type Page } from './fixtures.js';
 import {
   addSession,
+  chooseMenuAction,
   importAgenda,
   createMeeting,
   goToAgendaTab,
@@ -793,6 +794,88 @@ test.describe('Printing the Log', () => {
     const dark = await colours();
     await setDark(false);
     expect(dark).toEqual(await colours());
+  });
+});
+
+test.describe('The place of whoever is part-way down the Log', () => {
+  const logPanel = (page: Page) => page.getByRole('tabpanel', { name: 'Log' });
+  const itemHeadings = (page: Page) => logPanel(page).getByRole('heading', { level: 3 });
+  const section = (page: Page, item: string) => logPanel(page).getByRole('region', { name: new RegExp(item) });
+
+  test('keeps it as the meeting moves on', async ({ browser, page }) => {
+    const items = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'];
+    const meetingId = await createMeeting(page);
+    for (const item of items) await addAgendaItem(page, item);
+    await startMeeting(page);
+    for (const item of items.slice(0, -2)) await advanceAgenda(page, `${item} is agreed`);
+
+    const { page: reader, context } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await reader.setViewportSize({ width: 1280, height: 400 });
+      await goToLogTab(reader);
+      // The end of what is being discussed, Echo, is still in view above what they are reading.
+      await section(reader, 'Echo').evaluate((el) => {
+        const scroller = el.closest('[data-tab-scroller]')!;
+        scroller.scrollTop += el.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top - 30;
+      });
+      const delta = () => itemHeadings(reader).filter({ hasText: 'Delta' }).boundingBox();
+      const before = (await delta())!.y;
+
+      await advanceAgenda(page, 'Echo is agreed');
+      await expect(itemHeadings(reader).first()).toContainText('Foxtrot');
+      await expect(section(reader, 'Echo')).toContainText('Echo is agreed');
+      await expect.poll(async () => Math.abs((await delta())!.y - before)).toBeLessThanOrEqual(1);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('keeps it as a session is moved', async ({ browser, page }) => {
+    const [morning, afternoon] = [
+      ['Alpha', 'Bravo', 'Charlie', 'Delta'],
+      ['Echo', 'Foxtrot', 'Golf', 'Hotel'],
+    ];
+    const meetingId = await createMeeting(page);
+    await goToAgendaTab(page);
+    await addSession(page, 'Morning', 60);
+    for (const item of morning) await addAgendaItem(page, item);
+    await addSession(page, 'Afternoon', 60);
+    for (const item of afternoon) await addAgendaItem(page, item);
+    await startMeeting(page);
+    for (const item of morning) await advanceAgenda(page, `${item} is agreed`);
+    await resumeMeeting(page);
+    for (const item of afternoon.slice(0, -1)) await advanceAgenda(page, `${item} is agreed`);
+
+    const { page: reader, context } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await reader.setViewportSize({ width: 1280, height: 400 });
+      await goToLogTab(reader);
+      // They are reading the latest item of the morning, below its heading.
+      await section(reader, 'Delta').evaluate((el) => el.scrollIntoView());
+      const heading = logPanel(reader).getByRole('heading', { name: 'Morning', level: 2 });
+      await expect(heading).toBeInViewport();
+      const delta = () => itemHeadings(reader).filter({ hasText: 'Delta' }).boundingBox();
+      const before = (await delta())!.y;
+
+      // The morning now has the first 2 items of the afternoon too, which come
+      // between that heading and what they are reading.
+      await goToAgendaTab(page);
+      await chooseMenuAction(page, 'Actions for session Afternoon', 'Move to…');
+      const dialog = page.getByRole('dialog', { name: /^Move / });
+      await dialog.getByLabel('Position').selectOption({ label: 'After 6. Foxtrot' });
+      await dialog.getByRole('button', { name: 'Move' }).click();
+
+      await expect(logPanel(reader).getByRole('heading')).toHaveText(
+        ['Afternoon', 'Hotel', 'Golf', 'Morning', 'Foxtrot', 'Echo', ...morning.toReversed()].map(
+          (name) => new RegExp(name),
+        ),
+      );
+      // That moves only by as much as the heading above it took up more room
+      // than the rule there now.
+      await expect.poll(async () => Math.abs((await delta())!.y - before)).toBeLessThan(40);
+    } finally {
+      await context.close();
+    }
   });
 });
 

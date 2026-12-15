@@ -440,14 +440,11 @@ const LogSectionView = memo(function LogSectionView({
       // carry on from there. It isn't a control, so it draws no focus ring.
       tabIndex={-1}
       aria-labelledby={headingId}
-      // Sections stand apart by margins, with a rule midway, so that the one
-      // before is out of view once a link has scrolled to this one. The first
-      // of a group leaves its session's heading in view. What then comes first
-      // is as far from the top as the start of a page is.
-      className={`break-inside-avoid border-stone-200 outline-none dark:border-stone-700 ${
-        headsGroup
-          ? 'scroll-mt-[calc(var(--spacing-page)+9*var(--spacing))]'
-          : 'mt-5 scroll-mt-[calc(var(--spacing-page)-5*var(--spacing))] border-t pt-5'
+      // Once a link has scrolled to this, it is as far from the top as the start
+      // of a page is, with the section before it out of view. The first of a
+      // group leaves its session's heading in view above it.
+      className={`break-inside-avoid outline-none ${
+        headsGroup ? 'scroll-mt-[calc(var(--spacing-page)+9*var(--spacing))]' : 'scroll-mt-page'
       }`}
     >
       <div className="flex flex-wrap break-after-avoid items-baseline justify-between gap-x-4 gap-y-1">
@@ -840,14 +837,27 @@ function Minutes({
           {/* The sections are all siblings, whichever group they are in, as a
               chair can move an item to another session while somebody is writing
               its conclusion. React would draw a section afresh in a new parent,
-              and lose what was typed. */}
-          {groups.flatMap((group, i) => [
-            i > 0 && (
-              <div key={`heading ${group.key}`} className="mt-8 mb-4 break-after-avoid">
-                <GroupHeading group={group} />
-              </div>
-            ),
-            ...group.sections.map((section, j) => (
+              and lose what was typed.
+
+              What sets a section apart from the one above it, a heading or a
+              rule, is an element of its own, which goes wherever that section
+              does. A browser keeps what is being read where it is as a section is
+              added above, but not if the margins or padding of the one being read
+              change as it stops being the first. */}
+          {groups.flatMap((group, i) =>
+            group.sections.flatMap((section, j) => [
+              j > 0 ? (
+                <div
+                  key={`rule ${section.key}`}
+                  className="my-5 break-after-avoid border-t border-stone-200 dark:border-stone-700"
+                />
+              ) : (
+                i > 0 && (
+                  <div key={`heading ${section.key}`} className="mt-8 mb-4 break-after-avoid">
+                    <GroupHeading group={group} />
+                  </div>
+                )
+              ),
               <LogSectionView
                 key={section.key}
                 id={sectionIds.get(section.key)!}
@@ -859,9 +869,9 @@ function Minutes({
                 canEditConclusion={viewer !== undefined && mayEditConclusion(meeting, section.started, viewer)}
                 presenting={presenting}
                 headsGroup={j === 0}
-              />
-            )),
-          ])}
+              />,
+            ]),
+          )}
 
           {meetingStarted && !concluded && <MeetingStart iso={meetingStarted.timestamp} />}
         </KeepSectionInPlace>

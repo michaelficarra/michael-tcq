@@ -31,7 +31,7 @@ import { isSameDay } from './timeFormat.js';
 export type SectionEvent =
   | {
       kind: 'topic';
-      /** The log entry's id, or `ongoing` for the current group. */
+      /** When the group started, as with `startTime`, so that the current group keeps its key once it is logged. */
       key: string;
       /** ISO timestamp when the group's first speaker started. */
       startTime: string;
@@ -98,7 +98,7 @@ export interface LogSections {
 function topicEvent(entry: TopicDiscussedLog): SectionEvent {
   return {
     kind: 'topic',
-    key: entry.id,
+    key: entry.timestamp,
     startTime: entry.timestamp,
     speakers: entry.speakers,
     ongoing: false,
@@ -257,7 +257,7 @@ export function withCurrentItem(
   if (speakers.length > 0 && !isLogged) {
     events.push({
       kind: 'topic',
-      key: 'ongoing',
+      key: speakers[0].startTime,
       startTime: speakers[0].startTime,
       speakers,
       ongoing: true,
