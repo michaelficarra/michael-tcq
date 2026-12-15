@@ -16,17 +16,19 @@ afterEach(() => {
 });
 
 describe('generateMeetingId', () => {
-  it('produces a 4-word lowercase hyphenated ID', () => {
-    const id = generateMeetingId(() => false);
-    const parts = id.split('-');
-    expect(parts.length).toBe(4);
-    for (const part of parts) {
-      expect(part).toMatch(/^[a-z]+$/);
+  it('produces lowercase hyphenated IDs, some of 3 words and some of 4', () => {
+    const lengths = new Set<number>();
+    // Each is as likely as the other, so 100 tries all but always give both.
+    for (let i = 0; i < 100; i++) {
+      const id = generateMeetingId(() => false);
+      expect(id).toMatch(/^[a-z]+(-[a-z]+){2,3}$/);
+      lengths.add(id.split('-').length);
     }
+    expect(lengths).toEqual(new Set([3, 4]));
   });
 
   it('produces different IDs on subsequent calls', () => {
-    // With 300M combinations, getting duplicates in 20 tries is near-impossible
+    // With millions of combinations, 20 tries giving the same ID is near-impossible
     const ids = new Set<string>();
     for (let i = 0; i < 20; i++) {
       ids.add(generateMeetingId(() => false));
@@ -58,12 +60,5 @@ describe('generateMeetingId', () => {
 
     expect(manager.create([chair]).id).toBe('brave-otters-swim-quickly');
     expect(manager.create([chair]).id).toBe('calm-foxes-hide-quietly');
-  });
-
-  it('only contains lowercase letters and hyphens', () => {
-    for (let i = 0; i < 50; i++) {
-      const id = generateMeetingId(() => false);
-      expect(id).toMatch(/^[a-z]+(-[a-z]+)+$/);
-    }
   });
 });

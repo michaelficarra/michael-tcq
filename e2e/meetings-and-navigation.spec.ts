@@ -34,9 +34,9 @@ test.describe('Creating a Meeting', () => {
 
     await page.waitForURL(/\/meeting\//);
 
-    // Meeting ID should be word-based (e.g. "brave-otters-swim-quickly")
+    // Meeting ID should be word-based (e.g. "calm-foxes-hide" or "brave-otters-swim-quickly")
     const id = meetingIdOf(page);
-    expect(id).toMatch(/^[a-z]+-[a-z]+-[a-z]+-[a-z]+$/);
+    expect(id).toMatch(/^[a-z]+(-[a-z]+){2,3}$/);
 
     // Its creator starts on the Agenda tab, with nothing in it yet.
     await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
