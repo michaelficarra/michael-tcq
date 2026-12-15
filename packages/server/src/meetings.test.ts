@@ -1929,6 +1929,12 @@ describe('MeetingManager', () => {
       expect(meeting.poll).toBeUndefined();
     });
 
+    it.each([true, false])('logs whether each voter could choose several options (%s)', (multiSelect) => {
+      const meeting = manager.create([testUser]);
+      manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, multiSelect);
+      expect(manager.stopPoll(meeting.id, CHAIR)).toMatchObject([{ type: 'poll-ran', multiSelect }]);
+    });
+
     it('logs nothing when there is no poll to stop', () => {
       const meeting = manager.create([testUser]);
       expect(manager.stopPoll(meeting.id, CHAIR)).toEqual([]);

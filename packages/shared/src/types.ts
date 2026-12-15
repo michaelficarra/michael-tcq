@@ -378,6 +378,12 @@ export interface PollRanLog extends LogEntryBase {
   duration: number;
   /** Number of distinct users who voted. */
   totalVoters: number;
+  /**
+   * Whether each voter could choose several options, so that the counts can
+   * add up to more than `totalVoters`. Absent from entries logged before it was
+   * recorded.
+   */
+  multiSelect?: boolean;
   /** Results: each option's label, emoji, and count, sorted by count descending. */
   results: { emoji: string; label: string; count: number }[];
 }

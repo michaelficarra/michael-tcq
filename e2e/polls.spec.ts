@@ -212,6 +212,16 @@ test.describe('Reactions', () => {
     // Both should be selected
     await expect(supportBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(undecidedBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // The poll says so, in full, and so does the log once it has closed.
+    const choices = poll.getByText('choose any that apply');
+    await expect(choices).toBeVisible();
+    expect(await choices.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBe(0);
+    await poll.getByRole('button', { name: 'Stop Poll' }).click();
+    await goToLogTab(page);
+    await expect(
+      page.getByRole('tabpanel', { name: 'Log' }).getByText('1 voter · choose any that apply'),
+    ).toBeVisible();
   });
 
   test('choosing the option with the longest label leaves every bar where it was', async ({ page }) => {
@@ -1017,6 +1027,12 @@ test.describe('Poll setup option editing', () => {
     await oppose.click();
     await expect(oppose).toHaveAttribute('aria-pressed', 'true');
     await expect(support).toHaveAttribute('aria-pressed', 'false');
+
+    // The poll says so, and so does the log once it has closed.
+    await expect(active.getByText('choose 1', { exact: true })).toBeVisible();
+    await active.getByRole('button', { name: 'Stop Poll' }).click();
+    await goToLogTab(page);
+    await expect(page.getByRole('tabpanel', { name: 'Log' }).getByText('1 voter · choose 1')).toBeVisible();
   });
 });
 

@@ -180,6 +180,7 @@ export function pollRan(poll: ActivePoll, endChairId: UserKey, now: string): Log
     topic: poll.topic,
     duration: msBetween(poll.startTime, now),
     totalVoters: countVoters(poll),
+    multiSelect: poll.multiSelect,
     results: pollResults(poll).map(({ option: { emoji, label }, count }) => ({ emoji, label, count })),
   };
 }

@@ -7,6 +7,7 @@ import type { ConclusionVersion, LogEntry, MeetingState, TopicSpeaker, User, Use
 import { QUEUE_ENTRY_LABELS, conclusionVersions, withEomMarker } from '@tcq/shared';
 import { downloadFile } from './download.js';
 import { CONCLUSION_CHANGE_LABELS, conclusionHistory, isUnwritten } from './logSections.js';
+import { choicesAllowed } from './poll.js';
 import { formatDuration } from './timeFormat.js';
 import { nameIn } from './userNames.js';
 
@@ -153,9 +154,9 @@ function serialiseLog(meeting: MeetingState, log: readonly LogEntry[]): string {
             ? userName(users, entry.startChairId)
             : `${userName(users, entry.startChairId)} / ${userName(users, entry.endChairId)}`;
         const requester = entry.requesterId ? `, requested by ${userName(users, entry.requesterId)}` : '';
-        lines.push(
-          `${topic} (${formatDuration(entry.duration, 'short')}, ${entry.totalVoters} voter${entry.totalVoters !== 1 ? 's' : ''}) — ${chair}${requester}`,
-        );
+        const voters = `${entry.totalVoters} voter${entry.totalVoters !== 1 ? 's' : ''}`;
+        const choices = entry.multiSelect === undefined ? '' : `, ${choicesAllowed(entry.multiSelect)}`;
+        lines.push(`${topic} (${formatDuration(entry.duration, 'short')}, ${voters}${choices}) — ${chair}${requester}`);
 
         lines.push('');
         for (const r of entry.results) {

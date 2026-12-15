@@ -8,6 +8,15 @@ export function pollResultsAsText(poll: ActivePoll): string {
     .join('\n');
 }
 
+/**
+ * How many options each person can choose in a poll, in the words that the poll
+ * and the log both give beside the number of voters. In the log, they explain
+ * counts that add up to more than that number.
+ */
+export function choicesAllowed(multiSelect: boolean): string {
+  return multiSelect ? 'choose any that apply' : 'choose 1';
+}
+
 /** Why a chair can't start or approve a poll while one is running. */
 export const STOP_RUNNING_POLL_REASON = 'Stop the running poll first';
 
