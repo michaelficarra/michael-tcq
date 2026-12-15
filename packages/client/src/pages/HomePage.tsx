@@ -3,7 +3,7 @@
  *
  * Tabs:
  * - "Home" — one row for joining a meeting or starting a new one, above the
- *   user's live and recent meetings.
+ *   user's own meetings.
  * - "Admin" — active-meetings list and server diagnostics. Only rendered for admin users.
  * - "Help" — usage guide (shared HelpPanel component).
  *

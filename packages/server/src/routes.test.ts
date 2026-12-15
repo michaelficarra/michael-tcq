@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import session from 'express-session';
-import type { AgendaDocumentEntry, AgendaItem, User } from '@tcq/shared';
+import type { AgendaDocumentEntry, AgendaItem, CurrentContext, MyMeetingSummary, User } from '@tcq/shared';
 import {
   asUserKey,
   MS_PER_MINUTE,
@@ -286,7 +286,7 @@ describe('Meeting REST routes', () => {
           title: meeting.id,
           lastActivity: meeting.createdAt,
           currentConnections: 0,
-          concluded: false,
+          status: 'not-started',
           role: 'chair',
         },
       ]);
@@ -302,7 +302,13 @@ describe('Meeting REST routes', () => {
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
       expect(body).toEqual([
-        { id: meeting.id, title: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0, concluded: false },
+        {
+          id: meeting.id,
+          title: meeting.id,
+          lastActivity: meeting.createdAt,
+          currentConnections: 0,
+          status: 'not-started',
+        },
       ]);
     });
 
@@ -317,7 +323,13 @@ describe('Meeting REST routes', () => {
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
       expect(body).toEqual([
-        { id: meeting.id, title: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0, concluded: false },
+        {
+          id: meeting.id,
+          title: meeting.id,
+          lastActivity: meeting.createdAt,
+          currentConnections: 0,
+          status: 'not-started',
+        },
       ]);
     });
 
@@ -343,7 +355,7 @@ describe('Meeting REST routes', () => {
           title: meeting.id,
           lastActivity: '2026-01-02T03:04:05.000Z',
           currentConnections: 3,
-          concluded: false,
+          status: 'not-started',
           role: 'chair',
         },
       ]);
@@ -362,7 +374,7 @@ describe('Meeting REST routes', () => {
           title: meeting.id,
           lastActivity: '2026-01-02T03:04:05.000Z',
           currentConnections: 0,
-          concluded: false,
+          status: 'not-started',
           role: 'chair',
         },
       ]);
@@ -385,7 +397,7 @@ describe('Meeting REST routes', () => {
           title: 'TC39 plenary',
           lastActivity: meeting.createdAt,
           currentConnections: 0,
-          concluded: false,
+          status: 'in-progress',
           currentAgendaItemName: '**Decimal** for Stage 2',
           role: 'chair',
         },
@@ -418,24 +430,30 @@ describe('Meeting REST routes', () => {
       expect(byId.get(joined.id)).not.toHaveProperty('role');
     });
 
-    it('reports a meeting advanced past its final agenda item as concluded', async () => {
-      const meeting = manager.create([TEST_USER]);
-      meeting.agenda.push({ kind: 'item', id: 'item-1', name: 'Iterator helpers', presenterIds: [] });
+    it('reports whether each meeting has started, is in progress, or has concluded', async () => {
+      const create = (current: Partial<CurrentContext>) => {
+        const meeting = manager.create([TEST_USER]);
+        meeting.agenda.push({ kind: 'item', id: 'item-1', name: 'Iterator helpers', presenterIds: [] });
+        Object.assign(meeting.current, current);
+        return meeting.id;
+      };
+      const startedAt = '2026-01-02T03:04:05.000Z';
+      const notStarted = create({});
+      const discussing = create({ startedAt, agendaItemId: 'item-1' });
+      // No item is current during a pause, as before the start and after the
+      // end, but the meeting is still under way.
+      const paused = create({ startedAt, paused: { afterId: 'item-1', since: '2026-01-02T04:04:05.000Z' } });
       // Started, but with no item current: past the final one.
-      meeting.current.startedAt = '2026-01-02T03:04:05.000Z';
+      const concluded = create({ startedAt });
 
       const res = await fetch(`${baseUrl}/api/my-meetings`);
-      const body = await res.json();
-      expect(body).toEqual([
-        {
-          id: meeting.id,
-          title: meeting.id,
-          lastActivity: meeting.createdAt,
-          currentConnections: 0,
-          concluded: true,
-          role: 'chair',
-        },
-      ]);
+      const body: MyMeetingSummary[] = await res.json();
+      expect(Object.fromEntries(body.map((m) => [m.id, m.status]))).toEqual({
+        [notStarted]: 'not-started',
+        [discussing]: 'in-progress',
+        [paused]: 'in-progress',
+        [concluded]: 'concluded',
+      });
     });
 
     it('hides soft-deleted meetings even when the caller is associated with them', async () => {

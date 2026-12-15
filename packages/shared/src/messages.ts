@@ -21,6 +21,7 @@ import type {
   LogEntry,
   MeetingQueueState,
   MeetingState,
+  MeetingStatus,
   PointOfOrder,
   PollRequest,
   QueueEntry,
@@ -1076,8 +1077,8 @@ export interface PremiumUsersResponse {
 
 /**
  * One entry in the `GET /api/my-meetings` response: a meeting the caller is
- * associated with, which the home page lists under **Live now** while anyone
- * is connected to it and it hasn't concluded, and under **Recent** otherwise.
+ * associated with, which the home page lists by its `status`, and as live while
+ * anyone is connected to it and it hasn't concluded.
  */
 export interface MyMeetingSummary {
   id: string;
@@ -1086,8 +1087,8 @@ export interface MyMeetingSummary {
   lastActivity: string;
   /** Number of sockets connected to the meeting right now. */
   currentConnections: number;
-  /** Whether the chair has advanced past the final agenda item (see `meetingConcluded`). */
-  concluded: boolean;
+  /** Which of the home page's lists the meeting is in. */
+  status: MeetingStatus;
   /** Name (inline markdown) of the agenda item under discussion; absent while none is. */
   currentAgendaItemName?: string;
   /**
@@ -1108,8 +1109,8 @@ export interface MeetingPreview {
   title: string;
   /**
    * Number of sockets connected to the meeting right now. Absent unless the
-   * meeting is live, which, as for the home page's **Live now**, means that
-   * anyone is connected and that it hasn't concluded.
+   * meeting is live, which, as on the home page, means that anyone is
+   * connected and that it hasn't concluded.
    */
   liveConnections?: number;
 }

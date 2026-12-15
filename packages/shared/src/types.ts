@@ -578,6 +578,12 @@ export interface CurrentContext {
 }
 
 /**
+ * How far along a meeting is. One that is paused between sessions is still in
+ * progress.
+ */
+export type MeetingStatus = 'not-started' | 'in-progress' | 'concluded';
+
+/**
  * Operational / ephemeral plumbing that isn't part of the user-facing
  * domain: used by the server for lifecycle and by the client for
  * advancement-cooldown heuristics.

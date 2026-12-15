@@ -27,7 +27,7 @@ const plenary: MyMeetingSummary = {
   title: 'TC39 112th plenary',
   lastActivity: '2026-04-22T09:00:00.000Z',
   currentConnections: 42,
-  concluded: false,
+  status: 'in-progress',
   currentAgendaItemName: '**Iterator helpers** for Stage 4',
   role: 'chair',
 };
@@ -36,7 +36,7 @@ const editorsCall: MyMeetingSummary = {
   title: 'ECMA-262 editors’ call',
   lastActivity: '2026-04-20T09:00:00.000Z',
   currentConnections: 0,
-  concluded: false,
+  status: 'not-started',
   role: 'presenter',
 };
 // Created without a title, so titled with its ID; nothing is under discussion.
@@ -46,18 +46,25 @@ const untitledLive: MyMeetingSummary = {
   title: 'quiet-river-otter',
   lastActivity: '2026-04-18T09:00:00.000Z',
   currentConnections: 1,
-  concluded: false,
+  status: 'not-started',
 };
-const untitledRecent: MyMeetingSummary = {
+const untitledQuiet: MyMeetingSummary = {
   id: 'slow-dune-hare',
   title: 'slow-dune-hare',
   lastActivity: '2026-04-13T12:00:00.000Z',
   currentConnections: 0,
-  concluded: false,
+  status: 'in-progress',
+};
+const lastPlenary: MyMeetingSummary = {
+  id: 'late-night-owl',
+  title: 'TC39 111th plenary',
+  lastActivity: '2026-02-21T09:00:00.000Z',
+  currentConnections: 0,
+  status: 'concluded',
 };
 
 /** Render the panel with the server reporting `meetings`, in that order. */
-function renderPanel(meetings: MyMeetingSummary[] = [plenary, editorsCall, untitledLive, untitledRecent]) {
+function renderPanel(meetings: MyMeetingSummary[] = [plenary, editorsCall, untitledLive, untitledQuiet, lastPlenary]) {
   mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(meetings) });
   return render(
     <MemoryRouter>
@@ -71,22 +78,34 @@ function itemFor(title: string): HTMLElement {
   return screen.getByRole('link', { name: title }).closest('li')!;
 }
 
-describe('MyMeetingsPanel', () => {
-  it('lists live meetings under Live now and the rest under Recent, each in the order the server gives', async () => {
-    renderPanel();
+/** The heading of each list on the page, in order, with the titles of the meetings under it. */
+async function findLists(): Promise<[heading: string, titles: string[]][]> {
+  return (await screen.findAllByRole('region')).map((list) => [
+    within(list).getByRole('heading').textContent,
+    within(list)
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ]);
+}
 
-    const live = await screen.findByRole('region', { name: 'Live now' });
-    const recent = screen.getByRole('region', { name: 'Recent' });
-    expect(
-      within(live)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual(['TC39 112th plenary', 'quiet-river-otter']);
-    expect(
-      within(recent)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual(['ECMA-262 editors’ call', 'slow-dune-hare']);
+describe('MyMeetingsPanel', () => {
+  it('lists meetings by where each stands: those in progress, then coming up, then concluded', async () => {
+    // The server's order, by last activity, has no bearing on that of the lists.
+    renderPanel([lastPlenary, editorsCall, plenary]);
+
+    expect(await findLists()).toEqual([
+      ['In progress', ['TC39 112th plenary']],
+      ['Coming up', ['ECMA-262 editors’ call']],
+      ['Concluded', ['TC39 111th plenary']],
+    ]);
+  });
+
+  it('puts the meetings that people are in first in their list, and otherwise keeps the server’s order', async () => {
+    const live = (id: string): MyMeetingSummary => ({ ...untitledLive, id, title: id });
+    const quiet = (id: string): MyMeetingSummary => ({ ...live(id), currentConnections: 0 });
+    renderPanel([quiet('quiet-1'), live('live-1'), quiet('quiet-2'), live('live-2')]);
+
+    expect(await findLists()).toEqual([['Coming up', ['live-1', 'live-2', 'quiet-1', 'quiet-2']]]);
   });
 
   it('links each live row to its meeting, and says what is being discussed there', async () => {
@@ -103,7 +122,7 @@ describe('MyMeetingsPanel', () => {
   it('says in words that a live meeting is live and how many are connected, with nothing left to hover', async () => {
     renderPanel();
 
-    await screen.findByRole('region', { name: 'Live now' });
+    await screen.findAllByRole('region');
     const many = itemFor('TC39 112th plenary');
     expect(within(many).getByText('Live · 42 connected')).toBeInTheDocument();
     expect(within(itemFor('quiet-river-otter')).getByText('Live · 1 connected')).toBeInTheDocument();
@@ -124,7 +143,7 @@ describe('MyMeetingsPanel', () => {
   it('tags a meeting the caller chairs or presents in, and leaves the rest untagged', async () => {
     renderPanel();
 
-    await screen.findByRole('region', { name: 'Live now' });
+    await screen.findAllByRole('region');
     expect(within(itemFor('TC39 112th plenary')).getByText('Chair', { exact: true })).toBeInTheDocument();
     expect(within(itemFor('ECMA-262 editors’ call')).getByText('Presenter', { exact: true })).toBeInTheDocument();
     for (const title of ['quiet-river-otter', 'slow-dune-hare']) {
@@ -139,7 +158,7 @@ describe('MyMeetingsPanel', () => {
     expect(itemFor('quiet-river-otter')).not.toHaveTextContent('Now:');
   });
 
-  it("shows a recent meeting's ID beneath its title, unless the ID is its title, and when it was last active", async () => {
+  it("shows a quiet meeting's ID beneath its title, unless the ID is its title, and when it was last active", async () => {
     renderPanel();
 
     await screen.findByRole('link', { name: 'ECMA-262 editors’ call' });
@@ -154,44 +173,38 @@ describe('MyMeetingsPanel', () => {
     expect(within(itemFor('slow-dune-hare')).getAllByText('slow-dune-hare')).toHaveLength(1);
   });
 
-  it('offers to rejoin a recent meeting too, more quietly than a live one', async () => {
+  it('offers to rejoin a meeting that nobody is in too, less prominently than a live one', async () => {
     renderPanel();
 
     await screen.findByRole('link', { name: 'ECMA-262 editors’ call' });
     // Like a live row's, it's drawn as a button that the title's link covers.
-    const recentRejoin = within(itemFor('ECMA-262 editors’ call')).getByText('Rejoin');
-    expect(recentRejoin).toHaveAttribute('aria-hidden', 'true');
+    const quietRejoin = within(itemFor('ECMA-262 editors’ call')).getByText('Rejoin');
+    expect(quietRejoin).toHaveAttribute('aria-hidden', 'true');
     // Outlined, where a live row's is filled teal.
-    expect(recentRejoin).toHaveClass('border');
-    expect(recentRejoin).not.toHaveClass('bg-teal-700');
+    expect(quietRejoin).toHaveClass('border');
+    expect(quietRejoin).not.toHaveClass('bg-teal-700');
     expect(within(itemFor('TC39 112th plenary')).getByText('Rejoin')).toHaveClass('bg-teal-700');
   });
 
-  it('lists a concluded meeting under Recent, even while people are still connected to it', async () => {
-    const concluded: MyMeetingSummary = {
-      id: 'late-night-owl',
-      title: 'TC39 111th plenary',
-      lastActivity: '2026-04-21T09:00:00.000Z',
-      currentConnections: 2,
-      concluded: true,
-    };
-    renderPanel([plenary, concluded]);
+  it('never says that a concluded meeting is live, even while people are still connected to it', async () => {
+    renderPanel([{ ...lastPlenary, currentConnections: 2 }]);
 
-    const live = await screen.findByRole('region', { name: 'Live now' });
-    expect(within(live).queryByRole('link', { name: 'TC39 111th plenary' })).not.toBeInTheDocument();
-    const recent = screen.getByRole('region', { name: 'Recent' });
-    expect(within(recent).getByRole('link', { name: 'TC39 111th plenary' })).toBeInTheDocument();
+    expect(await findLists()).toEqual([['Concluded', ['TC39 111th plenary']]]);
+    const row = itemFor('TC39 111th plenary');
+    expect(row).not.toHaveTextContent('Live');
+    expect(within(row).getByTitle(formatFullTimestamp(lastPlenary.lastActivity)).tagName).toBe('TIME');
   });
 
-  it('leaves out a list that has no meetings', async () => {
-    const { unmount } = renderPanel([editorsCall]);
-    await screen.findByRole('region', { name: 'Recent' });
-    expect(screen.queryByRole('heading', { name: 'Live now' })).not.toBeInTheDocument();
-    unmount();
-
-    renderPanel([plenary]);
-    await screen.findByRole('region', { name: 'Live now' });
-    expect(screen.queryByRole('heading', { name: 'Recent' })).not.toBeInTheDocument();
+  it('leaves out each list that has no meetings', async () => {
+    for (const [meeting, heading] of [
+      [plenary, 'In progress'],
+      [editorsCall, 'Coming up'],
+      [lastPlenary, 'Concluded'],
+    ] as const) {
+      const { unmount } = renderPanel([meeting]);
+      expect(await findLists()).toEqual([[heading, [meeting.title]]]);
+      unmount();
+    }
   });
 
   it('never lists the meetings of the user before, however late they arrive', async () => {
