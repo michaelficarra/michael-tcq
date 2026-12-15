@@ -13,7 +13,7 @@ import { nameIn } from '../lib/userNames.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 
 /** The look of what a row of the summary names, above the details of it. */
-const NAME = 'font-semibold text-stone-800 dark:text-stone-100';
+const NAME = 'font-semibold text-title';
 
 /** The band around the summary's rows, which are its children. */
 export function AgendaStepSummary({ children }: { children: ReactNode }) {
@@ -70,9 +70,7 @@ export function SummaryItem({ item, number, users }: SummaryItemProps) {
       {number !== undefined && <SummaryName>{`${number} · `}</SummaryName>}
       <InlineMarkdown className={NAME}>{item.name}</InlineMarkdown>
       {item.presenterIds.length > 0 && (
-        <p className="text-stone-600 dark:text-stone-300">
-          {item.presenterIds.map((id) => nameIn(users, id)).join(', ')}
-        </p>
+        <p className="text-body">{item.presenterIds.map((id) => nameIn(users, id)).join(', ')}</p>
       )}
     </>
   );

@@ -92,11 +92,7 @@ function Kbd({ children }: { children: ReactNode }) {
 
 /** Text to type, shown as typed. */
 function Code({ children }: { children: ReactNode }) {
-  return (
-    <code className="rounded bg-stone-100 px-1 text-[0.9em] text-stone-800 dark:bg-stone-800 dark:text-stone-200">
-      {children}
-    </code>
-  );
+  return <code className="rounded bg-stone-100 px-1 text-[0.9em] text-title dark:bg-stone-800">{children}</code>;
 }
 
 /** The element ID of a guide section, which its links name as their fragment. */
@@ -781,8 +777,8 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
   return (
     <div className="md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-x-10 print:block">
       <header className="max-w-prose md:col-start-2">
-        <h2 className="mb-3 text-2xl font-bold text-stone-800 dark:text-stone-200">How to Use TCQ</h2>
-        <p className="mb-6 text-base text-stone-600 dark:text-stone-400">
+        <h2 className="mb-3 text-2xl font-bold text-title">How to Use TCQ</h2>
+        <p className="mb-6 text-base text-body">
           TCQ is a speaker queue for meetings that follow an agenda. Participants line up to speak, ordered by what they
           want to say, and chairs move the meeting along from speaker to speaker and item to item. Everything updates
           live for everyone, so there's no need to refresh the page.
@@ -819,12 +815,12 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
         ))}
       </ContentsList>
 
-      <article ref={setArticle} className="max-w-prose text-base text-stone-600 dark:text-stone-400 md:col-start-2">
+      <article ref={setArticle} className="max-w-prose text-base text-body md:col-start-2">
         {parts.map((part, p) => (
           <section key={part.id} aria-labelledby={`help-part-${part.id}`} className="mb-10">
             <h3
               id={`help-part-${part.id}`}
-              className="mb-4 border-b border-stone-200 pb-1 text-xl font-semibold text-stone-800 dark:border-stone-700 dark:text-stone-200"
+              className="mb-4 border-b border-stone-200 pb-1 text-xl font-semibold text-title dark:border-stone-700"
             >
               <span className={NUMBER}>{p + 1}</span> {part.title}
             </h3>
@@ -838,7 +834,7 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
                   aria-labelledby={`${id}-heading`}
                   className="mb-8 scroll-mt-page"
                 >
-                  <h4 id={`${id}-heading`} className="mb-2 text-lg font-semibold text-stone-800 dark:text-stone-200">
+                  <h4 id={`${id}-heading`} className="mb-2 text-lg font-semibold text-title">
                     <span className={NUMBER}>{SECTIONS.get(section.id)!.number}</span> {section.title}
                   </h4>
                   {section.body}

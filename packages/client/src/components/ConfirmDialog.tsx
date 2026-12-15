@@ -40,13 +40,13 @@ export function ConfirmDialog({
   const bodyId = useId();
   const confirmClasses =
     confirmVariant === 'red'
-      ? 'bg-red-600 not-aria-disabled:hover:bg-red-700'
+      ? 'bg-danger not-aria-disabled:hover:bg-danger-hover'
       : // The high contrast dark theme's amber-800 is a tint, for text to be read on.
         'bg-amber-700 not-aria-disabled:hover:bg-amber-800 contrast-more:dark:not-aria-disabled:hover:bg-amber-100';
   return (
     <Dialog open={open} onClose={onCancel} label={title} describedBy={bodyId} size="sm">
       <DialogHeader title={title} />
-      <p id={bodyId} className="text-sm text-stone-600 dark:text-stone-400 mb-4 wrap-anywhere">
+      <p id={bodyId} className="text-sm text-body mb-4 wrap-anywhere">
         {body}
       </p>
       <div className="flex gap-3 justify-end">

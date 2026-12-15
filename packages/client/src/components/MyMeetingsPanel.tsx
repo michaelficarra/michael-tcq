@@ -138,8 +138,8 @@ function RoleTag({ role }: { role: MyMeetingSummary['role'] }) {
   if (role === undefined) return null;
   return (
     <span
-      className="rounded-full border border-stone-300 px-2 text-xs leading-5 font-medium text-stone-600 select-none
-                 dark:border-stone-600 dark:text-stone-300"
+      className="rounded-full border border-stone-300 px-2 text-xs leading-5 font-medium text-body select-none
+                 dark:border-stone-600"
     >
       {role === 'chair' ? 'Chair' : 'Presenter'}
     </span>
@@ -164,7 +164,7 @@ function LiveMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
                   sm:[grid-template-areas:'title_status'_'now_rejoin']`}
     >
       <div className={`${TITLE_LINE_CLASSES} [grid-area:title]`}>
-        <MeetingLink meeting={meeting} className="text-base font-semibold text-stone-900 dark:text-stone-100" />
+        <MeetingLink meeting={meeting} className="text-base font-semibold text-strong" />
         <RoleTag role={meeting.role} />
       </div>
       {/* On wider screens, level with the title's first line, which is as tall as the pill. */}
@@ -177,9 +177,8 @@ function LiveMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
         Live · {meeting.currentConnections} connected
       </span>
       {meeting.currentAgendaItemName !== undefined && (
-        <p className="mt-1.5 min-w-0 text-sm text-stone-700 [grid-area:now] dark:text-stone-300 [overflow-wrap:anywhere]">
-          <span className="text-stone-600 dark:text-stone-300">Now:</span>{' '}
-          {plainDisplayText(meeting.currentAgendaItemName)}
+        <p className="mt-1.5 min-w-0 text-sm text-label [grid-area:now] [overflow-wrap:anywhere]">
+          <span className="text-body">Now:</span> {plainDisplayText(meeting.currentAgendaItemName)}
         </p>
       )}
       {/* On wider screens, level with the last line of what is being discussed. */}
@@ -194,17 +193,15 @@ function QuietMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
     <li className={`${ROW_CLASSES} flex items-center justify-between gap-4`}>
       <div className="min-w-0">
         <div className={TITLE_LINE_CLASSES}>
-          <MeetingLink meeting={meeting} className="font-medium text-stone-900 dark:text-stone-100" />
+          <MeetingLink meeting={meeting} className="font-medium text-strong" />
           <RoleTag role={meeting.role} />
         </div>
         {/* A meeting titled with its ID would repeat it. */}
-        {meeting.title !== meeting.id && (
-          <p className="text-sm text-stone-600 dark:text-stone-300 [overflow-wrap:anywhere]">{meeting.id}</p>
-        )}
+        {meeting.title !== meeting.id && <p className="text-sm text-body [overflow-wrap:anywhere]">{meeting.id}</p>}
       </div>
       {/* Stacked on phones, to leave the title more of the row. */}
       <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-4">
-        <RelativeTime timestamp={meeting.lastActivity} className="text-sm text-stone-600 dark:text-stone-300" />
+        <RelativeTime timestamp={meeting.lastActivity} className="text-sm text-body" />
         <RejoinButton live={false} />
       </div>
     </li>
@@ -220,7 +217,7 @@ function QuietMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
 function RejoinButton({ live, className = '' }: { live: boolean; className?: string }) {
   const colours = live
     ? 'bg-teal-700 py-1 text-on-accent'
-    : 'border border-stone-300 bg-white py-[3px] text-stone-700 dark:border-stone-600 dark:bg-stone-900 dark:text-stone-200';
+    : 'border border-stone-300 bg-white py-[3px] text-label dark:border-stone-600 dark:bg-stone-900';
   return (
     <span aria-hidden="true" className={`shrink-0 rounded px-3 text-sm font-medium ${colours} ${className}`}>
       Rejoin

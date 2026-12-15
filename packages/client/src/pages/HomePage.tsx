@@ -116,7 +116,7 @@ export function HomePage() {
   );
 
   return (
-    <PageFrame className="text-stone-900 dark:text-stone-100">
+    <PageFrame className="text-strong">
       <TopBar rowRef={rowRef} className="gap-3 sm:gap-6">
         {/* Branding */}
         <span className="shrink-0 flex items-center">
@@ -323,10 +323,10 @@ function NewMeetingButton() {
           aria-labelledby={headingId}
           onKeyDown={handleKeyDown}
           className="tcq-popover fixed w-80 max-w-[calc(100vw_-_16px)] rounded-panel border border-stone-200 dark:border-stone-700
-                     bg-white dark:bg-stone-800 p-4 shadow-lg text-stone-900 dark:text-stone-100"
+                     bg-white dark:bg-stone-800 p-4 shadow-lg text-strong"
         >
           <form onSubmit={handleCreate}>
-            <h2 id={headingId} className="mb-3 text-base font-semibold text-stone-800 dark:text-stone-200">
+            <h2 id={headingId} className="mb-3 text-base font-semibold text-title">
               New meeting
             </h2>
             <Field label="Title" optional hint="You'll be its first chair, and can rename it later.">

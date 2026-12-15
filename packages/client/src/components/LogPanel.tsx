@@ -105,13 +105,13 @@ import { UserBadge } from './UserBadge.js';
 const TURN_LABELS: Record<QueueEntryType, string> = { ...QUEUE_ENTRY_LABELS, topic: 'Topic' };
 
 /** Muted text for times, durations, and other annotations. */
-const MUTED = 'text-stone-600 dark:text-stone-300';
+const MUTED = 'text-body';
 
 /** The buttons on an item's remaining queue. */
 const REMAINING_QUEUE_BUTTON =
-  'cursor-pointer rounded border border-field px-2 py-0.5 text-xs font-medium text-stone-700 transition-colors ' +
+  'cursor-pointer rounded border border-field px-2 py-0.5 text-xs font-medium text-label transition-colors ' +
   'not-aria-disabled:hover:bg-stone-100 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ' +
-  'dark:text-stone-200 dark:not-aria-disabled:hover:bg-stone-800';
+  'dark:not-aria-disabled:hover:bg-stone-800';
 
 /**
  * Text for what is still running: the current item's times and the current
@@ -240,7 +240,7 @@ function TurnRow({ speaker, users, introduction, live, composing, disconnected }
   return (
     <div className="flex min-w-0 flex-1 break-inside-avoid items-baseline gap-3">
       <div className="min-w-0 flex-1">
-        <p className="text-sm text-stone-800 dark:text-stone-200">
+        <p className="text-sm text-title">
           {introduction ? (
             'Introduction'
           ) : (
@@ -334,7 +334,7 @@ function PollResults({ entry, users }: { entry: PollRanLog; users: Record<string
   return (
     <li className="break-inside-avoid rounded-card border border-stone-200 bg-white p-3 dark:border-stone-700 dark:bg-stone-900">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="min-w-0 text-sm font-semibold text-stone-800 dark:text-stone-100">
+        <p className="min-w-0 text-sm font-semibold text-title">
           {entry.topic ? (
             <>
               <span className={MUTED}>Poll:</span> <InlineMarkdown>{entry.topic}</InlineMarkdown>
@@ -357,10 +357,7 @@ function PollResults({ entry, users }: { entry: PollRanLog; users: Record<string
           label ends, which is at most 60% of the way across the card. */}
       <ul className="mt-2 grid grid-cols-[fit-content(60%)_1fr_auto] items-center gap-x-3 gap-y-1">
         {entry.results.map((result, i) => (
-          <li
-            key={i}
-            className="col-span-full grid grid-cols-subgrid items-center text-sm text-stone-700 dark:text-stone-200"
-          >
+          <li key={i} className="col-span-full grid grid-cols-subgrid items-center text-sm text-label">
             <span className="flex gap-1.5">
               <span className="shrink-0">{result.emoji}</span>{' '}
               <span className="min-w-0 wrap-break-word">
@@ -454,7 +451,7 @@ const LogSectionView = memo(function LogSectionView({
       }`}
     >
       <div className="flex flex-wrap break-after-avoid items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 id={headingId} className="min-w-0 font-semibold text-stone-900 dark:text-stone-50">
+        <h3 id={headingId} className="min-w-0 font-semibold text-strong">
           {section.kind !== 'item' ? (
             GAP_HEADINGS[section.kind]
           ) : (
@@ -510,7 +507,7 @@ const LogSectionView = memo(function LogSectionView({
         <details className="tcq-print-open mt-3">
           <summary className={`cursor-pointer text-xs print:list-none ${MUTED}`}>Remaining queue</summary>
           {isChair && !presenting && <RemainingQueueActions text={remainingQueue} headingId={headingId} />}
-          <pre className="mt-1 whitespace-pre-wrap wrap-break-word rounded-control bg-stone-100 p-2 font-mono text-xs text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+          <pre className="mt-1 whitespace-pre-wrap wrap-break-word rounded-control bg-stone-100 p-2 font-mono text-xs text-body dark:bg-stone-800">
             {remainingQueue}
           </pre>
         </details>
@@ -718,10 +715,10 @@ function ConcludedNotice({ start, end, deletion }: ConcludedNoticeProps) {
   const now = useCoarseNow();
   return (
     <p
-      className="mb-4 rounded-card border border-stone-200 bg-stone-100 px-4 py-2.5 text-sm text-stone-700 print:hidden
-                 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
+      className="mb-4 rounded-card border border-stone-200 bg-stone-100 px-4 py-2.5 text-sm text-label print:hidden
+                 dark:border-stone-700 dark:bg-stone-800"
     >
-      <strong className="font-semibold text-stone-900 dark:text-stone-50">{IDLE_STATUS_HEADINGS.concluded}.</strong>
+      <strong className="font-semibold text-strong">{IDLE_STATUS_HEADINGS.concluded}.</strong>
       {start !== undefined && end !== undefined && <WhenItRan start={start} end={end} now={now} />}
       {` It will be deleted on ${formatLongDate(deletion, now)}.`}
     </p>

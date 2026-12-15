@@ -68,7 +68,7 @@ export function NextItemSelect({ meeting, chosen, onChoose }: NextItemSelectProp
         onChange={({ target: { value } }) => onChoose(value === byAgenda ? undefined : value)}
         aria-label="Change what comes next"
         className="tcq-next-item-select absolute inset-0 h-full w-full cursor-pointer appearance-none bg-white
-                   text-sm text-stone-800 opacity-0 dark:bg-stone-800 dark:text-stone-100"
+                   text-sm text-title opacity-0 dark:bg-stone-800"
       >
         {!next && <option value={END_OF_SESSION}>End of session</option>}
         {options}

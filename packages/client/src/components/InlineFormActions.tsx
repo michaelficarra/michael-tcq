@@ -43,7 +43,7 @@ export function InlineFormActions({
       <button type="button" onClick={onCancel} className={inSheet ? `${neutralButton} h-11 px-6` : textButton}>
         Cancel
       </button>
-      <span className="ml-auto text-xs text-stone-600 max-sm:hidden dark:text-stone-300">
+      <span className="ml-auto text-xs text-body max-sm:hidden">
         {multiline ? 'Ctrl/Cmd+Enter to save' : 'Enter to save · Esc to cancel'}
       </span>
     </div>

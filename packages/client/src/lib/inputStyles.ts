@@ -15,17 +15,18 @@
  * red/green tokens match the error palette used by ToastRegion.
  */
 export const inputValidation = [
-  'user-invalid:border-red-500 user-invalid:bg-red-50',
-  'dark:user-invalid:border-red-400 dark:user-invalid:bg-red-900/20',
+  'user-invalid:border-red-500 user-invalid:bg-field-invalid',
+  'dark:user-invalid:border-red-400',
   'required:user-valid:border-green-600 dark:required:user-valid:border-green-500',
 ].join(' ');
 
 /**
  * The look of every text or number field, short of its width, which depends on
- * where it is, and its size (see `fieldSize`).
+ * where it is, and its size (see `fieldSize`). In the light theme it has no
+ * fill, and so shows what it is on: a caller adds `bg-white` where that isn't
+ * white.
  */
-export const textField =
-  'border border-field rounded-control text-sm dark:bg-stone-700 dark:text-stone-100 contrast-more:dark:bg-stone-900';
+export const textField = 'border border-field rounded-control text-sm dark:bg-field dark:text-stone-100';
 
 /**
  * What a field has besides on phones: room for a fingertip, and 16px text. iOS
@@ -51,4 +52,4 @@ export const fieldSize = `px-3 py-1.5 ${phoneField}`;
 export const selectSize = 'h-8.5 px-2 max-sm:h-10.5 max-sm:text-base';
 
 /** The label above a field (see `Field`), or above a text that is edited elsewhere. */
-export const fieldLabel = 'text-sm font-medium text-stone-700 dark:text-stone-300';
+export const fieldLabel = 'text-sm font-medium text-label';

@@ -284,9 +284,9 @@ export function PollSetup({
         </div>
       )}
       {initial && (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-600 dark:text-stone-400 mb-3">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-body mb-3">
           Requested by
-          <UserBadge user={requester} size={18} className="text-stone-800 dark:text-stone-200" />
+          <UserBadge user={requester} size={18} className="text-title" />
           <RelativeTime timestamp={initial.requestedAt} className="text-xs text-stone-500 dark:text-stone-400" />
         </p>
       )}
@@ -302,7 +302,7 @@ export function PollSetup({
       />
 
       {/* Selection mode */}
-      <label className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-400 mb-3 cursor-pointer select-none">
+      <label className="flex items-center gap-2 text-sm text-body mb-3 cursor-pointer select-none">
         <input type="checkbox" checked={multiSelect} onChange={(e) => setMultiSelect(e.target.checked)} />
         Allow selecting multiple options
       </label>
@@ -318,9 +318,9 @@ export function PollSetup({
               {...pickerTriggerProps}
               aria-label="Choose emoji"
               className={`${OPTION_ROW_BOX} border-field rounded-control px-2 text-center text-lg w-12
-                         dark:bg-stone-700 dark:text-stone-100 cursor-pointer
-                         hover:bg-stone-50 dark:hover:bg-stone-600 transition-colors
-                         contrast-more:hover:bg-stone-100 contrast-more:dark:not-hover:bg-stone-900`}
+                         dark:bg-field dark:text-stone-100 cursor-pointer
+                         hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors
+                         contrast-more:hover:bg-stone-100`}
             >
               {opt.emoji || '😀'}
             </button>
@@ -333,7 +333,7 @@ export function PollSetup({
               aria-label="Option label"
               maxLength={MAX_POLL_OPTION_LABEL_LENGTH}
               className={`${OPTION_ROW_BOX} border-field rounded-control px-2 text-sm flex-1 min-w-0 max-sm:text-base
-                         dark:bg-stone-700 dark:text-stone-100 contrast-more:dark:bg-stone-900`}
+                         dark:bg-field dark:text-stone-100`}
             />
 
             {/* Greyed out if we'd go below the minimum. With its margins, it is
@@ -405,7 +405,7 @@ export function PollSetup({
           <ActionButton
             onClick={secondaryAction.onClick}
             unavailable={secondaryAction.unavailable}
-            className="text-sm text-stone-600 dark:text-stone-300 not-aria-disabled:hover:text-red-600
+            className="text-sm text-body not-aria-disabled:hover:text-red-600
                        dark:not-aria-disabled:hover:text-red-400 transition-colors cursor-pointer
                        aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
           >

@@ -97,7 +97,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
         onClick={startEditing}
         unavailable={disconnected}
         className="mb-4 w-full border-2 border-dashed contrast-more:border-solid border-stone-300 dark:border-stone-600 rounded p-4 text-center
-                   text-sm text-stone-600 dark:text-stone-300 not-aria-disabled:hover:bg-stone-100
+                   text-sm text-body not-aria-disabled:hover:bg-stone-100
                    dark:not-aria-disabled:hover:bg-stone-800 transition-colors cursor-pointer
                    aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
       >
@@ -108,9 +108,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
     // --- Populated display ---
     resting = (
       <section ref={placeRef} aria-label={ariaLabel} data-focus-home="" className="tcq-row mb-4 relative">
-        <BlockMarkdown className={`text-sm text-stone-700 dark:text-stone-300 ${isChair ? 'pr-9' : ''}`}>
-          {value}
-        </BlockMarkdown>
+        <BlockMarkdown className={`text-sm text-label ${isChair ? 'pr-9' : ''}`}>{value}</BlockMarkdown>
         {isChair && (
           <span className="absolute top-0 right-0">
             <DropdownMenu

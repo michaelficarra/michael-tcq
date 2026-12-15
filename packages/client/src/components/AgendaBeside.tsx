@@ -280,7 +280,7 @@ const ItemRow = memo(function ItemRow({ item, number, isOwn, isPast, pastCapacit
     <li
       className={`flex items-start gap-2 rounded-control contrast-more:rounded-none border-b border-b-stone-100 py-1.25 pr-2 pl-1.25 text-sm
                   dark:border-b-stone-800 ${ownEdge(isOwn)} ${
-                    isPast ? 'text-stone-500 dark:text-stone-400' : 'font-medium text-stone-800 dark:text-stone-200'
+                    isPast ? 'text-stone-500 dark:text-stone-400' : 'font-medium text-title'
                   }`}
     >
       <span className="w-5 shrink-0 text-right font-semibold tabular-nums select-none">{number}</span>
@@ -321,7 +321,7 @@ function CurrentItemRow({
         <h3 id="agenda-item-heading" className="sr-only">
           Agenda item
         </h3>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-700 dark:text-stone-300">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-label">
           <NowChip />
           <span className="-ml-1 flex-1 font-semibold tabular-nums">
             <span className="sr-only">Item </span>
@@ -331,7 +331,7 @@ function CurrentItemRow({
             <UserBadge key={pid} user={meeting?.users[pid]} size={16} />
           ))}
         </div>
-        <p className="mt-2 text-lg leading-6 font-semibold text-stone-900 dark:text-stone-50">
+        <p className="mt-2 text-lg leading-6 font-semibold text-strong">
           <InlineMarkdown>{item.name}</InlineMarkdown>
         </p>
         {startTime && (

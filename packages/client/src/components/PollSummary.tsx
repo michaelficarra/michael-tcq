@@ -67,19 +67,12 @@ export function PollBar({ onShow, presenting, voteRef }: PollBarProps) {
       <SheetHandle className="sm:hidden" />
       <div className="flex items-center gap-3 max-sm:mt-1.5 max-sm:gap-2">
         <ChartBarIcon className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-300" />
-        <p
-          className="flex min-w-0 flex-1 items-center gap-3 text-sm whitespace-nowrap text-stone-600 max-sm:gap-1.5
-                     dark:text-stone-300"
-        >
+        <p className="flex min-w-0 flex-1 items-center gap-3 text-sm whitespace-nowrap text-body max-sm:gap-1.5">
           <span id={labelId} className={`text-teal-800 dark:text-teal-200 ${subheadingType}`}>
             Poll
           </span>{' '}
           {question && (
-            <span
-              id={questionId}
-              title={question}
-              className="min-w-0 truncate font-medium text-stone-800 max-sm:hidden dark:text-stone-100"
-            >
+            <span id={questionId} title={question} className="min-w-0 truncate font-medium text-title max-sm:hidden">
               {question}
             </span>
           )}{' '}

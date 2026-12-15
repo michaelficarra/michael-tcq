@@ -27,7 +27,7 @@ export function MeetingNotFound({ meetingId }: { meetingId: string }) {
   const [rowRef, steps] = useStepsToFit(1, userBadgeContent(user));
 
   return (
-    <PageFrame className="text-stone-900 dark:text-stone-100">
+    <PageFrame className="text-strong">
       <TopBar rowRef={rowRef} className="justify-between gap-3">
         {/* As in a meeting (see NavBar), the logo draws the link's focus ring. */}
         <Link to="/" className="group flex shrink-0 items-center focus-visible:outline-none">
@@ -40,10 +40,10 @@ export function MeetingNotFound({ meetingId }: { meetingId: string }) {
 
       <PageMain layout="column">
         {/* The ID is whatever the address bar held, so it may be long, with nowhere to break. */}
-        <h1 className="mb-2 text-2xl font-semibold text-balance [overflow-wrap:anywhere] text-stone-800 dark:text-stone-200">
+        <h1 className="mb-2 text-2xl font-semibold text-balance [overflow-wrap:anywhere] text-title">
           There’s no meeting called “{meetingId}”
         </h1>
-        <p className="mb-4 text-stone-600 dark:text-stone-300">
+        <p className="mb-4 text-body">
           Check the link for a typing mistake. Meetings are also deleted some time after their last use.
         </p>
         <JoinMeetingForm initialInput={meetingId} />

@@ -362,7 +362,7 @@ function MeetingBodyContents({
         size="md"
         padding=""
       >
-        <Suspense fallback={<div className="p-6 text-stone-600 dark:text-stone-400">Loading&hellip;</div>}>
+        <Suspense fallback={<div className="p-6 text-body">Loading&hellip;</div>}>
           <LazyPollSetup
             mode={pollSetupMode}
             submitDisabledReason={pollSetupMode === 'start' ? startBlockReason : requestBlockReason}

@@ -109,7 +109,7 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
         padding=""
       >
         {reviewRequest && (
-          <Suspense fallback={<div className="p-6 text-stone-600 dark:text-stone-400">Loading&hellip;</div>}>
+          <Suspense fallback={<div className="p-6 text-body">Loading&hellip;</div>}>
             <LazyPollSetup
               // Keyed on the snapshot so the form re-seeds only when a
               // different request (or a loaded revision) is opened.
@@ -230,17 +230,16 @@ function PollRequestRow({
       {/* Neither this nor the emoji may be wider than the card on a phone, nor
           squeeze the topic out on wider screens, so they wrap instead. */}
       <span id={requesterId} className="max-w-1/3 max-sm:max-w-full">
-        <UserBadge user={requester} size={18} className="text-stone-700 dark:text-stone-200" />
+        <UserBadge user={requester} size={18} className="text-label" />
       </span>
       <span
         id={topicId}
-        className="min-w-32 flex-1 truncate text-stone-800 max-sm:order-first max-sm:basis-full max-sm:font-medium
-                   dark:text-stone-100"
+        className="min-w-32 flex-1 truncate text-title max-sm:order-first max-sm:basis-full max-sm:font-medium"
       >
         {request.topic ? (
           <InlineMarkdown>{request.topic}</InlineMarkdown>
         ) : (
-          <span className="italic text-stone-600 dark:text-stone-300">No topic</span>
+          <span className="italic text-body">No topic</span>
         )}
       </span>
       <span
@@ -250,7 +249,7 @@ function PollRequestRow({
       >
         {request.options.map((o) => o.emoji).join(' ')}
       </span>
-      <RelativeTime timestamp={request.requestedAt} className="shrink-0 text-xs text-stone-600 dark:text-stone-300" />
+      <RelativeTime timestamp={request.requestedAt} className="shrink-0 text-xs text-body" />
       <div className="flex shrink-0 gap-2 max-sm:basis-full">
         <ActionButton
           onClick={onOpen}
@@ -267,9 +266,9 @@ function PollRequestRow({
           aria-describedby={describedBy}
           unavailable={dismissUnavailable}
           data-dismiss-request
-          className={`${POLL_REQUEST_BUTTON_CLASSES} cursor-pointer border-stone-300 text-stone-600
+          className={`${POLL_REQUEST_BUTTON_CLASSES} cursor-pointer border-stone-300 text-body
                       not-aria-disabled:hover:bg-stone-100 aria-disabled:cursor-not-allowed aria-disabled:opacity-50
-                      dark:border-stone-600 dark:text-stone-400 dark:not-aria-disabled:hover:bg-stone-800`}
+                      dark:border-stone-600 dark:not-aria-disabled:hover:bg-stone-800`}
         >
           {isChair ? 'Dismiss' : 'Withdraw'}
         </ActionButton>

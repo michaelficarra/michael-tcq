@@ -208,7 +208,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
         </div>
       )}
 
-      <span aria-live="polite" className="text-sm text-stone-600 dark:text-stone-300">
+      <span aria-live="polite" className="text-sm text-body">
         {importing ? 'Reading the agenda…' : ''}
       </span>
 
@@ -256,7 +256,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
             Cancel
           </button>
           {hasSessions && (
-            <label className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-300 w-full">
+            <label className="flex items-center gap-2 text-sm text-body w-full">
               <input
                 type="checkbox"
                 checked={importSlotIntoSessions}
@@ -337,12 +337,10 @@ function StartOptions({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="font-semibold text-stone-800 dark:text-stone-100">
+      <h2 id={headingId} className="font-semibold text-title">
         Start the agenda
       </h2>
-      <p className="text-sm text-stone-600 dark:text-stone-300">
-        No items yet. Begin with one, or bring in an agenda you already have.
-      </p>
+      <p className="text-sm text-body">No items yet. Begin with one, or bring in an agenda you already have.</p>
       <ul className="mt-3 grid gap-3 sm:grid-cols-3">
         <StartOption
           icon={<PlusIcon />}
@@ -410,8 +408,8 @@ function StartOption({ icon, title, description, action, onClick, unavailable, e
       >
         {icon}
       </span>
-      <h3 className="font-semibold text-stone-800 dark:text-stone-100">{title}</h3>
-      <p id={descriptionId} className="mt-1 mb-4 text-sm text-stone-600 dark:text-stone-300">
+      <h3 className="font-semibold text-title">{title}</h3>
+      <p id={descriptionId} className="mt-1 mb-4 text-sm text-body">
         {description}
       </p>
       <ActionButton

@@ -28,7 +28,7 @@ export function MeetingTitle() {
 
   if (!isChair) {
     return (
-      <span title={title} className="block min-w-0 truncate text-base font-semibold text-stone-800 dark:text-stone-200">
+      <span title={title} className="block min-w-0 truncate text-base font-semibold text-title">
         {title}
       </span>
     );
@@ -50,7 +50,7 @@ export function MeetingTitle() {
         // padding that holds the hover background. It isn't greyed out while
         // it can't be used, as it is still the title.
         className="tcq-meeting-title inline-flex min-w-0 items-center rounded-control px-1.5 py-1 -mx-1.5
-                   text-base font-semibold text-stone-800 dark:text-stone-200
+                   text-base font-semibold text-title
                    cursor-pointer transition-colors not-aria-disabled:hover:bg-stone-100
                    dark:not-aria-disabled:hover:bg-stone-800 aria-disabled:cursor-not-allowed
                    focus-visible:bg-stone-100 dark:focus-visible:bg-stone-800"

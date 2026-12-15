@@ -125,15 +125,13 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
             <li key={chairId} data-focus-home="" className="flex items-center gap-3 py-1.5 min-h-10 text-sm">
               {confirming === chairId ? (
                 <>
-                  <span className="flex-1 text-stone-700 dark:text-stone-300">
-                    Remove {nameIn(meeting.users, chairId)} as a chair?
-                  </span>
+                  <span className="flex-1 text-label">Remove {nameIn(meeting.users, chairId)} as a chair?</span>
                   <ActionButton
                     // Takes the focus from the ✕ that it replaces.
                     autoFocus
                     onClick={() => remove(chair)}
                     unavailable={disconnected}
-                    className="bg-red-600 not-aria-disabled:hover:bg-red-700 text-on-accent px-3 py-1 rounded font-medium
+                    className="bg-danger not-aria-disabled:hover:bg-danger-hover text-on-accent px-3 py-1 rounded font-medium
                                cursor-pointer aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                   >
                     Remove
@@ -141,7 +139,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                   <button
                     type="button"
                     onClick={() => setConfirming(null)}
-                    className="text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 cursor-pointer"
+                    className="text-body hover:text-title cursor-pointer"
                   >
                     Keep
                   </button>

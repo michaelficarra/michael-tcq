@@ -76,9 +76,7 @@ export function QueueEntryRow({
     >
       {leading}
 
-      <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-6 text-center select-none">
-        {index + 1}
-      </span>
+      <span className="text-lg font-semibold text-body tabular-nums min-w-6 text-center select-none">{index + 1}</span>
 
       {children ?? (
         <div className="flex-1 min-w-0">
@@ -90,11 +88,11 @@ export function QueueEntryRow({
           ) : (
             <>
               {entry.eom && <EomPill className="mr-1.5" />}
-              <InlineMarkdown className="text-stone-800 dark:text-stone-200">{entry.topic}</InlineMarkdown>
+              <InlineMarkdown className="text-title">{entry.topic}</InlineMarkdown>
             </>
           )}
 
-          <div className="text-sm text-stone-600 dark:text-stone-300">
+          <div className="text-sm text-body">
             <UserBadge user={author} size={spacing(4)} />
             {entry.eom && !entry.pending && (
               <EomSupport

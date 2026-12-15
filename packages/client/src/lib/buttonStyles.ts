@@ -27,8 +27,8 @@ export const outlineButton =
  * as the Cancel of a phone's sheet.
  */
 export const neutralButton =
-  'rounded border border-stone-300 text-sm font-medium text-stone-700 transition-colors dark:border-stone-600 ' +
-  'dark:text-stone-200 cursor-pointer not-aria-disabled:hover:bg-stone-100 dark:not-aria-disabled:hover:bg-stone-800 ' +
+  'rounded border border-stone-300 text-sm font-medium text-label transition-colors dark:border-stone-600 ' +
+  'cursor-pointer not-aria-disabled:hover:bg-stone-100 dark:not-aria-disabled:hover:bg-stone-800 ' +
   'aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
 /**
@@ -36,10 +36,8 @@ export const neutralButton =
  * as Export. It is hidden in presentation mode, and on paper.
  */
 export const headingButton =
-  'shrink-0 text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-stone-600 ' +
-  'dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden';
+  'shrink-0 text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-body ' +
+  'hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden';
 
 /** A button drawn as text alone, such as a form's or dialog's Cancel. */
-export const textButton =
-  'text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 ' +
-  'transition-colors cursor-pointer';
+export const textButton = 'text-sm text-body hover:text-title transition-colors cursor-pointer';

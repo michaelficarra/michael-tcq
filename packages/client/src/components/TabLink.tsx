@@ -35,9 +35,7 @@ export function TabLink<T extends string>({ tab, label, selected, onSelect, cont
       aria-selected={selected}
       aria-controls={controls}
       className={`group flex items-center text-base font-medium cursor-pointer transition-colors focus-visible:outline-none ${
-        selected
-          ? 'text-stone-900 dark:text-stone-100'
-          : 'text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100'
+        selected ? 'text-strong' : 'text-body hover:text-title'
       }`}
       onClick={tabLinkClick(tab, onSelect)}
     >

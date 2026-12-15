@@ -67,7 +67,7 @@ export function MeetingStatus({ status, agendaBeside, log, presenting }: Meeting
       >
         {opensAgenda && <AgendaSwitch open={false} onToggle={agendaBeside.toggle} />}
         <div className="min-w-0 grow">
-          <h2 id="meeting-status-heading" className="text-lg font-semibold text-stone-900 dark:text-stone-50">
+          <h2 id="meeting-status-heading" className="text-lg font-semibold text-strong">
             {IDLE_STATUS_HEADINGS[status]}
           </h2>
           <StatusDetail status={status} meeting={meeting} isChair={isChair} />
@@ -82,7 +82,7 @@ export function MeetingStatus({ status, agendaBeside, log, presenting }: Meeting
 
 /** The line below the heading: what has to happen next, as far as it concerns the viewer. */
 function StatusDetail({ status, meeting, isChair }: { status: IdleStatus; meeting: MeetingState; isChair: boolean }) {
-  const className = 'text-sm text-stone-600 dark:text-stone-300';
+  const className = 'text-sm text-body';
   switch (status) {
     case 'no-agenda':
       return (
@@ -170,7 +170,7 @@ function ItemToCome({ meeting }: { meeting: MeetingState }) {
       </h3>
       <div className="mt-1 flex items-start gap-3">
         <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="min-w-0 font-medium text-stone-800 dark:text-stone-100">
+          <p className="min-w-0 font-medium text-title">
             <span className="mr-2 font-normal text-stone-500 tabular-nums dark:text-stone-400">
               <span className="sr-only">Item </span>
               {agendaItemNumbers(agenda).get(item.id)}
@@ -178,12 +178,7 @@ function ItemToCome({ meeting }: { meeting: MeetingState }) {
             <InlineMarkdown>{item.name}</InlineMarkdown>
           </p>
           {item.presenterIds.map((pid) => (
-            <UserBadge
-              key={pid}
-              user={users[pid]}
-              size={spacing(4.5)}
-              className="text-sm text-stone-600 dark:text-stone-300"
-            />
+            <UserBadge key={pid} user={users[pid]} size={spacing(4.5)} className="text-sm text-body" />
           ))}
         </div>
         {item.durationMs != null && item.durationMs > 0 && (

@@ -49,8 +49,8 @@ export function TabBoundary({ children }: { children: ReactNode }) {
       fallback={
         <div className="w-full p-page">
           <div role="alert" className="max-w-xl mx-auto mt-12 text-center">
-            <h2 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-2">This tab can’t be shown</h2>
-            <p className="text-stone-600 dark:text-stone-400">
+            <h2 className="text-xl font-semibold text-title mb-2">This tab can’t be shown</h2>
+            <p className="text-body">
               Something in the meeting is stopping it from being displayed. The rest of the meeting still works.
             </p>
           </div>
@@ -69,8 +69,8 @@ export function ErrorPage() {
       role="alert"
       className="h-dvh overflow-y-auto bg-stone-50 dark:bg-stone-900 flex flex-col items-center justify-center p-6 text-center"
     >
-      <h1 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-2">Something went wrong</h1>
-      <p className="text-stone-600 dark:text-stone-400 mb-4">TCQ couldn’t show this page. Reloading may fix it.</p>
+      <h1 className="text-xl font-semibold text-title mb-2">Something went wrong</h1>
+      <p className="text-body mb-4">TCQ couldn’t show this page. Reloading may fix it.</p>
       <button type="button" onClick={() => window.location.reload()} className={`${primaryButton} px-4 py-1.5`}>
         Reload
       </button>

@@ -124,12 +124,9 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
       {/* Not validated by the browser, whose message would go as soon as anything is pressed. */}
       <form onSubmit={handleSubmit} onKeyDown={submitOnModifiedEnter} noValidate>
         <DialogHeader title={title} focusTitle={false} />
-        <p className="mb-3 text-sm text-stone-600 dark:text-stone-300">
+        <p className="mb-3 text-sm text-body">
           This becomes the queue when{' '}
-          <InlineMarkdown className="font-semibold text-stone-800 dark:text-stone-100">
-            {shown?.name ?? ''}
-          </InlineMarkdown>{' '}
-          starts.
+          <InlineMarkdown className="font-semibold text-title">{shown?.name ?? ''}</InlineMarkdown> starts.
         </p>
         <Field
           label="Queue entries, one per line"

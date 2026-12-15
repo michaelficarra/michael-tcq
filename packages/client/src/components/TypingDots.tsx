@@ -34,7 +34,7 @@ export function TypingDots({ label = 'Composing topic', disconnected = false }: 
           {' '}
           <span
             title="The author is disconnected. They can finish this once they’re back."
-            className="ml-1 align-middle text-sm text-stone-600 dark:text-stone-300"
+            className="ml-1 align-middle text-sm text-body"
           >
             Disconnected
           </span>

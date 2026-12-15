@@ -214,7 +214,7 @@ export function AdvanceAgendaConfirm({
             {pauses ? (
               <>
                 <SummaryName>End of session</SummaryName>
-                <p id={pauseNoteId} className="text-stone-700 dark:text-stone-200">
+                <p id={pauseNoteId} className="text-label">
                   The meeting will pause until you resume it.
                 </p>
               </>
@@ -363,7 +363,7 @@ function WrittenConclusion({ conclusion, draftKeptFrom, onWrite }: WrittenConclu
               </span>
             )}
           </div>
-          <p className="line-clamp-3 wrap-anywhere text-stone-800 dark:text-stone-100">
+          <p className="line-clamp-3 wrap-anywhere text-title">
             <InlineMarkdown>{conclusion}</InlineMarkdown>
           </p>
         </div>
@@ -386,7 +386,7 @@ function WrittenConclusion({ conclusion, draftKeptFrom, onWrite }: WrittenConclu
             </>
           )}
         </span>
-        <span id={laterNoteId} className="text-stone-600 dark:text-stone-400">
+        <span id={laterNoteId} className="text-body">
           or later, in the Log
         </span>
       </button>

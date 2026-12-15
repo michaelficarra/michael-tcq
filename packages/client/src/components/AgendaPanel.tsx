@@ -512,7 +512,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
 
           {rows.length === 0 ? (
             // Chairs see AgendaAddBar's ways to begin instead.
-            !isChair && <p className="text-stone-600 dark:text-stone-300 italic mb-4">No agenda items yet.</p>
+            !isChair && <p className="text-body italic mb-4">No agenda items yet.</p>
           ) : (
             <DndContext
               sensors={sensors}

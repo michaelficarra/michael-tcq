@@ -40,6 +40,7 @@ Each test file corresponds to a section of the PRD:
 | `presentation-mode.spec.ts`         | Presentation Mode                                                                                                                                    |
 | `phone-layout.spec.ts`              | Navigation, Queue (Entering the Queue, Chair Dock, Current Agenda Item), Agenda (Agenda Management, Agenda Display, Sessions), and Toasts, on phones |
 | `contrast.spec.ts`                  | Accessibility (contrast), in all 4 themes                                                                                                            |
+| `dark-theme.spec.ts`                | Themes (what matches in the light theme matches in the dark one)                                                                                     |
 | `focus.spec.ts`                     | Accessibility (focus, as the control that has it goes away)                                                                                          |
 | `form-layout.spec.ts`               | Dialogs (how each is closed, and where focus then goes), and the shared layout of forms, which the PRD leaves out                                    |
 | `form-validation.spec.ts`           | Accessibility (inline validation)                                                                                                                    |

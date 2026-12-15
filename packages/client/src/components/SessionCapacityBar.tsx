@@ -146,7 +146,7 @@ export function SessionCapacityBar({
           {/* 1px to the left, as the mark is 2px wide and ends at the capacity. */}
           <div
             className="mr-px -ml-px flex-none text-[0.7rem] leading-none font-semibold tabular-nums whitespace-nowrap
-                       text-stone-700 dark:text-stone-300"
+                       text-label"
           >
             {formatShortDuration(capacity)}
           </div>

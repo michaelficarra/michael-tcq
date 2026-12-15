@@ -38,9 +38,9 @@ export function MenuPanel({ menuProps, label, className = '', children }: MenuPa
 type MenuItemTone = 'default' | 'danger' | 'quiet';
 
 const TONE_CLASSES: Record<MenuItemTone, string> = {
-  default: 'text-stone-700 dark:text-stone-200',
+  default: 'text-label',
   danger: 'text-red-700 dark:text-red-400',
-  quiet: 'text-stone-600 dark:text-stone-400 italic',
+  quiet: 'text-body italic',
 };
 
 /**

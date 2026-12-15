@@ -54,7 +54,7 @@ export function PresentedQueue() {
         Speaker queue
       </h2>
       {entries.length === 0 ? (
-        <p className="flex-1 text-sm text-stone-600 italic dark:text-stone-300">The queue is empty.</p>
+        <p className="flex-1 text-sm text-body italic">The queue is empty.</p>
       ) : (
         <ol ref={listRef} aria-label="Queued speakers" className="min-h-0 flex-1 overflow-hidden">
           {entries.map((entry, index) => (
@@ -116,9 +116,7 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
           isOwnEntry ? `${ownQueueRow} pl-[calc(var(--spacing)*2-3px)]` : ''
         }`}
       >
-        <span className="min-w-6 text-center font-semibold text-stone-600 tabular-nums select-none dark:text-stone-300">
-          {index + 1}
-        </span>
+        <span className="min-w-6 text-center font-semibold text-body tabular-nums select-none">{index + 1}</span>
         <EntryTypeIcon type={entry.type} className="h-4 w-4" />
         <span className="sr-only">{QUEUE_ENTRY_LABELS[entry.type]}: </span>
 
@@ -128,11 +126,11 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
             user={author}
             markSize={spacing(5)}
             showOrganisation={false}
-            className="min-w-0 truncate font-semibold text-stone-900 dark:text-stone-50"
+            className="min-w-0 truncate font-semibold text-strong"
           />
         </div>
 
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-stone-800 dark:text-stone-200">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-title">
           {entry.pending ? (
             <TypingDots disconnected={entry.disconnected} />
           ) : (

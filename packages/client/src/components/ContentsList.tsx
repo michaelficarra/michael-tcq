@@ -125,7 +125,7 @@ export function ContentsLink({ sectionId, current, number, numberClassName, chil
         className={`${
           current
             ? 'border-teal-600 font-medium text-teal-800 dark:border-teal-400 dark:text-teal-300'
-            : 'border-transparent text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
+            : 'border-transparent text-body hover:text-strong'
         } -ml-px flex border-l-2 py-0.5 pl-3 text-sm in-data-sheet:ml-0 in-data-sheet:min-h-11 in-data-sheet:items-center
           in-data-sheet:px-3.5`}
       >
