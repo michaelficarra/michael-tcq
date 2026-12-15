@@ -283,7 +283,7 @@ const PARTS: GuidePart[] = [
               In a wide window, the agenda is open beside the queue, from the current session on, so you can see what's
               coming up. While it's open, the current agenda item and its bar are there rather than on the card. Click
               the agenda's heading to hide it, and the agenda item on the card to bring it back, or press <Kbd>a</Kbd>{' '}
-              for either. <strong>Full agenda</strong> opens the <strong>Agenda</strong> tab.
+              for either.
             </p>
             <p className={PARAGRAPH}>
               On a phone the card is more compact, and once it scrolls out of view, a strip along the top of the tab

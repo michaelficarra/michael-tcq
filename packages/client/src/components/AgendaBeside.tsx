@@ -6,8 +6,7 @@
  * While it is open, it takes over the now card's agenda line: the current
  * item is drawn here with its presenters and progress, and the now card
  * starts at the speaker. Every other item is a number, a name, and a time.
- * Nothing can be edited; that is for the Agenda tab, which its header links
- * to.
+ * Nothing can be edited; that is for the Agenda tab.
  *
  * The list scrolls as a whole, under the header, without a scroll bar. A fade
  * along its bottom edge shows that there is more below (`.tcq-fade-end` in
@@ -118,15 +117,6 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
           >
             Agenda
           </h2>
-          {/* A link to the tab's fragment, which MeetingPage follows on
-              `hashchange`. */}
-          <a
-            href="#agenda"
-            className="text-sm font-medium text-teal-700 transition-colors hover:text-teal-800
-                       contrast-underline dark:text-teal-400 dark:hover:text-teal-300"
-          >
-            Full agenda
-          </a>
         </div>
 
         {/* Draws the list's focus ring, which the fade would cut short. */}

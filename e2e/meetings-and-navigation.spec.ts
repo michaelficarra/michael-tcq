@@ -481,10 +481,12 @@ test.describe('Navigation', () => {
     await page.goBack();
     await expect(openTab('Log')).toBeVisible();
 
-    // From the keyboard, focus moves into the tab, as the line has gone.
+    // From the keyboard, focus moves into the tab, as the line has gone, and Back takes it back.
     await strip.getByRole('link', { name: 'Queue' }).focus();
     await page.keyboard.press('Enter');
     await expect(openTab('Queue')).toBeFocused();
+    await page.goBack();
+    await expect(openTab('Log')).toBeFocused();
   });
 
   test('top navigation bar shows the TCQ logo linking to home, tabs, and user menu', async ({ page }) => {

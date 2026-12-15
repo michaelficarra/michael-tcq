@@ -112,7 +112,7 @@ test.describe('The agenda beside the queue', () => {
     await expect(panel(page)).toBeVisible();
   });
 
-  test('links to the Agenda tab, and leaves links in an item’s name working', async ({ page, context }) => {
+  test('the agenda line leaves links in the item’s name working', async ({ page, context }) => {
     await createMeeting(page);
     await addAgendaItem(page, 'Read the [notes](https://example.com/notes)');
     await context.route('https://example.com/**', (route) => route.fulfill({ body: 'Notes' }));
@@ -123,11 +123,6 @@ test.describe('The agenda beside the queue', () => {
     await current(page).getByRole('link', { name: 'notes' }).click();
     expect((await popup).url()).toBe('https://example.com/notes');
     await expect(panel(page)).toBeHidden();
-
-    await show(page).click();
-    await panel(page).getByRole('link', { name: 'Full agenda' }).click();
-    await expect(page).toHaveURL(/#agenda$/);
-    await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
   });
 
   test.describe('and the window’s width', () => {
@@ -346,16 +341,6 @@ test.describe('The agenda beside the queue', () => {
       }
       await expect(current(page)).toContainText('Item 1');
       await expect(show(page)).toBeFocused();
-    });
-
-    test('its link to the full agenda takes the focus there, and Back brings it back', async ({ page }) => {
-      await startLongMeeting(page);
-      await panel(page).getByRole('link', { name: 'Full agenda' }).focus();
-      await page.keyboard.press('Enter');
-      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeFocused();
-
-      await page.goBack();
-      await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeFocused();
     });
 
     test('closing it leaves the queue where it was scrolled to', async ({ page }) => {
