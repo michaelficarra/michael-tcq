@@ -125,11 +125,14 @@ interface SupportProps {
   className?: string;
 }
 
-/** The +1s on a point of order, once there is a reason to agree with. */
+/**
+ * The +1s on a point of order, once there is a reason to agree with. They give
+ * way to the viewer's editor, but there is none while the meeting is presented.
+ */
 function Support({ point, readOnly, ...props }: SupportProps) {
   const { meeting, user } = useMeetingState();
   const { writingId, support, atSupportLimit, unavailable } = usePointsOfOrder();
-  if (!meeting || point.pending || point.id === writingId) return null;
+  if (!meeting || point.pending || (!readOnly && point.id === writingId)) return null;
 
   const viewerKey = user ? userKey(user) : null;
   const canSupport = !readOnly && viewerKey !== null && point.userId !== viewerKey;
