@@ -54,18 +54,15 @@ function SpeakerLine({ meeting }: { meeting: MeetingState }) {
           <UserName
             user={speakerUser}
             markSize={16}
-            className="max-w-[40%] shrink-0 truncate font-semibold text-stone-900 max-sm:max-w-[60%] dark:text-stone-50"
+            className="max-w-[40%] shrink-0 truncate font-semibold text-strong max-sm:max-w-[60%]"
             organisationClassName="font-normal max-sm:hidden"
           />
-          <span className="min-w-0 flex-1 truncate text-stone-700 dark:text-stone-200">
+          <span className="min-w-0 flex-1 truncate text-label">
             {speaker.eom && <EomPill className="mr-1.5" />}
             {speaker.pending ? <TypingDots disconnected={speaker.disconnected} /> : plainDisplayText(speaker.topic)}
           </span>
           {speakerStartTime && (
-            <CountUpTimer
-              since={speakerStartTime}
-              className="shrink-0 font-semibold tabular-nums text-stone-900 dark:text-stone-50"
-            />
+            <CountUpTimer since={speakerStartTime} className="shrink-0 font-semibold tabular-nums text-strong" />
           )}
         </>
       ) : (
@@ -134,7 +131,7 @@ export function NowStrip() {
         <SpeakerLine meeting={meeting} />
         {agendaItem && (
           <div className="flex min-w-0 items-center gap-3 text-xs">
-            <span className="min-w-0 flex-1 truncate text-stone-600 dark:text-stone-300">
+            <span className="min-w-0 flex-1 truncate text-body">
               <span className="tabular-nums text-stone-500 dark:text-stone-400">
                 {agendaItemNumbers(meeting.agenda).get(agendaItem.id)}
               </span>

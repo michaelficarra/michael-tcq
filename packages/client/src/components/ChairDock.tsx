@@ -76,8 +76,8 @@ const SECONDARY_BUTTON = `${SECONDARY_CHROME} px-3 py-1.5`;
 
 /** Neutral colours for a secondary button. */
 const SECONDARY_NEUTRAL =
-  'border-stone-300 bg-white text-stone-700 not-aria-disabled:hover:bg-stone-100 ' +
-  'dark:border-stone-600 dark:bg-stone-900 dark:text-stone-200 dark:not-aria-disabled:hover:bg-stone-800';
+  'border-stone-300 bg-white text-label not-aria-disabled:hover:bg-stone-100 ' +
+  'dark:border-stone-600 dark:bg-stone-900 dark:not-aria-disabled:hover:bg-stone-800';
 
 /** Amber colours for the button of the menu holding Open queue, while the queue is closed. */
 const SECONDARY_CLOSED =
@@ -274,10 +274,7 @@ export function ChairDock({
           </ActionButton>
           {/* Asks for the same width whatever it says, room for most names,
               and truncates beyond the room it is given. */}
-          <span
-            id={previewId}
-            className={`w-0 flex-1 truncate text-sm text-stone-600 dark:text-stone-300 ${folded ? '' : 'min-w-32'}`}
-          >
+          <span id={previewId} className={`w-0 flex-1 truncate text-sm text-body ${folded ? '' : 'min-w-32'}`}>
             {preview}
           </span>
         </div>

@@ -27,7 +27,7 @@ export function formatElapsed(ms: number): string {
   return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-export function CountUpTimer({ since, className = 'text-xs text-stone-600 dark:text-stone-300' }: CountUpTimerProps) {
+export function CountUpTimer({ since, className = 'text-xs text-body' }: CountUpTimerProps) {
   const now = useNow();
   return (
     <span className={`tabular-nums ${className}`} title={`Since ${new Date(since).toLocaleString(displayLocale())}`}>

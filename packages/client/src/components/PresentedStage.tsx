@@ -29,7 +29,7 @@ export function PresentedStage({ children }: { children: ReactNode }) {
 export function PresentedBottomLine({ children }: { children?: ReactNode }) {
   const { connected, activeConnections } = useMeetingState();
   return (
-    <div className="flex shrink-0 items-center justify-between gap-4 pt-1 text-stone-600 dark:text-stone-300">
+    <div className="flex shrink-0 items-center justify-between gap-4 pt-1 text-body">
       <span className="min-w-0 truncate">{children}</span>
       <ConnectionStatus connected={connected} activeConnections={activeConnections} />
     </div>

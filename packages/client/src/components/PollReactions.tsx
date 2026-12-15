@@ -87,13 +87,13 @@ const UNSELECTED_ROW =
 // Filled, and without an icon: an outline around a lone symbol would look like
 // a shortcut's keycap (see `KeyHint`).
 const HIDE_BUTTON =
-  'contrast-edge shrink-0 cursor-pointer rounded bg-stone-100 px-3 py-1 text-sm font-medium text-stone-700 transition-colors ' +
-  'hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700';
+  'contrast-edge shrink-0 cursor-pointer rounded bg-stone-100 px-3 py-1 text-sm font-medium text-label transition-colors ' +
+  'hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700';
 /** As in `DialogHeader`. */
 const CLOSE_BUTTON =
   '-mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-lg leading-none ' +
-  'text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-800 dark:text-stone-400 ' +
-  'dark:hover:bg-stone-800 dark:hover:text-stone-100';
+  'text-stone-500 transition-colors hover:bg-stone-100 hover:text-title dark:text-stone-400 ' +
+  'dark:hover:bg-stone-800';
 
 interface PollReactionsProps {
   /** Put the poll away for this viewer: hide it while it runs, and close it once it has closed. */
@@ -209,8 +209,8 @@ export function PollReactions({
                 what is inside it, whatever the elements around it say. */}
             <h2
               {...(compact ? { ref: titleRef, tabIndex: -1 } : dialogTitleFocus)}
-              className={`font-semibold text-stone-800 outline-none max-sm:touch-none max-sm:in-data-overflows:touch-auto
-                          dark:text-stone-200 ${compact ? 'text-base' : 'text-lg'}`}
+              className={`font-semibold text-title outline-none max-sm:touch-none max-sm:in-data-overflows:touch-auto
+                          ${compact ? 'text-base' : 'text-lg'}`}
             >
               {poll.topic ? <InlineMarkdown>{poll.topic}</InlineMarkdown> : 'Poll'}
             </h2>
@@ -228,12 +228,10 @@ export function PollReactions({
       </div>
 
       {closed ? (
-        <p
-          className={`mt-1 mb-2 flex shrink-0 items-center gap-2 text-sm text-stone-600 dark:text-stone-300 ${paddingX}`}
-        >
+        <p className={`mt-1 mb-2 flex shrink-0 items-center gap-2 text-sm text-body ${paddingX}`}>
           <span
-            className={`${CHIP_CLASSES} border border-stone-300 bg-stone-100 text-stone-700 dark:border-stone-600
-                        dark:bg-stone-800 dark:text-stone-200`}
+            className={`${CHIP_CLASSES} border border-stone-300 bg-stone-100 text-label dark:border-stone-600
+                        dark:bg-stone-800`}
           >
             Closed
           </span>
@@ -245,7 +243,7 @@ export function PollReactions({
         // On one line, so that the options don't move as its last part
         // changes. Votes being held comes in place of how many options to
         // choose, because the card isn't wide enough for both.
-        <p className={`mt-1 mb-2 shrink-0 truncate text-sm text-stone-600 dark:text-stone-300 ${paddingX}`}>
+        <p className={`mt-1 mb-2 shrink-0 truncate text-sm text-body ${paddingX}`}>
           {/* An empty className drops the timer's own size and colour, so it
               matches the voter count beside it. */}
           <CountUpTimer since={poll.startTime} className="" /> · <span>{countVoters(poll)} voted</span> ·{' '}
@@ -285,7 +283,7 @@ export function PollReactions({
 
             const contents = (
               <>
-                <span className="flex gap-2 text-stone-800 dark:text-stone-100">
+                <span className="flex gap-2 text-title">
                   <span className="shrink-0">{option.emoji}</span>
                   {/* The hidden `::after`, a bold copy of the label, keeps the
                       label as wide as it is in bold, so choosing the longest
@@ -302,7 +300,7 @@ export function PollReactions({
                 <PollResultBar count={count} mostVotes={mostVotes} />
                 <span
                   className={`flex items-center justify-end gap-1.5 font-semibold tabular-nums ${
-                    isSelected ? 'text-teal-700 dark:text-teal-300' : 'text-stone-700 dark:text-stone-200'
+                    isSelected ? 'text-teal-700 dark:text-teal-300' : 'text-label'
                   }`}
                 >
                   {/* Always laid out, so ticking a row doesn't widen the count
@@ -350,12 +348,12 @@ export function PollReactions({
           className={`flex shrink-0 items-center justify-end gap-2 border-t border-stone-200 py-3 dark:border-stone-700
                       ${paddingX}`}
         >
-          {closed && <span className="mr-auto text-sm text-stone-600 dark:text-stone-300">Kept in the Log</span>}
+          {closed && <span className="mr-auto text-sm text-body">Kept in the Log</span>}
           {isChair && (
             <CopyButton
               getText={() => pollResultsAsText(poll)}
               className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm
-                         text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+                         text-label hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
             >
               Copy results
             </CopyButton>
@@ -384,7 +382,7 @@ export function PollReactions({
             <ActionButton
               onClick={() => socket?.emit('poll:stop')}
               unavailable={disconnected}
-              className="bg-red-600 not-aria-disabled:hover:bg-red-700 dark:bg-red-700 dark:not-aria-disabled:hover:bg-red-800
+              className="bg-danger not-aria-disabled:hover:bg-danger-hover
                          text-on-accent rounded px-3 py-1 text-sm transition-colors cursor-pointer
                          aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             >

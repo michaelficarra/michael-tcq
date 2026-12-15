@@ -31,7 +31,7 @@ export function DialogHeader({
     <div className="mb-3 flex items-start justify-between gap-4">
       <h2
         {...(focusTitle && { ...dialogTitleFocus, ref: titleRef })}
-        className="min-w-0 text-lg font-semibold text-stone-800 outline-none dark:text-stone-200"
+        className="min-w-0 text-lg font-semibold text-title outline-none"
       >
         {title}
       </h2>
@@ -43,8 +43,8 @@ export function DialogHeader({
           // Taller than the title's line, which the margins hide, so that the
           // space below the title is the same without it.
           className="-my-0.5 -mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-control text-lg leading-none
-                     cursor-pointer text-stone-500 dark:text-stone-400 hover:bg-stone-100 hover:text-stone-800
-                     dark:hover:bg-stone-800 dark:hover:text-stone-100 transition-colors"
+                     cursor-pointer text-stone-500 dark:text-stone-400 hover:bg-stone-100 hover:text-title
+                     dark:hover:bg-stone-800 transition-colors"
         >
           ✕
         </button>

@@ -183,7 +183,7 @@ function Detail({ className, children }: { className: string; children: ReactNod
   );
 }
 
-const CARD_DETAIL = 'ml-1.5 text-stone-600 dark:text-stone-300';
+const CARD_DETAIL = 'ml-1.5 text-body';
 
 interface CardRowProps {
   point: PointOfOrder;
@@ -231,11 +231,7 @@ function CardRow({ point, presentedAmong }: CardRowProps) {
             {point.pending ? <WritingDots point={point} /> : <InlineMarkdown>{point.reason}</InlineMarkdown>}
           </p>
         )}
-        <div
-          className={`flex flex-wrap items-center text-sm text-stone-700 dark:text-stone-200 ${
-            writing ? 'mt-2' : 'mt-0.5'
-          }`}
-        >
+        <div className={`flex flex-wrap items-center text-sm text-label ${writing ? 'mt-2' : 'mt-0.5'}`}>
           <UserAvatar user={raiser} size={spacing(4)} />
           <UserName user={raiser} markSize={spacing(4)} className="ml-1.5" organisationClassName="max-sm:hidden" />
           <Support point={point} readOnly={presenting} className="ml-1.5" />

@@ -52,8 +52,7 @@ export function AgendaSwitch({ open, onToggle }: AgendaSwitchProps) {
         open
           ? `size-8.5 rounded-control border-teal-600 bg-teal-50 text-teal-800 dark:border-teal-500 dark:bg-teal-950/60
              dark:text-teal-200`
-          : `size-12 rounded-control border-stone-300 bg-white text-stone-700 dark:border-stone-600 dark:bg-stone-900
-             dark:text-stone-200`
+          : `size-12 rounded-control border-stone-300 bg-white text-label dark:border-stone-600 dark:bg-stone-900`
       }`}
     >
       <SidebarIcon className={open ? 'size-5' : 'size-7'} />

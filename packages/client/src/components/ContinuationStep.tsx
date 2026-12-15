@@ -73,11 +73,9 @@ export function ContinuationStep({
     // The browser says what is wrong with the estimate, if anything is.
     <form onSubmit={handleSubmit} onKeyDown={submitOnModifiedEnter}>
       <DialogHeader title="Add continuation" />
-      <div className="mb-4 flex flex-col gap-2 text-sm text-stone-700 dark:text-stone-200">
+      <div className="mb-4 flex flex-col gap-2 text-sm text-label">
         <p id={summaryId}>
-          <InlineMarkdown className="font-semibold text-stone-800 dark:text-stone-100">
-            {currentAgendaItem(meeting)?.name ?? ''}
-          </InlineMarkdown>{' '}
+          <InlineMarkdown className="font-semibold text-title">{currentAgendaItem(meeting)?.name ?? ''}</InlineMarkdown>{' '}
           will end now, and continue {place.session ? 'in the session you choose' : 'at the end of the agenda'}.
           {queueCount > 0 &&
             ` Its ${queueCount} queue ${queueCount === 1 ? 'entry' : 'entries'} will be saved and restored later.`}
@@ -110,7 +108,7 @@ export function ContinuationStep({
                   <span className="min-w-0 flex-1">
                     {/* Where they don't fit on 1 line, as on a phone, the time goes below the name. */}
                     <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                      <InlineMarkdown className="min-w-0 font-semibold wrap-break-word text-stone-800 dark:text-stone-100">
+                      <InlineMarkdown className="min-w-0 font-semibold wrap-break-word text-title">
                         {session.name}
                       </InlineMarkdown>
                       <SessionTime
@@ -120,7 +118,7 @@ export function ContinuationStep({
                         className="text-xs"
                       />
                     </span>
-                    <span className="block wrap-break-word text-stone-600 dark:text-stone-300">
+                    <span className="block wrap-break-word text-body">
                       {afterId === session.id ? (
                         'No items yet'
                       ) : (
@@ -136,7 +134,7 @@ export function ContinuationStep({
         </fieldset>
       )}
 
-      <div className="mb-4 flex items-center gap-1.5 text-sm text-stone-700 dark:text-stone-200">
+      <div className="mb-4 flex items-center gap-1.5 text-sm text-label">
         For
         <MinutesField
           value={draft.minutes ?? ''}

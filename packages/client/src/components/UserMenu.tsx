@@ -169,9 +169,7 @@ function HamburgerMenu({ onShare, onPresent }: Pick<UserMenuProps, 'onShare' | '
             ref={iconRef}
             aria-hidden="true"
             className={`inline-flex items-center rounded-control transition-colors duration-200 ease-out group-focus-visible:focus-ring ${
-              open
-                ? 'text-teal-500 dark:text-teal-400'
-                : 'text-stone-500 dark:text-stone-400 group-hover:text-stone-900 dark:group-hover:text-stone-100'
+              open ? 'text-teal-500 dark:text-teal-400' : 'text-stone-500 dark:text-stone-400 group-hover:text-strong'
             }`}
           >
             <svg
@@ -231,7 +229,7 @@ function DevUserSwitcher({ user, switchUser, onShare, onPresent, compact, avatar
       <span className="inline-flex items-center gap-3">
         <button
           onClick={() => setOpen(true)}
-          className="self-stretch inline-flex items-center text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 transition-colors cursor-pointer"
+          className="self-stretch inline-flex items-center text-sm text-body hover:text-title transition-colors cursor-pointer"
           title="Click to switch user (dev mode)"
         >
           <UserBadge user={user} size={20} nameClassName={avatarOnly ? 'sr-only' : ''} />

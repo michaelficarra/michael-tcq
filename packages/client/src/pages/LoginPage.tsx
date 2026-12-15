@@ -133,8 +133,7 @@ function useLinkedMeeting(meetingId: string | undefined): LinkedMeeting {
   return answer?.meetingId === meetingId ? answer.linked : { status: 'pending' };
 }
 
-const HEADING_CLASSES =
-  'text-2xl font-semibold text-balance [overflow-wrap:anywhere] text-stone-800 dark:text-stone-200';
+const HEADING_CLASSES = 'text-2xl font-semibold text-balance [overflow-wrap:anywhere] text-title';
 
 /** The text above the sign-in buttons, which says where signing in leads. */
 function Welcome({ linked, meetingId }: { linked: LinkedMeeting; meetingId: string | undefined }) {
@@ -211,7 +210,7 @@ export function LoginPage() {
   }, []);
 
   return (
-    <PageFrame className="text-stone-900 dark:text-stone-100">
+    <PageFrame className="text-strong">
       <header className="flex h-top-bar shrink-0 items-center border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 sm:px-6">
         <Logo />
       </header>

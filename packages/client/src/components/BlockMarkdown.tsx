@@ -42,23 +42,22 @@ interface BlockMarkdownProps {
 // items — `h1` is roughly the size of the agenda item names; deeper
 // levels step down from there.
 const PLAIN_BLOCK_CLASSES = {
-  h1: 'text-xl font-bold text-stone-900 dark:text-stone-100 mt-3 mb-2 first:mt-0',
-  h2: 'text-lg font-bold text-stone-900 dark:text-stone-100 mt-3 mb-2 first:mt-0',
-  h3: 'text-base font-semibold text-stone-900 dark:text-stone-100 mt-2 mb-1 first:mt-0',
-  h4: 'text-sm font-semibold text-stone-900 dark:text-stone-100 mt-2 mb-1 first:mt-0',
-  h5: 'text-sm font-medium text-stone-900 dark:text-stone-100 mt-2 mb-1 first:mt-0',
-  h6: 'text-xs font-medium uppercase tracking-wide text-stone-700 dark:text-stone-300 mt-2 mb-1 first:mt-0',
+  h1: 'text-xl font-bold text-strong mt-3 mb-2 first:mt-0',
+  h2: 'text-lg font-bold text-strong mt-3 mb-2 first:mt-0',
+  h3: 'text-base font-semibold text-strong mt-2 mb-1 first:mt-0',
+  h4: 'text-sm font-semibold text-strong mt-2 mb-1 first:mt-0',
+  h5: 'text-sm font-medium text-strong mt-2 mb-1 first:mt-0',
+  h6: 'text-xs font-medium uppercase tracking-wide text-label mt-2 mb-1 first:mt-0',
   p: 'mb-2 last:mb-0',
   ul: 'list-disc pl-6 mb-2 last:mb-0 space-y-0.5',
   li: undefined,
-  blockquote:
-    'border-l-4 border-stone-300 dark:border-stone-600 pl-3 italic text-stone-700 dark:text-stone-300 mb-2 last:mb-0',
-  pre: 'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-control p-2 overflow-x-auto text-sm font-mono mb-2 last:mb-0',
+  blockquote: 'border-l-4 border-stone-300 dark:border-stone-600 pl-3 italic text-label mb-2 last:mb-0',
+  pre: 'bg-stone-100 dark:bg-stone-800 text-title rounded-control p-2 overflow-x-auto text-sm font-mono mb-2 last:mb-0',
   table: 'table-auto border-collapse my-2 text-sm',
   thead: undefined,
   tbody: undefined,
   tr: undefined,
-  summary: 'cursor-pointer font-medium text-stone-800 dark:text-stone-200',
+  summary: 'cursor-pointer font-medium text-title',
 };
 
 const CELL_CLASS = 'border border-stone-300 dark:border-stone-600 px-2 py-1';

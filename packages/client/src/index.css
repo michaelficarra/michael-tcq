@@ -76,6 +76,39 @@
 }
 
 /*
+ * Colours named for what they are for, each with its 1 partner in the dark
+ * theme, which the dark palette below sets. Components would otherwise pair a
+ * stop of the light theme with one of the dark theme by hand, and 2 that match
+ * in the light theme might not in the dark one. They are the ramps' own
+ * colours, so the high contrast palettes, which redefine those, change these
+ * as well.
+ *
+ * - Text, from the faintest to the strongest: `text-body` for what is said in
+ *   sentences, and for buttons drawn as text; `text-label` for labels, and for
+ *   headings within a page; `text-title` for titles and names; and
+ *   `text-strong` for what matters most, such as the current agenda item.
+ *   Quieter text is `text-stone-500 dark:text-stone-400`, which is always
+ *   paired so.
+ * - The fill of a text field or select, as `bg-field`. In the dark theme it is
+ *   a well, darker than whatever the field is in, so that a field can't pass
+ *   for a button. Most fields have no fill in the light theme, and take this as
+ *   `dark:bg-field`. `bg-field-invalid` is the same, tinted red, for what can't
+ *   be accepted.
+ * - The fill of a button that deletes something, or ends it for everybody, as
+ *   `bg-danger`, with `bg-danger-hover` under the pointer.
+ */
+@theme {
+  --text-color-body: var(--color-stone-600);
+  --text-color-label: var(--color-stone-700);
+  --text-color-title: var(--color-stone-800);
+  --text-color-strong: var(--color-stone-900);
+  --background-color-field: var(--color-white);
+  --background-color-field-invalid: var(--color-red-50);
+  --background-color-danger: var(--color-red-600);
+  --background-color-danger-hover: var(--color-red-700);
+}
+
+/*
  * The colours of borders and dividers, which Tailwind's `border-*` and
  * `divide-*` utilities read ahead of the ramps below. A stop such as
  * stone-200 is both a thin line and a broad fill, and needs to be a strong
@@ -176,10 +209,10 @@
  */
 @media not print {
   :root.dark {
-    /* Neutrals: 900 the page, docks, and dialogs; 800 rows, bands, chips,
-       and hover fills; 700 raised controls and most borders; 600 strong
-       borders; 500 icons; 400 secondary text; 300 body text; 100–200
-       primary text. */
+    /* Neutrals: 950 fields; 900 the page, docks, and dialogs; 800 rows,
+       bands, chips, and hover fills; 700 raised controls and most borders;
+       600 strong borders; 500 icons; 400 secondary text; 300 body text;
+       50–200 primary text. */
     --color-stone-50: oklch(97.5% 0.002 250);
     --color-stone-100: oklch(93% 0.003 250);
     --color-stone-200: oklch(88.5% 0.005 250);
@@ -192,8 +225,17 @@
     --color-stone-900: oklch(28% 0.009 250);
     --color-stone-950: oklch(21.5% 0.008 250);
 
-    /* Field borders (see `@theme` above). */
+    /* Field borders, and the dark partners of the colours that are named for
+       what they are for (see `@theme` above). */
     --color-field: var(--color-stone-500);
+    --text-color-body: var(--color-stone-300);
+    --text-color-label: var(--color-stone-200);
+    --text-color-title: var(--color-stone-100);
+    --text-color-strong: var(--color-stone-50);
+    --background-color-field: var(--color-stone-950);
+    --background-color-field-invalid: color-mix(in oklab, var(--color-red-900) 20%, var(--color-stone-950));
+    --background-color-danger: var(--color-red-700);
+    --background-color-danger-hover: var(--color-red-800);
 
     /* The accent, which also marks the running agenda item, at 80% of
        Tailwind's chroma: 700 fills buttons under white labels, 500 draws
@@ -1409,16 +1451,14 @@ emoji-picker.light {
          the theme, as a selector can't go on from a pseudo-element. */
       --list-fill: var(--color-white);
       --list-edge: var(--border-color-stone-200);
-      --list-text: var(--color-stone-700);
-      --list-quiet-text: var(--color-stone-600);
+      --list-text: var(--text-color-label);
+      --list-quiet-text: var(--text-color-body);
       --list-hover: var(--color-stone-100);
       --list-chosen: var(--color-teal-100);
 
       @variant dark {
         --list-fill: var(--color-stone-800);
         --list-edge: var(--border-color-stone-700);
-        --list-text: var(--color-stone-200);
-        --list-quiet-text: var(--color-stone-300);
         --list-hover: var(--color-stone-700);
         --list-chosen: var(--color-teal-900);
       }

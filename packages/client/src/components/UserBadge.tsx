@@ -109,7 +109,7 @@ export function UserName({
   showOrganisation = true,
 }: UserNameProps) {
   if (!user) {
-    return <span className={`text-stone-600 dark:text-stone-300 italic ${className}`}>unknown</span>;
+    return <span className={`text-body italic ${className}`}>unknown</span>;
   }
 
   return (
@@ -144,10 +144,7 @@ export function UserName({
         // name never leaves a "(" behind.
         <>
           {' '}
-          <span
-            className={`whitespace-nowrap text-stone-600 dark:text-stone-300 ${organisationClassName}`}
-            title={user.organisation}
-          >
+          <span className={`whitespace-nowrap text-body ${organisationClassName}`} title={user.organisation}>
             (<span className="inline-block max-w-48 truncate align-bottom">{user.organisation}</span>)
           </span>
         </>

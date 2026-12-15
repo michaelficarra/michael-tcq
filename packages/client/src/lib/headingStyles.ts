@@ -14,7 +14,7 @@
  * home page's lists. A session's name is one wherever its items are listed under
  * it, except in a list of contents (see `subheading`).
  */
-export const sectionHeading = 'text-sm font-bold tracking-wider text-stone-700 uppercase dark:text-stone-200';
+export const sectionHeading = 'text-sm font-bold tracking-wider text-label uppercase';
 
 /** A `subheading` without its colour, for one whose colour says something, such as a point of order's red. */
 export const subheadingType = 'text-xs font-bold tracking-wider uppercase';

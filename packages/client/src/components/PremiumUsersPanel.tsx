@@ -130,7 +130,7 @@ export function PremiumUsersPanel() {
         />
 
         {entries.length === 0 ? (
-          <p className="text-sm text-stone-600 dark:text-stone-300 italic">
+          <p className="text-sm text-body italic">
             {status === 'loaded'
               ? 'No premium users yet.'
               : 'Couldn’t load the premium users. Trying again every few seconds…'}

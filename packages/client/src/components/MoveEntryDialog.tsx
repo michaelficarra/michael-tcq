@@ -108,7 +108,7 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
       // Only without radio buttons is there room for a label above it.
       aria-label={labelled ? undefined : 'Position'}
       aria-describedby={note && noteId}
-      className={`${selectSize} w-full rounded-control border border-field bg-white text-sm dark:bg-stone-800
+      className={`${selectSize} w-full rounded-control border border-field bg-field text-sm
                   dark:text-stone-100`}
     >
       <PlaceOptions places={places} />
@@ -138,8 +138,8 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
                 className="shrink-0 translate-y-0.5"
               />
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-stone-800 dark:text-stone-100">Next</span>{' '}
-                <span className="block wrap-break-word text-stone-600 dark:text-stone-300">{next.label}</span>
+                <span className="block font-semibold text-title">Next</span>{' '}
+                <span className="block wrap-break-word text-body">{next.label}</span>
               </span>
             </label>
             <div>
@@ -151,7 +151,7 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
                   onChange={() => setAsNext(false)}
                   className="shrink-0 translate-y-0.5"
                 />
-                <span className="font-semibold text-stone-800 dark:text-stone-100">Somewhere else</span>
+                <span className="font-semibold text-title">Somewhere else</span>
               </label>
               {/* In line with the text beside the buttons. */}
               <div className="pr-3 pb-3 pl-8.5">{list()}</div>

@@ -29,11 +29,7 @@ export function SessionTime({ runTotal, capacity, isPast, className = '' }: Sess
   const totalMinutes = roundToMinutes(runTotal);
   const overflowing = !isPast && exceedsCapacity(runTotal, capacity);
   return (
-    <span
-      className={`tabular-nums ${
-        overflowing ? 'text-red-700 dark:text-red-400' : 'text-stone-600 dark:text-stone-300'
-      } ${className}`}
-    >
+    <span className={`tabular-nums ${overflowing ? 'text-red-700 dark:text-red-400' : 'text-body'} ${className}`}>
       {isPast ? (
         <>{formatShortDuration(totalMinutes)} used</>
       ) : overflowing ? (

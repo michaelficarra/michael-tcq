@@ -28,7 +28,7 @@ export function MinutesField({ value, onChange, label, placeholder, min, require
         placeholder={placeholder}
         className={`${textField} ${fieldSize} w-24 ${inputValidation}`}
       />
-      <span className="text-sm text-stone-600 dark:text-stone-300">min</span>
+      <span className="text-sm text-body">min</span>
     </span>
   );
 }

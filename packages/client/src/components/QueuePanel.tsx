@@ -203,7 +203,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: 
               )}
 
               {queuedSpeakers.length === 0 && !restoreOpen ? (
-                <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
+                <p className="text-body italic text-sm">The queue is empty.</p>
               ) : (
                 <SpeakerQueueList entries={queuedSpeakers} reorderable={reorderable} />
               )}

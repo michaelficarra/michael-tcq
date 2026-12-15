@@ -43,7 +43,7 @@ export function Field({ label, optional = false, aside, hint, className = 'mb-4'
       </div>
       {children({ id, 'aria-describedby': describedBy })}
       {hint && (
-        <p id={hintId} className="mt-2 text-xs text-stone-600 dark:text-stone-400">
+        <p id={hintId} className="mt-2 text-xs text-body">
           {hint}
         </p>
       )}

@@ -224,12 +224,10 @@ function ErrorsSection({ totalSinceStart, recent }: { totalSinceStart: number; r
     <div className="md:col-span-2">
       <h3 className={`mb-2 ${subheading}`}>
         Recent errors{' '}
-        <span className="font-normal normal-case tracking-normal text-stone-600 dark:text-stone-300">
-          ({totalSinceStart} since start)
-        </span>
+        <span className="font-normal normal-case tracking-normal text-body">({totalSinceStart} since start)</span>
       </h3>
       {recent.length === 0 ? (
-        <p className="text-sm text-stone-600 dark:text-stone-300 italic">No errors recorded.</p>
+        <p className="text-sm text-body italic">No errors recorded.</p>
       ) : (
         <div className="max-h-48 overflow-y-auto border border-stone-200 dark:border-stone-700 rounded-control text-xs">
           <ul className="divide-y divide-stone-100 dark:divide-stone-700">
@@ -243,15 +241,12 @@ function ErrorsSection({ totalSinceStart, recent }: { totalSinceStart: number; r
                 >
                   {e.severity === 'CRITICAL' ? 'CRIT' : 'ERR'}
                 </span>
-                <span className="shrink-0 text-stone-600 dark:text-stone-400">
+                <span className="shrink-0 text-body">
                   <RelativeTime timestamp={e.timestamp} />
                 </span>
-                <span
-                  className="text-stone-700 dark:text-stone-300 truncate"
-                  title={e.detail ? `${e.message}\n${e.detail}` : e.message}
-                >
+                <span className="text-label truncate" title={e.detail ? `${e.message}\n${e.detail}` : e.message}>
                   {e.message}
-                  {e.detail && <span className="text-stone-600 dark:text-stone-400"> — {e.detail}</span>}
+                  {e.detail && <span className="text-body"> — {e.detail}</span>}
                 </span>
               </li>
             ))}
@@ -281,8 +276,8 @@ function Row({ label, value, title }: { label: React.ReactNode; value: React.Rea
         title ? ' cursor-help' : ''
       }`}
     >
-      <dt className="text-stone-600 dark:text-stone-400">{label}</dt>
-      <dd className="text-stone-700 dark:text-stone-300 text-right">{value}</dd>
+      <dt className="text-body">{label}</dt>
+      <dd className="text-label text-right">{value}</dd>
     </div>
   );
 }

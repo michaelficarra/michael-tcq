@@ -460,7 +460,7 @@ function MultiCombobox({
       <div
         ref={anchorRef}
         className={`flex flex-wrap items-center gap-1 border border-field rounded-control
-                    dark:bg-stone-700 contrast-more:dark:bg-stone-900 has-[input:focus-visible]:focus-ring
+                    dark:bg-field has-[input:focus-visible]:focus-ring
                     ${fieldSize}`}
       >
         {values.map((v, i) => {
@@ -473,11 +473,11 @@ function MultiCombobox({
           return (
             <span
               key={`${selectionKey(v)}-${i}`}
-              // In dark mode the chip is darker than the field around it
-              // (`dark:bg-stone-700`), which sets it apart while leaving
+              // In dark mode the chip is only a little lighter than the field
+              // around it (`bg-field`), which sets it apart while leaving
               // enough contrast for its text, its ✕, and the ✕'s focus ring.
               // A lighter chip would take that contrast from all three.
-              className="contrast-edge inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-800 rounded-full pl-0.5 pr-1 py-0.5 text-xs text-stone-700 dark:text-stone-100 cursor-default select-none"
+              className="contrast-edge inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-800 rounded-full pl-0.5 pr-1 py-0.5 text-xs text-label cursor-default select-none"
             >
               <UserAvatar user={user} size={16} />
               <span>{label}</span>
@@ -775,8 +775,8 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
         const ambiguous = !user.handle && (nameOrgCounts.get(nameAndOrganisation(user)) ?? 0) > 1;
         const isHighlighted = i === highlighted;
         // Stone-500 falls short of 4.5:1 on the highlight's teal, so the
-        // highlighted row's secondary text takes stone-600.
-        const secondaryText = `${isHighlighted ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`;
+        // highlighted row's secondary text is as strong as body text.
+        const secondaryText = isHighlighted ? 'text-body' : 'text-stone-500 dark:text-stone-400';
         return (
           <li
             key={userKey(user)}
@@ -798,11 +798,11 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
             }}
             // The same teal as the current agenda item's row in AgendaPanel,
             // so the "selected" affordance is consistent across the app,
-            // including the dimmed dark-mode variant. Text colour matches
-            // the standard dark-mode body pairing so rows don't inherit the
-            // browser default and lose contrast against the dark dropdown
+            // including the dimmed dark-mode variant. The text has a
+            // colour of its own so that rows don't inherit the browser
+            // default and lose contrast against the dark dropdown
             // background.
-            className={`flex items-center gap-2 px-2 py-1 cursor-pointer text-sm text-stone-700 dark:text-stone-300 ${
+            className={`flex items-center gap-2 px-2 py-1 cursor-pointer text-sm text-label ${
               isHighlighted ? 'bg-teal-100 dark:bg-teal-900/50 contrast-more:dark:bg-teal-900' : ''
             }`}
           >
@@ -834,10 +834,7 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
               // load-bearing identifiers for matching the right user. The
               // parens stay outside the truncation so the closing `)` is
               // always visible.
-              <span
-                className="flex min-w-0 shrink-999 text-stone-600 dark:text-stone-300 text-xs"
-                title={user.organisation}
-              >
+              <span className="flex min-w-0 shrink-999 text-body text-xs" title={user.organisation}>
                 (<span className="max-w-[12rem] min-w-0 truncate">{user.organisation}</span>)
               </span>
             )}
@@ -846,7 +843,7 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
                 className={`contrast-edge ml-auto text-[10px] uppercase tracking-wide px-1 py-0.5 rounded shrink-0 ${
                   suggestion.badge === 'meeting'
                     ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
-                    : 'bg-stone-100 text-stone-600 dark:bg-stone-700 dark:text-stone-300'
+                    : 'bg-stone-100 text-body dark:bg-stone-700'
                 }`}
               >
                 {suggestion.badge === 'meeting' ? 'in meeting' : 'org'}

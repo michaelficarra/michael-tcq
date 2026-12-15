@@ -87,12 +87,12 @@ export function EomSupport({
       'not-aria-disabled:hover:bg-teal-100 dark:not-aria-disabled:hover:bg-teal-900/50';
   } else if (empty) {
     skin =
-      'border-dashed border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 ' +
+      'border-dashed border-stone-300 dark:border-stone-600 text-body ' +
       'contrast-more:border-solid contrast-more:not-aria-disabled:hover:bg-stone-100 ' +
       'not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800';
   } else {
     skin =
-      'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 ' +
+      'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-body ' +
       'contrast-more:not-aria-disabled:hover:bg-stone-100 ' +
       'not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800';
   }

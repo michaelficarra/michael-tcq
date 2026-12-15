@@ -77,7 +77,7 @@ export function AdminPanel() {
       <h2 className={`mb-3 ${sectionHeading}`}>Active meetings</h2>
 
       {meetings.length === 0 ? (
-        <p className="text-sm text-stone-600 dark:text-stone-300 italic">
+        <p className="text-sm text-body italic">
           {status === 'loaded' ? 'No active meetings.' : 'Couldn’t load the meetings. Trying again every few seconds…'}
         </p>
       ) : (
@@ -85,12 +85,12 @@ export function AdminPanel() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-left">
-                <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Meeting ID</th>
-                <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Created</th>
-                <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Last connection</th>
-                <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Last activity</th>
-                <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Participants</th>
-                <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400"></th>
+                <th className="px-4 py-2 font-medium text-body">Meeting ID</th>
+                <th className="px-4 py-2 font-medium text-body">Created</th>
+                <th className="px-4 py-2 font-medium text-body">Last connection</th>
+                <th className="px-4 py-2 font-medium text-body">Last activity</th>
+                <th className="px-4 py-2 font-medium text-body">Participants</th>
+                <th className="px-4 py-2 font-medium text-body"></th>
               </tr>
             </thead>
             <tbody>
@@ -102,7 +102,7 @@ export function AdminPanel() {
                 // undone by `no-underline` on the child, so striking
                 // the row would strike the Restore button too. Cell-
                 // level decoration leaves the action column clean.
-                const struck = isDeleted ? 'line-through text-stone-600 dark:text-stone-300' : '';
+                const struck = isDeleted ? 'line-through text-body' : '';
                 return (
                   <tr
                     key={m.id}
@@ -120,17 +120,15 @@ export function AdminPanel() {
                         </Link>
                       )}
                     </td>
-                    <td className={`px-4 py-2 text-stone-600 dark:text-stone-400 ${struck}`}>
+                    <td className={`px-4 py-2 text-body ${struck}`}>
                       {m.createdAt ? <RelativeTime timestamp={m.createdAt} /> : '—'}
                     </td>
-                    <td className={`px-4 py-2 text-stone-600 dark:text-stone-400 ${struck}`}>
-                      {formatLastConnection(m)}
-                    </td>
-                    <td className={`px-4 py-2 text-stone-600 dark:text-stone-400 ${struck}`}>
+                    <td className={`px-4 py-2 text-body ${struck}`}>{formatLastConnection(m)}</td>
+                    <td className={`px-4 py-2 text-body ${struck}`}>
                       <RelativeTime timestamp={m.lastActivity} />
                     </td>
                     <td
-                      className={`px-4 py-2 text-stone-600 dark:text-stone-400 cursor-help ${struck}`}
+                      className={`px-4 py-2 text-body cursor-help ${struck}`}
                       title={m.participantUsernames.join('\n')}
                     >
                       {m.participantUsernames.length}
@@ -139,7 +137,7 @@ export function AdminPanel() {
                       {isDeleted ? (
                         <button
                           onClick={() => setDeleted(m.id, false)}
-                          className="text-xs text-stone-600 dark:text-stone-300 hover:text-teal-700 dark:hover:text-teal-400
+                          className="text-xs text-body hover:text-teal-700 dark:hover:text-teal-400
                                      transition-colors cursor-pointer"
                         >
                           Restore
@@ -147,7 +145,7 @@ export function AdminPanel() {
                       ) : (
                         <button
                           onClick={() => setDeleteConfirm(m.id)}
-                          className="text-xs text-stone-600 dark:text-stone-300 hover:text-red-700 dark:hover:text-red-400
+                          className="text-xs text-body hover:text-red-700 dark:hover:text-red-400
                                      transition-colors cursor-pointer"
                         >
                           Delete

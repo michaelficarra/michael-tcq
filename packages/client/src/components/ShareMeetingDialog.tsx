@@ -63,8 +63,8 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
           aria-label="Meeting link"
           // Selected on focus, so the link is ready to copy by hand too.
           onFocus={(e) => e.currentTarget.select()}
-          className={`${fieldSize} min-w-0 flex-1 rounded-control border border-field bg-stone-50 text-sm text-stone-800
-                      dark:bg-stone-800 dark:text-stone-100`}
+          className={`${fieldSize} min-w-0 flex-1 rounded-control border border-field bg-stone-50 text-sm text-title
+                      dark:bg-field`}
         />
         <CopyButton
           getText={() => link}
@@ -85,12 +85,8 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
         />
         <div className="min-w-0 text-center sm:text-left">
           <p className={subheading}>Meeting ID</p>
-          <p className="text-2xl leading-tight font-bold text-stone-900 dark:text-stone-100">
-            {breakableId(meetingId)}
-          </p>
-          <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
-            Join at {window.location.host} with this ID, or scan the code.
-          </p>
+          <p className="text-2xl leading-tight font-bold text-strong">{breakableId(meetingId)}</p>
+          <p className="mt-1 text-sm text-body">Join at {window.location.host} with this ID, or scan the code.</p>
         </div>
       </div>
     </Dialog>

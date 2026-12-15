@@ -63,10 +63,7 @@ interface SheetNoteProps {
 /** What the sheet says about its form, beside or below the title. */
 export function SheetNote({ id, below = false, children }: SheetNoteProps) {
   return (
-    <p
-      id={id}
-      className={`min-w-0 text-sm wrap-anywhere text-stone-600 dark:text-stone-300 ${below ? 'basis-full' : ''}`}
-    >
+    <p id={id} className={`min-w-0 text-sm wrap-anywhere text-body ${below ? 'basis-full' : ''}`}>
       {children}
     </p>
   );
@@ -195,7 +192,7 @@ function SheetContents({ form, opening, finished, takesPresses, takesKeys, onTyp
               {form.title}
             </h2>
           ) : (
-            <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200">{form.title}</h2>
+            <h2 className="text-lg font-semibold text-title">{form.title}</h2>
           )}
           {form.note}
         </div>

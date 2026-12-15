@@ -112,13 +112,12 @@ export function PreferencesModal() {
               short bottom padding plus the last row's makes up the usual p-6. */}
       <div className="divide-y divide-stone-200 dark:divide-stone-700">
         <section className="pb-4">
-          <label className="flex items-center justify-between gap-4 text-sm text-stone-800 dark:text-stone-200">
+          <label className="flex items-center justify-between gap-4 text-sm text-title">
             Theme
             <select
               value={theme}
               onChange={(e) => setTheme(e.target.value as Theme)}
-              className={`${selectSize} cursor-pointer rounded-control border border-field bg-white text-sm text-stone-700
-                          dark:bg-stone-800 dark:text-stone-200`}
+              className={`${selectSize} cursor-pointer rounded-control border border-field bg-field text-sm text-label`}
             >
               {THEMES.map((value) => (
                 <option key={value} value={value}>
@@ -145,7 +144,7 @@ export function PreferencesModal() {
             {NOTIFICATION_OPTIONS.map((option) => (
               <label
                 key={option.key}
-                className={`inline-flex items-start gap-2 text-sm text-stone-600 dark:text-stone-400 ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-50 contrast-more:opacity-100'}`}
+                className={`inline-flex items-start gap-2 text-sm text-body ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-50 contrast-more:opacity-100'}`}
               >
                 <input
                   type="checkbox"
@@ -203,7 +202,7 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
 
   return (
     <section ref={sectionRef} aria-labelledby="saved-topics-heading" className="py-4">
-      <h3 id="saved-topics-heading" className="text-sm text-stone-800 dark:text-stone-200">
+      <h3 id="saved-topics-heading" className="text-sm text-title">
         Saved topics
       </h3>
       <p className="mt-0.5 mb-3 text-xs text-stone-500 dark:text-stone-400">
@@ -237,7 +236,7 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
         onClick={handleAdd}
         unavailable={topics.length >= max ? `You can have at most ${max} saved topics` : undefined}
         className="mt-2 border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-xs font-medium
-                   text-stone-600 dark:text-stone-400 transition-colors cursor-pointer
+                   text-body transition-colors cursor-pointer
                    not-aria-disabled:hover:bg-stone-100 dark:not-aria-disabled:hover:bg-stone-800
                    aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
       >
@@ -347,8 +346,7 @@ function SortableSavedTopicRow({
         aria-label="Saved topic text"
         placeholder="Saved topic text"
         maxLength={MAX_QUEUE_TOPIC_LENGTH}
-        className={`${fieldSize} min-w-0 flex-1 rounded-control border border-field bg-white text-sm text-stone-700
-                    dark:bg-stone-800 dark:text-stone-200`}
+        className={`${fieldSize} min-w-0 flex-1 rounded-control border border-field bg-field text-sm text-label`}
       />
       {/* Priority selector. Shows the entry-type emoji only to stay compact;
           the human label rides along as each option's accessible name/title. */}
@@ -357,8 +355,7 @@ function SortableSavedTopicRow({
         onChange={(e) => onTypeChange(e.target.value as AddableType)}
         aria-label="Saved topic priority"
         title={ADDABLE_LABELS[topic.type]}
-        className={`${selectSize} shrink-0 cursor-pointer rounded-control border border-field bg-white text-sm text-stone-700
-                    dark:bg-stone-800 dark:text-stone-200`}
+        className={`${selectSize} shrink-0 cursor-pointer rounded-control border border-field bg-field text-sm text-label`}
       >
         {ADDABLE_TYPES.map((type) => (
           <option key={type} value={type} aria-label={ADDABLE_LABELS[type]} title={ADDABLE_LABELS[type]}>

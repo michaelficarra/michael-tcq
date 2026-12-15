@@ -156,7 +156,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p
-                className={`min-w-0 font-semibold text-stone-800 max-sm:flex-1 max-sm:truncate dark:text-stone-100 ${
+                className={`min-w-0 font-semibold text-title max-sm:flex-1 max-sm:truncate ${
                   presenting ? 'sm:line-clamp-2' : ''
                 }`}
               >
@@ -170,7 +170,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                 <InlineMarkdown>{agendaItem.name}</InlineMarkdown>
               </p>
               {agendaItem.presenterIds.length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-3 text-sm text-stone-600 max-sm:hidden dark:text-stone-300">
+                <div className="flex flex-wrap items-center gap-x-3 text-sm text-body max-sm:hidden">
                   {agendaItem.presenterIds.map((pid) => (
                     <UserBadge key={pid} user={users[pid]} size={spacing(4.5)} />
                   ))}
@@ -207,7 +207,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                       <UserName
                         user={users[speaker.userId]}
                         markSize={spacing(5)}
-                        className="text-lg font-semibold text-stone-900 dark:text-stone-50"
+                        className="text-lg font-semibold text-strong"
                         organisationClassName="text-base font-normal"
                       />
                       {/* The item's presenters are labelled on every turn they
@@ -217,7 +217,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                           item starts, which is nominally one. */}
                       {agendaItem?.presenterIds.includes(speaker.userId) && (
                         <span
-                          className={`${CHIP_CLASSES} contrast-edge bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300 ${chipOutline}`}
+                          className={`${CHIP_CLASSES} contrast-edge bg-stone-100 text-label dark:bg-stone-800 ${chipOutline}`}
                         >
                           Presenter
                         </span>
@@ -236,7 +236,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                   {speakerStartTime && (
                     <CountUpTimer
                       since={speakerStartTime}
-                      className="shrink-0 text-3xl leading-none font-bold text-stone-900 sm:text-4xl dark:text-stone-50"
+                      className="shrink-0 text-3xl leading-none font-bold text-strong sm:text-4xl"
                     />
                   )}
                 </div>
@@ -265,8 +265,8 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
           {topic && topic.speakerId !== speaker?.id && (
             <section
               aria-labelledby="topic-heading"
-              className={`flex items-center gap-2 border-t pt-3 text-sm text-stone-600 dark:border-stone-800
-                          dark:text-stone-300 ${isOwnTurn ? 'border-teal-100' : 'border-stone-100'}`}
+              className={`flex items-center gap-2 border-t pt-3 text-sm text-body dark:border-stone-800
+                          ${isOwnTurn ? 'border-teal-100' : 'border-stone-100'}`}
             >
               <h2 id="topic-heading" className={`shrink-0 select-none ${subheading}`}>
                 Topic
@@ -277,7 +277,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                 {/* On phones the avatar stands in for the name, which stays
                   available to screen readers. */}
                 <span
-                  className="sr-only font-medium text-stone-700 sm:not-sr-only sm:shrink-0 dark:text-stone-200"
+                  className="sr-only font-medium text-label sm:not-sr-only sm:shrink-0"
                   title={users[topic.userId] && userLabel(users[topic.userId])}
                 >
                   {nameIn(users, topic.userId)}
@@ -299,7 +299,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                   />
                 )}
               </span>
-              <CountUpTimer since={topic.startTime} className="shrink-0 text-xs text-stone-600 dark:text-stone-300" />
+              <CountUpTimer since={topic.startTime} className="shrink-0 text-xs text-body" />
             </section>
           )}
         </div>
@@ -310,7 +310,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
         <section
           aria-labelledby="up-next-heading"
           className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-stone-200 px-4 py-2 text-sm
-                      text-stone-700 dark:border-stone-700 dark:text-stone-200 ${BAND_CLASSES}`}
+                      text-label dark:border-stone-700 ${BAND_CLASSES}`}
         >
           <h2 id="up-next-heading" className={`mr-1 select-none ${subheading}`}>
             Up next
@@ -332,7 +332,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
 /** What the current speaker queued to say, or typing dots until they have saved it. */
 function SavedTopic({ speaker, className = '' }: { speaker: CurrentSpeaker; className?: string }) {
   return (
-    <p className={`text-base text-stone-800 sm:text-xl dark:text-stone-100 ${className}`}>
+    <p className={`text-base text-title sm:text-xl ${className}`}>
       {speaker.pending ? (
         <TypingDots disconnected={speaker.disconnected} />
       ) : (
@@ -415,7 +415,7 @@ function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
     <>
       <TopicEditor {...editor} place="card" describedBy={isOwnTurn ? hintId : undefined} />
       {isOwnTurn && (
-        <p id={hintId} className="mt-2 text-sm text-stone-600 dark:text-stone-300">
+        <p id={hintId} className="mt-2 text-sm text-body">
           {calledHint(speaker.type)}
         </p>
       )}

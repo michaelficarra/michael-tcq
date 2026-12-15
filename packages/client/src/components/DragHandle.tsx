@@ -34,7 +34,7 @@ export function DragHandle({
           unavailable
             ? `cursor-not-allowed opacity-50 contrast-more:opacity-100 contrast-more:not-focus-visible:outline
                contrast-more:not-focus-visible:outline-dashed contrast-more:not-focus-visible:outline-current`
-            : `hover:text-stone-700 dark:hover:text-stone-200 ${CURSORS[directions]}`
+            : `hover:text-label ${CURSORS[directions]}`
         } ${className}`}
         aria-label={label}
         title={unavailable}

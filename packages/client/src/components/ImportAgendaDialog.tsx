@@ -179,8 +179,8 @@ function Choices({ entries, agenda, choices, onChoose, sentWith, error, summaryI
   return (
     <form onSubmit={handleSubmit}>
       <DialogHeader title={TITLE} />
-      <p id={summaryId} className="mb-3 text-sm text-pretty text-stone-600 dark:text-stone-300">
-        <strong className="font-semibold text-stone-800 dark:text-stone-100">{lead}</strong> {rest}
+      <p id={summaryId} className="mb-3 text-sm text-pretty text-body">
+        <strong className="font-semibold text-title">{lead}</strong> {rest}
       </p>
 
       {/* Only the list scrolls, to keep the buttons in view. It is `relative` so
@@ -257,13 +257,13 @@ function ChoiceRow({ entry, already, highlighted, ticked, onTick }: ChoiceRowPro
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
         <span
           className={`min-w-0 wrap-anywhere ${
-            already ? 'text-stone-600 dark:text-stone-400' : 'text-stone-800 dark:text-stone-100'
+            already ? 'text-body' : 'text-title'
           } ${highlighted || isSession ? 'font-semibold' : ''}`}
         >
           {isSession && <span className="sr-only">Session: </span>}
           {plainDisplayText(entry.name)}
         </span>
-        <span className="text-stone-600 tabular-nums dark:text-stone-400">{details.join(' · ')}</span>
+        <span className="text-body tabular-nums">{details.join(' · ')}</span>
       </span>
       {already && <span className="sr-only">, on your agenda already</span>}
     </label>

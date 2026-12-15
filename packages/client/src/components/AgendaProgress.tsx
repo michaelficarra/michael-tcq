@@ -32,9 +32,7 @@ export function AgendaTimeUsed({ since, estimateMs, className = '' }: PartProps)
     <span className={`whitespace-nowrap ${className}`}>
       <CountUpTimer
         since={since}
-        className={
-          isOver ? 'font-bold text-red-700 dark:text-red-400' : 'font-medium text-stone-700 dark:text-stone-200'
-        }
+        className={isOver ? 'font-bold text-red-700 dark:text-red-400' : 'font-medium text-label'}
       />{' '}
       <span>{estimate !== undefined ? `of ${formatShortDuration(roundToMinutes(estimate))}` : 'elapsed'}</span>
     </span>
@@ -104,8 +102,8 @@ interface AgendaProgressProps extends AgendaTime {
 /** How each layout spaces and colours its line of text and bar. */
 const LAYOUT_CLASSES = {
   card: 'gap-y-1 text-stone-500 dark:text-stone-400',
-  panel: 'justify-between gap-y-1.5 text-stone-700 dark:text-stone-300',
-  row: 'gap-y-0.5 text-stone-700 dark:text-stone-300',
+  panel: 'justify-between gap-y-1.5 text-label',
+  row: 'gap-y-0.5 text-label',
 };
 
 /** Where the bar goes in each layout, and how it takes its width. */

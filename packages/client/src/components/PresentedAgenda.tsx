@@ -139,7 +139,7 @@ function PresentedList({ meeting }: { meeting: MeetingState }) {
           <EditableMarkdownSection kind="prologue" value={prologue} isChair={false} ariaLabel="Agenda prologue" />
 
           {agenda.length === 0 ? (
-            <p className="mb-4 text-stone-600 italic dark:text-stone-300">No agenda items yet.</p>
+            <p className="mb-4 text-body italic">No agenda items yet.</p>
           ) : (
             <ol aria-label="Agenda items" className="mb-4">
               {agenda.map((entry, index) => {
@@ -221,7 +221,7 @@ const SessionRow = memo(function SessionRow({ session, place, runTotal, isPast }
       // Padded rather than spaced apart, so that the list scrolls to it with the padding above.
       className="flex items-baseline gap-4 border-b border-stone-400 px-4 pt-3 pb-1.5 dark:border-stone-500"
     >
-      <span className="min-w-0 flex-1 text-lg font-bold tracking-wide text-stone-700 uppercase dark:text-stone-200">
+      <span className="min-w-0 flex-1 text-lg font-bold tracking-wide text-label uppercase">
         <InlineMarkdown>{session.name}</InlineMarkdown>
       </span>
       <SessionTime runTotal={runTotal} capacity={session.capacity} isPast={isPast} className="shrink-0 text-lg" />
@@ -256,13 +256,13 @@ const ItemRow = memo(function ItemRow({ item, place, number, presenters, isPast,
     <li
       data-place={place}
       className={`flex items-start gap-4 border-b border-stone-200 px-4 py-2 text-lg dark:border-stone-700 ${
-        isPast ? 'text-stone-500 dark:text-stone-400' : 'text-stone-900 dark:text-stone-100'
+        isPast ? 'text-stone-500 dark:text-stone-400' : 'text-strong'
       }`}
     >
       <span className={NUMBER_CLASSES}>{number}</span>
       <div className={`min-w-0 flex-1 ${isPast ? 'truncate' : ''}`}>
         <InlineMarkdown className={isPast ? '' : 'font-medium'}>{item.name}</InlineMarkdown>
-        {presenters && <p className="text-base text-stone-600 dark:text-stone-300">{presenters}</p>}
+        {presenters && <p className="text-base text-body">{presenters}</p>}
       </div>
       {item.durationMs != null && item.durationMs > 0 && (
         <DurationPill
@@ -289,18 +289,18 @@ function CurrentRow({ item, place, number, presenters, startTime }: CurrentRowPr
     <li
       data-place={place}
       aria-current="true"
-      className={`flex items-start gap-4 rounded-control bg-teal-100 px-4 py-3 text-2xl text-stone-900 dark:bg-teal-900/50
-                  dark:text-stone-50 ${currentRow}`}
+      className={`flex items-start gap-4 rounded-control bg-teal-100 px-4 py-3 text-2xl text-strong dark:bg-teal-900/50
+                  ${currentRow}`}
     >
       <span className={NUMBER_CLASSES}>{number}</span>
       <div className="min-w-0 flex-1">
         <InlineMarkdown className="font-bold">{item.name}</InlineMarkdown>
-        {presenters && <p className="text-lg text-stone-700 dark:text-stone-200">{presenters}</p>}
+        {presenters && <p className="text-lg text-label">{presenters}</p>}
         {time && <AgendaEstimateBar {...time} className="mt-2" />}
       </div>
       {time && (
         // On lines as tall as those of the name and the presenters, which they sit level with.
-        <div className="flex shrink-0 flex-col items-end text-stone-700 dark:text-stone-200">
+        <div className="flex shrink-0 flex-col items-end text-label">
           <AgendaTimeUsed {...time} />
           <AgendaTimeLeft {...time} className="text-lg" />
         </div>

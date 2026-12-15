@@ -228,7 +228,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
         className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded-control contrast-more:rounded-none ${slidesAside} ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
       >
         {dragHandle}
-        <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
+        <span className="text-lg font-semibold text-body tabular-nums min-w-[1.5rem] text-right select-none">
           {displayNumber}
         </span>
         {editor}
@@ -255,7 +255,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
 
         {/* Item number */}
         <span
-          className={`text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none ${weightWhenPast}`}
+          className={`text-lg font-semibold text-body tabular-nums min-w-[1.5rem] text-right select-none ${weightWhenPast}`}
         >
           {displayNumber}
         </span>
@@ -266,7 +266,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
           {/* Item name — the current row uses bolder, higher-contrast text
               so the actively-discussed item reads as emphatic. */}
           <InlineMarkdown
-            className={`${isCurrent ? 'font-semibold text-stone-900 dark:text-stone-50' : 'font-medium text-stone-800 dark:text-stone-200'} ${weightWhenPast} align-middle`}
+            className={`${isCurrent ? 'font-semibold text-strong' : 'font-medium text-title'} ${weightWhenPast} align-middle`}
           >
             {item.name}
           </InlineMarkdown>
@@ -298,21 +298,18 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
 
               {/* Presenter badges — one per presenter. Stone-500 falls short
                   of 4.5:1 on the current row's teal, so they take the item
-                  number's stone-600 there. */}
+                  number's grey there. */}
               {item.presenterIds.map((pid) => (
                 <UserBadge
                   key={pid}
                   user={users[pid]}
                   size={16}
-                  className={`text-sm ${isCurrent ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`}
+                  className={`text-sm ${isCurrent ? 'text-body' : 'text-stone-500 dark:text-stone-400'}`}
                 />
               ))}
 
               {savedCount > 0 && (
-                <span
-                  title="Saved for when this item starts"
-                  className="text-sm text-stone-600 tabular-nums dark:text-stone-400"
-                >
+                <span title="Saved for when this item starts" className="text-sm text-body tabular-nums">
                   {savedCount} in queue
                 </span>
               )}
@@ -322,8 +319,8 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
           {/* Conclusion — only shown for past items that have one. Authored
               by the chair via the next-agenda confirmation dialog. */}
           {isPast && item.conclusion && (
-            <div className="text-sm text-stone-600 dark:text-stone-400 mt-0.5">
-              <span className="text-xs text-stone-600 dark:text-stone-300 mr-1">Conclusion:</span>
+            <div className="text-sm text-body mt-0.5">
+              <span className="text-xs text-body mr-1">Conclusion:</span>
               <InlineMarkdown>{item.conclusion}</InlineMarkdown>
             </div>
           )}

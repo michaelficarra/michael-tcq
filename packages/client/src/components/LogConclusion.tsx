@@ -27,7 +27,7 @@ const CALLOUT =
   'mt-2 rounded-r-control border-l-4 border-teal-600 bg-teal-50 px-3 py-2 dark:border-teal-400 dark:bg-teal-950/50';
 
 /** Muted text on the callout's tint, for who wrote what. */
-const MUTED = 'text-xs text-stone-600 dark:text-stone-300';
+const MUTED = 'text-xs text-body';
 
 /** The callout's small text buttons, which presentation mode hides, and paper leaves out. */
 const CONTROL =
@@ -94,7 +94,7 @@ export function LogConclusion({ versions, users, canEdit, presenting, headingId,
           }`}
         >
           {latest.text && (
-            <p className={`min-w-0 text-sm text-stone-800 dark:text-stone-100 ${change ? 'basis-full' : ''}`}>
+            <p className={`min-w-0 text-sm text-title ${change ? 'basis-full' : ''}`}>
               <span className="sr-only">Conclusion: </span>
               <InlineMarkdown>{latest.text}</InlineMarkdown>
             </p>
@@ -193,7 +193,7 @@ function EarlierVersions({ versions, itemEnd, users, headingId, children }: Earl
         >
           {versions.map((version) => (
             <li key={version.id}>
-              <p className="text-sm text-stone-700 dark:text-stone-200">
+              <p className="text-sm text-label">
                 <InlineMarkdown>{version.text ?? ''}</InlineMarkdown>
               </p>
               <p className={MUTED}>

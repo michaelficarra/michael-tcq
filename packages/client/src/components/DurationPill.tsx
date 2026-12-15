@@ -41,7 +41,7 @@ export function DurationPill({
     ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
     : isCurrent
       ? `bg-teal-200 text-teal-900 dark:bg-teal-800/60 dark:text-teal-100 ${UNTINTED}`
-      : `bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200 ${UNTINTED}`;
+      : `bg-stone-200 text-label dark:bg-stone-700 ${UNTINTED}`;
   return (
     <span
       className={`contrast-edge inline-block rounded-full font-medium tabular-nums cursor-default select-none ${

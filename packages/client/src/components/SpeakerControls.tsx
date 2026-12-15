@@ -82,14 +82,14 @@ import { plainDisplayText } from '../lib/zonedDateTime.js';
 
 /** The chrome of the neutral buttons in the row: the common entry types, Saved, and Request poll. */
 const NEUTRAL_CHROME = `rounded-md border border-stone-300 dark:border-stone-600
-  bg-white dark:bg-stone-800 text-sm font-medium text-stone-700 dark:text-stone-200
-  transition-colors not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-700
+  bg-white dark:bg-stone-900 text-sm font-medium text-label
+  transition-colors not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800
   contrast-more:not-aria-disabled:hover:bg-stone-100
   cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed`;
 
 /** The chrome of Point of Order, in red and pushed to the end of the row. */
 const POINT_OF_ORDER_CHROME = `ml-auto rounded-md border border-red-300 dark:border-red-800
-  bg-white dark:bg-stone-800 text-sm font-medium text-red-700 dark:text-red-400
+  bg-white dark:bg-stone-900 text-sm font-medium text-red-700 dark:text-red-400
   transition-colors not-aria-disabled:hover:bg-red-50 dark:not-aria-disabled:hover:bg-red-950
   cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed`;
 
@@ -317,7 +317,7 @@ interface NoticeLayout {
 function IdleLine({ current, compact, mayWrap }: NoticeLayout & { current: CurrentContext }) {
   return (
     <p
-      className={`flex-1 text-sm text-stone-600 dark:text-stone-300
+      className={`flex-1 text-sm text-body
                   ${mayWrap ? 'min-w-0' : 'whitespace-nowrap'} ${compact ? 'leading-snug' : ''}`}
     >
       {meetingConcluded(current)
@@ -547,13 +547,10 @@ function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly, compac
         } ${NEUTRAL_CHROME}`}
       >
         {iconOnly ? (
-          <StarIcon className="h-4 w-4 text-stone-600 dark:text-stone-300" />
+          <StarIcon className="h-4 w-4 text-body" />
         ) : (
           <>
-            <span
-              aria-hidden="true"
-              className={`${ICON_TILE_CLASSES} bg-stone-100 dark:bg-stone-700 text-stone-600 dark:text-stone-300`}
-            >
+            <span aria-hidden="true" className={`${ICON_TILE_CLASSES} bg-stone-100 dark:bg-stone-700 text-body`}>
               <StarIcon className="h-4 w-4" />
             </span>
             Saved

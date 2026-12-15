@@ -84,7 +84,7 @@ export function SheetedTopicEditor({ placeRef, entry, called, onSaved, onCancel 
             onCancel={onCancel}
           >
             {hint !== null && (
-              <p id={noteId} className="shrink-0 text-sm text-stone-600 dark:text-stone-300">
+              <p id={noteId} className="shrink-0 text-sm text-body">
                 {hint}
               </p>
             )}

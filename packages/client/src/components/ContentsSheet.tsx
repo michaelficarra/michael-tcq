@@ -59,10 +59,7 @@ export function ContentsSheet({ children }: { children: ReactNode }) {
           <div {...swipe} className="shrink-0 px-4 pt-2 pb-1 max-sm:touch-none max-sm:select-none sm:pt-4">
             <SheetHandle className="mb-3 sm:hidden" />
             <div className="flex items-baseline justify-between gap-4">
-              <h2
-                {...dialogTitleFocus}
-                className="text-lg font-semibold text-stone-800 outline-none dark:text-stone-200"
-              >
+              <h2 {...dialogTitleFocus} className="text-lg font-semibold text-title outline-none">
                 Contents
               </h2>
               {/* The padding, which the margins make up for, gives a finger more to press. */}
