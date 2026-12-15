@@ -8,6 +8,7 @@ import {
   addQueueEntry,
   advanceAgenda,
   advancePastItems,
+  chooseMenuAction,
   createMeeting,
   drawn,
   goToAgendaTab,
@@ -247,6 +248,28 @@ test.describe('The agenda beside the queue', () => {
       await advanceTo(page, 1, 2);
       await expect.poll(() => scrollTop(scroller(page))).toBe(0);
       await expectWithin(current(page), scroller(page));
+    });
+
+    test('keeps the current item in view as a chair moves it', async ({ browser, page }) => {
+      const meetingId = await createMeeting(page);
+      await importAgenda(page, importedItems(40));
+      await startMeeting(page);
+      const { page: other, context } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+      try {
+        await goToQueueTab(other);
+        await expectWithin(current(other), scroller(other));
+        await goToAgendaTab(page);
+        for (const [action, row] of [
+          ['To the bottom of the agenda', rows(other).last()],
+          ['To the top of the agenda', rows(other).first()],
+        ] as const) {
+          await chooseMenuAction(page, 'Actions for Item 1', action);
+          await expect(row).toHaveAttribute('aria-current', 'true');
+          await expectWithin(current(other), scroller(other));
+        }
+      } finally {
+        await context.close();
+      }
     });
 
     test('opens at the current item when that is out of view from the top', async ({ page }) => {

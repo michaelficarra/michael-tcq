@@ -14,7 +14,8 @@
  * scrolled, so that the first item in view isn't taken for the next one.
  *
  * It opens with the current item in view, and returns to it when the agenda
- * moves on. Other changes to the agenda leave it where it was scrolled to.
+ * moves on. Other changes to the agenda leave it where it was scrolled to,
+ * unless they take the current item out of view, as moving it can.
  *
  * Until the meeting starts, and while it is paused, a line above the list says
  * what it is waiting for.
@@ -52,6 +53,19 @@ const BACK_TO_TOP_PX = 44;
 /** The room at the bottom of the list where it fades, in pixels: `.tcq-fade-end`'s. */
 const FADE_PX = 36;
 
+/** Scroll the list to the current item, or to its top if the item is in view from there, or there is none. */
+function scrollToCurrent(scroller: HTMLElement, current: HTMLElement | null) {
+  const inViewFromTop = !current || current.offsetTop + current.offsetHeight <= scroller.clientHeight - FADE_PX;
+  scroller.scrollTop = inViewFromTop ? 0 : current.offsetTop - BACK_TO_TOP_PX;
+}
+
+/** Whether all of the current item is in view, clear of the fade, with the list scrolled to where it is. */
+function isInView(scroller: HTMLElement, current: HTMLElement | null): boolean {
+  if (!current) return false;
+  const top = current.offsetTop - scroller.scrollTop;
+  return top >= 0 && top + current.offsetHeight <= scroller.clientHeight - FADE_PX;
+}
+
 interface AgendaBesideProps {
   /** What to list (see `currentAgenda`). */
   entries: AgendaEntry[];
@@ -71,15 +85,21 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
   // rows draw the items of `entries` themselves, with their estimates.
   const { containment } = useContainment(entries);
 
+  // Whether all of the current item was in view when the list last changed or
+  // was scrolled.
+  const currentInViewRef = useRef(false);
   const currentItemId = meeting?.current.agendaItemId;
-  // Before paint, so the list is never seen in the wrong place.
+  // Both before paint, so the list is never seen in the wrong place.
+  useLayoutEffect(() => {
+    if (scrollerRef.current) scrollToCurrent(scrollerRef.current, currentRef.current);
+  }, [currentItemId]);
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
-    if (!scroller) return;
     const current = currentRef.current;
-    const inViewFromTop = !current || current.offsetTop + current.offsetHeight <= scroller.clientHeight - FADE_PX;
-    scroller.scrollTop = inViewFromTop ? 0 : current.offsetTop - BACK_TO_TOP_PX;
-  }, [currentItemId]);
+    if (!scroller) return;
+    if (currentInViewRef.current && !isInView(scroller, current)) scrollToCurrent(scroller, current);
+    currentInViewRef.current = isInView(scroller, current);
+  }, [entries, currentItemId]);
 
   if (!meeting) return null;
 
@@ -140,7 +160,10 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
             role="group"
             aria-label="Agenda items"
             tabIndex={0}
-            onScroll={(e) => setScrolled(e.currentTarget.scrollTop > SCROLLED_PX)}
+            onScroll={(e) => {
+              setScrolled(e.currentTarget.scrollTop > SCROLLED_PX);
+              currentInViewRef.current = isInView(e.currentTarget, currentRef.current);
+            }}
             // `relative` so that rows give their place in the list as their offset.
             className="tcq-fade-end scrollbar-hide relative min-w-0 flex-1 overflow-y-auto overscroll-contain scroll-pt-11
                        px-2 outline-none"
