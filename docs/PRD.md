@@ -344,7 +344,7 @@ The agenda is an ordered list of entries. Most entries are **agenda items**; int
 
 ### Chair Management
 
-The Agenda tab shows the chairs next to the "Chairs" heading as a row of avatars, the viewer's own first, each giving its chair's name on hover and to screen readers; chairs past the 8th are summarised as "+N". Chairs and admins also see a **Manage** button beside the avatars, which opens a dialog listing every chair by avatar and name:
+The Agenda tab shows the chairs next to the "Chairs" heading as a row of avatars, the viewer's own first, each giving its chair's name on hover and to screen readers; chairs past the 8th are summarised as "and N more". Chairs and admins also see a **Manage** button beside the avatars, which opens a dialog listing every chair by avatar and name:
 
 - **Add** — an "Add a chair" input backed by username autocomplete, which also accepts a name that matches no suggestion (see **Username Autocomplete**). The input clears after each addition, so several chairs can be added in turn.
 - **Remove** — a **Remove** button on each chair's row. Pressing it asks "Remove [name] as a chair?" in place on that row, with **Remove** and **Keep** buttons; the chair is only removed once confirmed.
@@ -636,7 +636,7 @@ An EOM entry's topic often says exactly what others would. Rather than queue the
 
 On an EOM entry in the queue, the line with the author's name continues with a 👍 button and the avatars of everyone who has +1'd the entry. Pressing the button gives the viewer's +1; pressing it again withdraws it. The button reads "👍 +1" while nobody has +1'd the entry and a plain 👍 once someone has, and is highlighted once the viewer has given theirs. The author sees the avatars but no button.
 
-The avatars appear in the order the +1s were given, except that the viewer's own comes first, marked as their own queue entries are. At most 4 are shown; the rest are summarised as "+N", which names them on hover. An avatar has no name beside it, so hovering one shows the person's name followed by their identifier in parentheses (see **Disambiguation Tooltip**).
+The avatars appear in the order the +1s were given, except that the viewer's own comes first, marked as their own queue entries are. At most 4 are shown; the rest are summarised as "and N more", which names them on hover. An avatar has no name beside it, so hovering one shows the person's name followed by their identifier in parentheses (see **Disambiguation Tooltip**).
 
 Any change to an entry's topic text clears its +1s, since they agreed with the old wording, as does an edit that makes it an ordinary entry. Saving the topic unchanged keeps them, as do changing the entry's type and reordering. Copy Queue doesn't record +1s, so a restored entry starts with none.
 

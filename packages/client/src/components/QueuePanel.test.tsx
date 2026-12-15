@@ -3006,7 +3006,7 @@ describe('QueuePanel +1s on EOM entries', () => {
       'Erin (@erin · github)',
     ]);
     const more = screen.getByTitle('Frank (@frank · github), Grace (@grace · github)');
-    expect(more).toHaveTextContent('+2');
+    expect(more).toHaveTextContent(/^and 2 more: Frank, Grace$/);
   });
 
   it('draws a supporter the meeting has no record of as unknown', () => {

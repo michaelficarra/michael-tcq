@@ -353,6 +353,40 @@ test.describe('Phone layout', () => {
       await expect(heading).toBeInViewport({ ratio: 1 });
     });
 
+    test('more +1s than there are faces for go below the current topic, rather than crowding it out', async ({
+      page,
+    }) => {
+      await createStartedMeeting(page);
+      await addQueueEntry(page, 'New Topic', 'I support this <EOM>');
+      for (const supporter of ['alice', 'bob', 'carol', 'dave', 'erin']) {
+        await switchUser(page, supporter);
+        const plusOne = page.getByRole('button', { name: '+1 entry: I support this' });
+        await plusOne.click();
+        await expect(plusOne).toHaveAttribute('aria-pressed', 'true');
+      }
+      await switchUser(page, 'admin');
+      const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next Speaker/ });
+      await nextSpeaker.click();
+      await expect(queueSection(page, 'Your message')).toContainText('I support this');
+      await addQueueEntry(page, 'Reply', 'Me too');
+      await nextSpeaker.click();
+
+      const line = queueSection(page, 'Topic');
+      const topic = line.getByTitle('I support this');
+      const supporters = line.getByRole('group', { name: '+1s' });
+      await expect(supporters).toContainText('and 1 more');
+      expect(await topic.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      const above = await box(topic);
+      expect((await box(supporters)).y).toBeGreaterThanOrEqual(above.y + above.height);
+      await expectNoSidewaysOverflow(page);
+
+      // There is room for both on 1 line in a wider window.
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await expect
+        .poll(async () => (await box(supporters)).y - (await box(topic)).y)
+        .toBeLessThan((await box(topic)).height);
+    });
+
     test('a strip stands in for the now card once it scrolls away', async ({ page }) => {
       await createStartedMeeting(page);
       await fillQueue(page, 15);
