@@ -14,14 +14,18 @@ interface SessionTimeProps {
 /**
  * What a session's header says of its time, on the Agenda tab and beside the
  * queue. A past session gives the time its run took, as its capacity no
- * longer matters. Any other gives the time remaining of its capacity or, all
- * in red, the time over it; the time the run takes follows from those two,
- * and the capacity bar shows it.
+ * longer matters. Any other gives how much of its capacity is free or, all in
+ * red, the time over it; the time the run takes follows from those two, and
+ * the capacity bar shows it.
+ *
+ * Free time is what the items' durations leave of the capacity, and not how
+ * long the session has left, which is longer by whatever is still to come of
+ * its items. So it doesn't share a word with the time that the current item
+ * has left (`AgendaTimeLeft`), which is often in view beside it.
  */
 export function SessionTime({ runTotal, capacity, isPast, className = '' }: SessionTimeProps) {
   // The exact total is rounded to whole minutes only here, for display, and
-  // "over" is judged at that precision, so the time remaining can't go
-  // negative.
+  // "over" is judged at that precision, so the free time can't go negative.
   const totalMinutes = roundToMinutes(runTotal);
   const overflowing = !isPast && exceedsCapacity(runTotal, capacity);
   return (
@@ -40,7 +44,7 @@ export function SessionTime({ runTotal, capacity, isPast, className = '' }: Sess
       ) : (
         <>
           <span className="font-medium text-teal-700 dark:text-teal-400">
-            {formatShortDuration(capacity - totalMinutes)} remaining
+            {formatShortDuration(capacity - totalMinutes)} free
           </span>{' '}
           of {formatShortDuration(capacity)}
         </>

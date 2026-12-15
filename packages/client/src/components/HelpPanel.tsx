@@ -240,10 +240,10 @@ const PARTS: GuidePart[] = [
             </p>
             <p className={PARAGRAPH}>
               Chairs may group items into sessions, such as a morning or an afternoon, each with a header saying how
-              much of its time is left or, as a warning, by how much its items run over, counting any extra time the
-              current item is taking. The meeting pauses at the end of each session, and a line on the agenda shows
-              where, until a chair resumes it with the next item. Notes from the chairs, such as links to the meeting's
-              documents, can appear above and below the list.
+              much of its time is free for more items or, as a warning, by how much its items run over, counting any
+              extra time the current item is taking. The meeting pauses at the end of each session, and a line on the
+              agenda shows where, until a chair resumes it with the next item. Notes from the chairs, such as links to
+              the meeting's documents, can appear above and below the list.
             </p>
           </>
         ),
@@ -564,9 +564,9 @@ const PARTS: GuidePart[] = [
               <strong>Add session</strong> from the <strong>▾</strong> beside <strong>Add item</strong>, or from a row's{' '}
               <strong>⋯</strong> menu (on an empty agenda, click <strong>+ Session</strong>), and give it a name and a
               capacity in minutes. The session holds the items after it, up to the next session. Its header says how
-              much of the capacity they leave, over a bar with a piece for each item. When they don't fit, the header
-              says by how much they run over, the bar marks where the capacity ends, with the time past it in red, and
-              the items that don't fit are marked too.
+              much of the capacity they leave free, over a bar with a piece for each item. When they don't fit, the
+              header says by how much they run over, the bar marks where the capacity ends, with the time past it in
+              red, and the items that don't fit are marked too.
             </p>
             <p className={PARAGRAPH}>
               Deleting or moving a session's header leaves its items where they are: they belong to whichever session

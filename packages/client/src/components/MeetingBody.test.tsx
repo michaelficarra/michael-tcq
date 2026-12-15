@@ -1037,7 +1037,7 @@ describe('MeetingBody coming back to an item later', () => {
     });
   });
 
-  it('lists each session with what it goes after there, and the time the session has left once the item ends', () => {
+  it('lists each session with what it goes after there, and the time the session has free once the item ends', () => {
     openDialog(
       meetingOn({
         agenda: [
@@ -1052,9 +1052,9 @@ describe('MeetingBody coming back to an item later', () => {
     );
     press('Add continuation…');
     expect(sessions().map((radio) => radio.labels![0].textContent)).toEqual([
-      'Day 135m remaining of 1hAfter Second',
+      'Day 135m free of 1hAfter Second',
       'Day 215m over 1hAfter Third',
-      'Day 31h 30m remaining of 1h 30mNo items yet',
+      'Day 31h 30m free of 1h 30mNo items yet',
     ]);
     expect(session(/^Day 2/)).toBeChecked();
   });

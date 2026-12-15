@@ -67,7 +67,7 @@ test('an item carried over a pause comes back with its queue', async ({ browser,
     await addContinuation(dialog);
     await expect(dialog).toContainText('Its 2 queue entries will be saved and restored later.');
     await expect(dialog).not.toContainText('will be cleared');
-    const afternoon = dialog.getByRole('radio', { name: 'Afternoon 1h remaining of 1h After Bravo' });
+    const afternoon = dialog.getByRole('radio', { name: 'Afternoon 1h free of 1h After Bravo' });
     await expect(dialog.getByRole('radio')).toHaveCount(1);
     await expect(afternoon).toBeChecked();
 

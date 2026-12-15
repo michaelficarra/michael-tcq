@@ -64,7 +64,7 @@ export function AgendaEstimateBar({ since, estimateMs, className = '' }: PartPro
 
 /**
  * How much of its estimate the item has left or, in red, how far over it the
- * item has run, to go with the time remaining or over in the header of its
+ * item has run, to go with the time free or over in the header of its
  * session (`SessionTime`); nothing for an item without an estimate. As there,
  * "over" is judged to the minute, so an item is never "0m over".
  */

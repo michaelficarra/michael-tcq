@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // sessions.png — the Agenda tab with sessions interleaved among the
 // items, partway through the meeting. Each session header says how much
-// of its capacity remains, over a capacity bar; the 2nd session is
+// of its capacity is free, over a capacity bar; the 2nd session is
 // deliberately overfilled to exercise the overflow indicators (red header
 // text, the mark on its bar where the capacity ends and the striped red
 // after it, the divider, and red duration pills).
