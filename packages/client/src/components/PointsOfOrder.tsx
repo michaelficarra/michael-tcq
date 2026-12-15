@@ -262,8 +262,7 @@ export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean
     <section
       aria-labelledby={headingId}
       data-points-of-order
-      className="shrink-0 rounded-card border border-red-300 bg-red-50 px-4 pt-2.5 pb-3 shadow-sm dark:border-red-800
-                 dark:bg-red-950/50"
+      className="shrink-0 rounded-card border border-red-300 bg-urgent px-4 pt-2.5 pb-3 shadow-sm dark:border-red-800"
     >
       <h2
         id={headingId}
@@ -285,11 +284,11 @@ export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean
 }
 
 /**
- * What every line has: its place in the list, in line with the page below, its
- * red edge and tint, and a background that the tint goes over.
+ * What every line has: its place in the list, in line with the page below, and
+ * its red edge and tint.
  */
-const LINE_CLASSES = `flex gap-2.5 border-b border-l-3 border-red-300 border-l-red-600 bg-red-50 pr-page
-  pl-[calc(var(--spacing-page)-3px)] text-sm text-red-950 dark:border-red-900 dark:border-l-red-500 dark:bg-red-950/50
+const LINE_CLASSES = `flex gap-2.5 border-b border-l-3 border-red-300 border-l-red-600 bg-urgent pr-page
+  pl-[calc(var(--spacing-page)-3px)] text-sm text-red-950 dark:border-red-900 dark:border-l-red-500
   dark:text-red-100`;
 
 interface LineProps {
@@ -334,8 +333,8 @@ function Line({
         writing ? 'items-start py-3' : 'h-11 items-center max-sm:h-13'
       } ${
         onPress && !writing
-          ? `cursor-pointer transition-colors select-none hover:bg-red-100 has-[>a:focus-visible]:focus-ring
-             has-[>a:focus-visible]:-outline-offset-2 dark:hover:bg-red-950/80`
+          ? `cursor-pointer transition-colors select-none hover:bg-urgent-hover has-[>a:focus-visible]:focus-ring
+             has-[>a:focus-visible]:-outline-offset-2`
           : ''
       }`}
     >
@@ -496,11 +495,7 @@ export function PointOfOrderOverlay({ phone, onShowCard }: PointOfOrderOverlayPr
     if (!(e.target as Element).closest('button')) onShowCard();
   };
   return (
-    <ul
-      data-points-of-order-overlay
-      onMouseDown={(e) => e.preventDefault()}
-      className="@container bg-white dark:bg-stone-900"
-    >
+    <ul data-points-of-order-overlay onMouseDown={(e) => e.preventDefault()} className="@container">
       {listed.map((point) => (
         <Line
           key={point.id}

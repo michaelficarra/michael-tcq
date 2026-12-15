@@ -62,7 +62,7 @@ export function MeetingStatus({ status, agendaBeside, log, presenting }: Meeting
       <div
         onClick={opensAgenda ? pressAnywhere : undefined}
         className={`flex flex-wrap items-center gap-x-4 gap-y-3 p-4 ${
-          opensAgenda ? 'cursor-pointer transition-colors select-none hover:bg-teal-50 dark:hover:bg-teal-950/40' : ''
+          opensAgenda ? 'cursor-pointer transition-colors select-none hover:bg-tint' : ''
         }`}
       >
         {opensAgenda && <AgendaSwitch open={false} onToggle={agendaBeside.toggle} />}

@@ -67,7 +67,7 @@ export function QueueGroupLabel({ type, count }: { type: QueueEntryType; count: 
       <span className="tabular-nums">
         {plural} · {count}
       </span>
-      <span className="h-px flex-1 bg-current opacity-25 contrast-more:opacity-100" />
+      <span className="h-px flex-1 bg-quiet contrast-more:bg-current" />
     </div>
   );
 }

@@ -196,7 +196,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
               { label: 'Import from URL…', onSelect: openUrlImport, unavailable: importingReason },
               { label: 'Import from file…', onSelect: chooseImportFile, unavailable: importingReason },
             ]}
-            triggerClassName="inline-flex items-center bg-teal-700 text-on-accent px-1.5 rounded-r-control border-l border-teal-900/40
+            triggerClassName="inline-flex items-center bg-teal-700 text-on-accent px-1.5 rounded-r-control border-l border-teal-800 contrast-more:border-teal-900
                               hover:bg-teal-800 transition-colors cursor-pointer"
           >
             <ChevronDownIcon />

@@ -39,6 +39,15 @@ const REPLACED_CLASSES = [
     class: 'text-\\[[0-9.]+(px|rem)\\](\\u002f\\S+)?',
     message: 'Use a named text size: `text-tiny`, `text-xs`, `text-caption`, `text-sm`, and up (see index.css).',
   },
+  {
+    // Not a shadow's, which falls on whatever is there.
+    class:
+      '(bg|text|ring|outline|fill|stroke|(border|divide)(-[trblxyse])?)-' +
+      '(white|black|current|[a-z-]+-[0-9]+)\\u002f[^\\s]+',
+    message:
+      'Use an opaque colour, as a translucent one is another colour on each surface: a tint from index.css, such as ' +
+      '`bg-tint`, `bg-band`, or `bg-notice`, or the palette’s closest.',
+  },
 ];
 
 /** Refuse them in every string, as classes are often put together away from the element that has them. */
@@ -84,7 +93,8 @@ const addedColours = [
 ].flatMap((styled) => {
   const pattern =
     '/(^|\\s)(bg|text|border)-' +
-    '(white|black|transparent|body|label|title|strong|field|danger|on-accent|[a-z]+-[0-9]+)(\\s|$)/';
+    '(white|black|transparent|body|label|title|strong|field|danger|on-accent|tint|chosen|marked|band|notice|urgent|' +
+    '[a-z]+-[0-9]+)(\\s|$)/';
   const message =
     'What it is added to has colours of its own, and the stylesheet’s order decides which of the 2 wins. Choose ' +
     'another `look`, or add one in components/ui.';

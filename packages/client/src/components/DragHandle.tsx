@@ -30,11 +30,11 @@ export function DragHandle({
   return (
     <>
       <span
-        className={`text-stone-500 dark:text-stone-400 select-none text-sm leading-none ${
+        className={`select-none text-sm leading-none ${
           unavailable
-            ? `cursor-not-allowed opacity-50 contrast-more:opacity-100 contrast-more:not-focus-visible:outline
+            ? `cursor-not-allowed text-stone-300 dark:text-stone-600 contrast-more:dark:text-stone-400 contrast-more:not-focus-visible:outline
                contrast-more:not-focus-visible:outline-dashed contrast-more:not-focus-visible:outline-current`
-            : `hover:text-label ${CURSORS[directions]}`
+            : `text-stone-500 hover:text-label dark:text-stone-400 ${CURSORS[directions]}`
         } ${className}`}
         aria-label={label}
         title={unavailable}

@@ -1314,15 +1314,15 @@ describe('AgendaPanel', () => {
 
       // Past: dimmed, NOT highlighted.
       expect(dimmed('Past item')).toBe(true);
-      expect(pastLi.className).not.toMatch(/bg-teal-100/);
+      expect(pastLi.className).not.toMatch(/bg-marked/);
 
       // Current: highlighted in the now card's teal, NOT dimmed.
-      expect(currentLi.className).toMatch(/bg-teal-100/);
+      expect(currentLi.className).toMatch(/bg-marked/);
       expect(dimmed('Current item')).toBe(false);
 
       // Upcoming: neither.
       expect(dimmed('Upcoming item')).toBe(false);
-      expect(upcomingLi.className).not.toMatch(/bg-teal-100/);
+      expect(upcomingLi.className).not.toMatch(/bg-marked/);
     });
 
     it('labels the current item Now in words, and no other item', () => {
@@ -1354,7 +1354,7 @@ describe('AgendaPanel', () => {
 
       for (const name of ['Alpha', 'Beta']) {
         expect(dimmed(name)).toBe(false);
-        expect(screen.getByText(name).closest('li')!.className).not.toMatch(/bg-teal-100/);
+        expect(screen.getByText(name).closest('li')!.className).not.toMatch(/bg-marked/);
       }
       expect(screen.queryByText('Now')).toBeNull();
     });

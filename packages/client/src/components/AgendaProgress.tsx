@@ -1,6 +1,6 @@
 import { formatShortDuration, roundToMinutes } from '@tcq/shared';
 import { useNow } from '../lib/clock.js';
-import { meterFill, meterOver, meterTrack } from '../lib/meterStyles.js';
+import { meterFill, meterTrack } from '../lib/meterStyles.js';
 import { formatTimeAndDay } from '../lib/timeFormat.js';
 import { CountUpTimer } from './CountUpTimer.js';
 
@@ -53,7 +53,10 @@ export function AgendaEstimateBar({ since, estimateMs, className = '' }: PartPro
           would lay the page out on every frame for as long as the item
           runs, and at any realistic estimate a step is under a pixel. */}
       <span
-        className={`block h-full rounded-full ${meterFill} ${isOver ? meterOver : 'bg-teal-600 dark:bg-teal-400'}`}
+        className={`block h-full rounded-full ${meterFill} ${
+          // eslint-disable-next-line no-restricted-syntax -- not a button's red, which is darker in the dark theme
+          isOver ? 'bg-red-600 dark:bg-red-500' : 'bg-teal-600 dark:bg-teal-400'
+        }`}
         style={{ width: `${Math.min(100, Math.max(0, (elapsed / estimate) * 100))}%` }}
       />
     </span>

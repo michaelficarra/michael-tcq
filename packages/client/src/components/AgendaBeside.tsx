@@ -128,9 +128,8 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
       >
         <div
           onClick={pressAnywhere}
-          className="flex shrink-0 cursor-pointer items-center gap-2.5 border-b border-stone-200 bg-stone-50 py-1.75
-                     pr-4 pl-2 transition-colors select-none hover:bg-teal-50 dark:border-stone-700 dark:bg-stone-800/60
-                     dark:hover:bg-teal-950/40"
+          className="flex shrink-0 cursor-pointer items-center gap-2.5 border-b border-stone-200 bg-band py-1.75
+                     pr-4 pl-2 transition-colors select-none hover:bg-tint dark:border-stone-700"
         >
           <AgendaSwitch open onToggle={onToggle} />
           <h2 id="agenda-beside-heading" className={`flex-1 ${sectionHeading}`}>
@@ -316,7 +315,7 @@ function CurrentItemRow({
     <li
       ref={ref}
       aria-current="true"
-      className={`my-1 rounded-control bg-teal-100 pt-2.5 pr-2 pb-3 pl-1.25 dark:bg-teal-900/50 ${currentRow} ${ownEdge(isOwn)}`}
+      className={`my-1 rounded-control pt-2.5 pr-2 pb-3 pl-1.25 ${currentRow} ${ownEdge(isOwn)}`}
     >
       <section aria-labelledby="agenda-item-heading">
         <h3 id="agenda-item-heading" className="sr-only">

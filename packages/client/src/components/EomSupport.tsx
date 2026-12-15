@@ -83,8 +83,8 @@ export function EomSupport({
   let skin: string;
   if (viewerSupports) {
     skin =
-      'border-teal-400 dark:border-teal-600 bg-teal-50 dark:bg-teal-900/30 text-teal-800 dark:text-teal-200 ' +
-      'not-aria-disabled:hover:bg-teal-100 dark:not-aria-disabled:hover:bg-teal-900/50';
+      'border-teal-400 dark:border-teal-600 bg-chosen text-teal-800 dark:text-teal-200 ' +
+      'not-aria-disabled:hover:bg-chosen-hover';
   } else if (empty) {
     skin =
       'border-dashed border-stone-300 dark:border-stone-600 text-body ' +

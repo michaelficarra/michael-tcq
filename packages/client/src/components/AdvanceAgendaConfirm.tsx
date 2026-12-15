@@ -414,7 +414,7 @@ function Consequence({ id, icon, children, getCopyText, copyLabel }: Consequence
   return (
     <div
       className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control border border-amber-300 dark:border-amber-700
-                 bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
+                 bg-notice px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
     >
       <span aria-hidden="true">{icon}</span>
       <div id={id} className="min-w-0 flex-1 wrap-break-word">

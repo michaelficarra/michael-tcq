@@ -124,8 +124,8 @@ export function NowStrip() {
     <div
       aria-hidden="true"
       data-now-strip
-      className="flex h-14 flex-col border-b border-stone-200 bg-white/95 text-sm backdrop-blur-sm
-                 dark:border-stone-700 dark:bg-stone-900/95"
+      className="flex h-14 flex-col border-b border-stone-200 bg-white text-sm dark:border-stone-700
+                 dark:bg-stone-900"
     >
       <StripContent>
         <SpeakerLine meeting={meeting} />
@@ -185,7 +185,7 @@ export function SpeakerStrip() {
                  has-focus-visible:focus-ring has-focus-visible:-outline-offset-2 dark:border-stone-700
                  dark:bg-stone-900"
     >
-      <StripContent className="transition-colors group-hover/strip:bg-teal-50 dark:group-hover/strip:bg-teal-950/40">
+      <StripContent className="transition-colors group-hover/strip:bg-tint">
         <div className="flex items-center gap-4">
           <div className="min-w-0 flex-1">
             <SpeakerLine meeting={meeting} />

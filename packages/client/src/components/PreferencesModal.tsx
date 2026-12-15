@@ -29,7 +29,7 @@ import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
 import { closestPlace } from '../lib/keyboardPlaces.js';
 import { restrictToList } from '../lib/restrictToList.js';
-import { slidesAside } from '../lib/rowStyles.js';
+import { liftedRow, slidesAside } from '../lib/rowStyles.js';
 import { isComposing } from '../lib/typing.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ui/ActionButton.js';
@@ -319,7 +319,6 @@ function SortableSavedTopicRow({
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.6 : 1,
   };
 
   return (
@@ -327,7 +326,9 @@ function SortableSavedTopicRow({
       ref={setNodeRef}
       style={style}
       onBlur={handleRowBlur}
-      className={`flex items-center gap-1 bg-white dark:bg-stone-900 rounded-control px-1 py-0.5 ${slidesAside}`}
+      className={`flex items-center gap-1 bg-white dark:bg-stone-900 rounded-control px-1 py-0.5 ${slidesAside} ${
+        isDragging ? `relative z-10 ${liftedRow}` : ''
+      }`}
     >
       <DragHandle
         label={`Drag to reorder: ${plainDisplayText(topic.text)}`}

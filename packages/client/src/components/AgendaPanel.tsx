@@ -600,19 +600,19 @@ function OverflowHeader() {
       // Inline divider: ── overflow ──. Two flex-grown rules flank the
       // label so it reads as a section break that *belongs to* the items
       // below it, not as a heavy banner.
-      className="sm:ml-4 md:ml-6 flex items-center gap-2 px-2"
+      className="sm:ml-4 md:ml-6 flex items-center gap-2 px-2 text-red-700 dark:text-red-400"
     >
-      <span aria-hidden="true" className="flex-1 border-t border-red-300 dark:border-red-900/60" />
+      <span aria-hidden="true" className="flex-1 border-t border-quiet contrast-more:border-current" />
       <span
         // Down-arrows flank the label so the divider also reads as a
         // directional signal: the items below are the overflow.
-        className={`flex items-center gap-1 text-red-700 dark:text-red-400 ${subheadingType}`}
+        className={`flex items-center gap-1 ${subheadingType}`}
       >
         <span aria-hidden="true">↓</span>
         overflow
         <span aria-hidden="true">↓</span>
       </span>
-      <span aria-hidden="true" className="flex-1 border-t border-red-300 dark:border-red-900/60" />
+      <span aria-hidden="true" className="flex-1 border-t border-quiet contrast-more:border-current" />
     </li>
   );
 }

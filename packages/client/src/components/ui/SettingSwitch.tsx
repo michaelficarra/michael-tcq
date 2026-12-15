@@ -31,7 +31,7 @@ export function SettingSwitch({ label, description, checked, onChange, unavailab
   return (
     <div className="flex items-center justify-between gap-4">
       <div className="min-w-0">
-        <p className={`text-sm text-title ${blocked ? 'opacity-60 contrast-more:opacity-100' : ''}`}>
+        <p className={`text-sm ${blocked ? 'text-stone-500 dark:text-stone-400' : 'text-title'}`}>
           <label htmlFor={id} className={blocked ? 'cursor-not-allowed' : 'cursor-pointer'}>
             {label}
           </label>
