@@ -1199,8 +1199,7 @@ test.describe('Queue Close / Open', () => {
 
     // Switch back to chair and start the meeting
     await switchUser(page, 'admin');
-    await goToQueueTab(page);
-    await chairDock(page).getByRole('button', { name: 'Start Meeting' }).click();
+    await startMeeting(page);
 
     // Switch to non-chair — buttons should be enabled after start
     await switchUser(page, 'bob');
@@ -1281,7 +1280,13 @@ test.describe('The queue while no agenda item is current', () => {
     await expect(start).toHaveAccessibleDescription('First up: 1 · Opening remarks');
     const place = (await start.boundingBox())!;
 
+    // Pressing Enter twice only opens the dialog, whose title has the focus.
     await start.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Start Meeting' });
+    await expect(dialog.getByRole('heading', { name: 'Start Meeting' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Start Meeting' }).press('Enter');
     const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
     await expect(nextSpeaker).toBeFocused();
     const { x, y } = (await nextSpeaker.boundingBox())!;

@@ -25,10 +25,12 @@
  * the ⋯ button, on any screen, says "Closed".
  *
  * Before the meeting starts, the dock holds only **Start Meeting**, where Next
- * Speaker will be, beside the item it will start on, and while the meeting is
- * paused, only **Resume Meeting**, likewise, or **Conclude meeting** if there is
- * nothing left to resume with. There is no dock before the agenda has an item to
- * start on, or after the meeting has concluded.
+ * Speaker will be, beside the item it will start on. It opens a dialog to
+ * confirm that (see `StartMeetingDialog`). While the meeting is paused, the dock
+ * holds only **Resume Meeting**, likewise beside the item it will resume with,
+ * or **Conclude meeting** if there is nothing left to resume with. There is no
+ * dock before the agenda has an item to start on, or after the meeting has
+ * concluded.
  *
  * The dock is the last row of the meeting's footer (`MeetingFooter`), below
  * whichever tab is open, and the footer carries out its actions. Its menu

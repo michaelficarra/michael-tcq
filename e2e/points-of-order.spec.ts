@@ -23,6 +23,7 @@ import {
   queueSection,
   raisePointOfOrder,
   reasonField,
+  startMeeting,
   switchUser,
 } from './helpers.js';
 import { installFullscreenMock } from './mocks.js';
@@ -303,7 +304,7 @@ test.describe('Points of order', () => {
 
     const stillUp = () => expect(pointsOfOrder(page)).toContainText('No sound');
     await stillUp();
-    await chairDock(page).getByRole('button', { name: 'Start Meeting' }).click();
+    await startMeeting(page);
     await expect(queueSection(page, 'Speaking')).toContainText('Introducing');
     await stillUp();
     await addQueueEntry(page, 'New Topic', 'The topic');

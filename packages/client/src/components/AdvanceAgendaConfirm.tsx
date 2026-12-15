@@ -48,7 +48,7 @@
  */
 
 import { useId, useRef, useState, type ReactNode } from 'react';
-import type { ActivePoll, AgendaItem, MeetingState, NextAgendaItemPayload, User, UserKey } from '@tcq/shared';
+import type { ActivePoll, AgendaItem, MeetingState, NextAgendaItemPayload } from '@tcq/shared';
 import {
   continuationNameError,
   currentAgendaItem,
@@ -78,9 +78,9 @@ import { parseMinutes } from '../lib/minutes.js';
 import { pollResultsAsText } from '../lib/poll.js';
 import { queueAsText } from '../lib/queueText.js';
 import { AGENDA_FULL } from '../lib/unavailable.js';
-import { nameIn } from '../lib/userNames.js';
 import { localiseDateTimes, plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ActionButton.js';
+import { AgendaStepSummary, SummaryItem, SummaryName, SummaryRow } from './AgendaStepSummary.js';
 import { ClockTime } from './ClockTime.js';
 import { ConclusionSheet } from './ConclusionSheet.js';
 import { ContinuationStep } from './ContinuationStep.js';
@@ -210,37 +210,26 @@ export function AdvanceAgendaConfirm({
         {agendaStepLabel(starting, pauses)}
       </h3>
 
-      {/* The tinted band and small uppercase labels are the now card's, which
-          names the current item the same way. */}
-      <div
-        className="mb-4 flex flex-col gap-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50
-                   dark:bg-stone-800/60 px-4 py-3 text-sm"
-      >
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3">
-          <SummaryRow term="Ending">
-            <ItemName item={ending} />
-            <Presenters item={ending} users={users} />
+      <AgendaStepSummary>
+        <SummaryRow term="Ending">
+          <SummaryItem item={ending} users={users} />
+        </SummaryRow>
+        {starting && (
+          <SummaryRow term={pauses ? 'Next' : 'Starting'}>
+            {pauses ? (
+              <>
+                <SummaryName>End of session</SummaryName>
+                <p id={pauseNoteId} className="text-stone-700 dark:text-stone-200">
+                  The meeting will pause until you resume it.
+                </p>
+              </>
+            ) : (
+              <SummaryItem item={starting} users={users} />
+            )}
+            {choosable && <NextItemSelect meeting={meeting} chosen={chosen} onChoose={onNextItemChange} />}
           </SummaryRow>
-          {starting && (
-            <SummaryRow term={pauses ? 'Next' : 'Starting'}>
-              {pauses ? (
-                <>
-                  <span className={summaryName}>End of session</span>
-                  <p id={pauseNoteId} className="text-stone-700 dark:text-stone-200">
-                    The meeting will pause until you resume it.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <ItemName item={starting} />
-                  <Presenters item={starting} users={users} />
-                </>
-              )}
-              {choosable && <NextItemSelect meeting={meeting} chosen={chosen} onChoose={onNextItemChange} />}
-            </SummaryRow>
-          )}
-        </dl>
-      </div>
+        )}
+      </AgendaStepSummary>
 
       {inSheet ? (
         <WrittenConclusion
@@ -490,51 +479,5 @@ function PollToClose({ poll, ending }: { poll: ActivePoll; ending: AgendaItem })
         </p>
       )}
     </>
-  );
-}
-
-/**
- * A row of the dialog's summary, in the enclosing `<dl>`'s grid: a label, and
- * what it names. The label names that in turn, so that a screen reader says
- * which row a control in it, such as **Change…**, is in, and a test can find the
- * row by its label. A group within the `<dd>` has the name, as a name on a
- * `<dd>` itself isn't reliably given (Playwright, for one, ignores it).
- */
-function SummaryRow({ term, children }: { term: string; children: ReactNode }) {
-  const termId = useId();
-  return (
-    <>
-      <dt
-        id={termId}
-        className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 select-none"
-      >
-        {term}
-      </dt>
-      <dd className="min-w-0">
-        <div role="group" aria-labelledby={termId}>
-          {children}
-        </div>
-      </dd>
-    </>
-  );
-}
-
-/** The look of what a row of the summary names, above the details of it. */
-const summaryName = 'font-semibold text-stone-800 dark:text-stone-100';
-
-function ItemName({ item }: { item: AgendaItem }) {
-  return <InlineMarkdown className={summaryName}>{item.name}</InlineMarkdown>;
-}
-
-interface PresentersProps {
-  item: AgendaItem;
-  users: Record<UserKey, User>;
-}
-
-/** Who presents `item`, below its name, if anybody does. */
-function Presenters({ item, users }: PresentersProps) {
-  if (item.presenterIds.length === 0) return null;
-  return (
-    <p className="text-stone-600 dark:text-stone-300">{item.presenterIds.map((id) => nameIn(users, id)).join(', ')}</p>
   );
 }

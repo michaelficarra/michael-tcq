@@ -269,7 +269,12 @@ describe('MeetingBody footer', () => {
     const start = within(chairDock()).getByRole('button', { name: 'Start Meeting' });
     start.focus();
     fireEvent.click(start);
+    const dialog = screen.getByRole('dialog', { name: 'Start Meeting' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Meeting' }));
     expect(emit.mock.calls.map(([event]) => event)).toContain('meeting:nextAgendaItem');
+    // As the dialog closes, the browser gives the focus back to what had it, which jsdom doesn't.
+    expect(dialog).not.toHaveAttribute('open');
+    start.focus();
 
     // The server starts the meeting with an empty queue.
     rerender(scene(makeMeeting({ queue: empty }), { tab: 'queue', socket }));

@@ -15,6 +15,7 @@ import {
   startMeeting,
   advanceAgenda,
   openNewMeeting,
+  openStartDialog,
   switchUser,
   expectNavTabsLevelWith,
   readDownloadedFile,
@@ -206,7 +207,29 @@ test.describe('Meeting Flow', () => {
     await expect(page.getByRole('region', { name: 'Start the agenda' })).toHaveCount(0);
   });
 
-  test('clicking "Start Meeting" advances to the first agenda item', async ({ page }) => {
+  test('"Start Meeting" asks first, naming the item it starts on, and cancelling leaves the meeting unstarted', async ({
+    page,
+  }) => {
+    await createMeeting(page);
+    await addSession(page, 'Morning', 60);
+    await addAgendaItem(page, 'Opening remarks', 'admin', 5);
+
+    // The button is below every tab, the Agenda included, where chairs spend the time before the meeting.
+    let dialog = await openStartDialog(page);
+    await expect(dialog.getByRole('group', { name: 'Starting' })).toHaveText(/^1 · Opening remarks\s*Admin$/);
+    await expect(dialog).toContainText('You’ll start it for everyone now.');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).not.toBeVisible();
+
+    dialog = await openStartDialog(page);
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+
+    await goToQueueTab(page);
+    await expect(page.getByRole('heading', { name: 'This meeting hasn’t started' })).toBeVisible();
+  });
+
+  test('"Start Meeting", once confirmed, advances to the first agenda item', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Opening Remarks', 'admin');

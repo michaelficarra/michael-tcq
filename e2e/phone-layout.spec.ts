@@ -33,6 +33,7 @@ import {
   meetingIdOf,
   nextNamed,
   openSecondContext,
+  openStartDialog,
   queueSection,
   startDefaultPoll,
   startMeeting,
@@ -340,7 +341,9 @@ test.describe('Phone layout', () => {
 
       await expectNoSidewaysOverflow(page);
 
-      await start.click();
+      const dialog = await openStartDialog(page);
+      await expectNoSidewaysOverflow(page);
+      await dialog.getByRole('button', { name: 'Start Meeting' }).click();
       await expect(chairActions(page)).toBeVisible();
       await expect(start).toHaveCount(0);
     });
