@@ -36,6 +36,7 @@ import { AutoGrowTextarea } from './AutoGrowTextarea.js';
 import { DialogError } from './DialogError.js';
 import { DialogHeader } from './DialogHeader.js';
 import { EMOJI_PICKER_HEIGHT, EmojiPicker } from './EmojiPicker.js';
+import { RemoveButton } from './RemoveButton.js';
 import { UserBadge } from './UserBadge.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { randomEmoji } from '../lib/randomEmoji.js';
@@ -52,11 +53,11 @@ interface DraftOption {
 }
 
 /**
- * Vertical box model shared by every control in an option row: a border,
- * `py-1`, and a `leading-5` line. Each control is then exactly as tall as a
- * single-line label, whatever its own font size, so the emoji button and
- * the remove button line up with the label's first line. A label that
- * wraps grows downwards and leaves them at the top.
+ * Vertical box model shared by an option's emoji button and label: a border,
+ * `py-1`, and a `leading-5` line. The button is then exactly as tall as a
+ * single-line label, whatever its own font size, so it lines up with the
+ * label's first line. The ✕ after the label does so by its margins. A label
+ * that wraps grows downwards and leaves them both at the top.
  */
 const OPTION_ROW_BOX = 'border py-1 leading-5';
 
@@ -332,18 +333,16 @@ export function PollSetup({
                          dark:bg-stone-700 dark:text-stone-100 contrast-more:dark:bg-stone-900`}
             />
 
-            {/* Remove button — greyed out if we'd go below the minimum */}
-            <ActionButton
+            {/* Greyed out if we'd go below the minimum. With its margins, it is
+                as tall as a single-line label (see `OPTION_ROW_BOX`). */}
+            <RemoveButton
               onClick={() => removeOption(opt.key)}
               unavailable={
                 options.length <= MIN_POLL_OPTIONS ? `A poll needs at least ${MIN_POLL_OPTIONS} options` : undefined
               }
-              className={`${OPTION_ROW_BOX} border-transparent text-xs text-stone-600 dark:text-stone-300 not-aria-disabled:hover:text-red-600 dark:not-aria-disabled:hover:text-red-400 transition-colors
-                         cursor-pointer aria-disabled:opacity-30 aria-disabled:cursor-not-allowed`}
+              className="my-px pointer-coarse:-my-0.75"
               aria-label="Remove option"
-            >
-              ✕
-            </ActionButton>
+            />
           </div>
         ))}
       </div>

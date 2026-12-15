@@ -40,8 +40,8 @@ import { normaliseGithubUsername, userDisplayName, userKey, MAX_USER_HANDLE_LENG
 import type { DirectorySuggestion, User, UserSelection } from '@tcq/shared';
 import { phoneField } from '../lib/inputStyles.js';
 import { isComposing } from '../lib/typing.js';
+import { RemoveButton } from './RemoveButton.js';
 import { UserAvatar } from './UserBadge.js';
-import { CircleXIcon } from './icons.js';
 
 /**
  * A value the combobox can commit. Two shapes mirroring `UserSelection`
@@ -477,17 +477,7 @@ function MultiCombobox({
             >
               <UserAvatar user={user} size={16} />
               <span>{label}</span>
-              <button
-                type="button"
-                onClick={() => removeAt(i)}
-                aria-label={`Remove ${label}`}
-                // Match the chair pill remove button so the affordance reads
-                // identically across the agenda chair list and the presenter
-                // chip input.
-                className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 transition-colors cursor-pointer"
-              >
-                <CircleXIcon className="w-3.5 h-3.5" />
-              </button>
+              <RemoveButton size="small" onClick={() => removeAt(i)} aria-label={`Remove ${label}`} />
             </span>
           );
         })}

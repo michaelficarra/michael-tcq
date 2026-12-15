@@ -1820,6 +1820,21 @@ describe('AgendaPanel', () => {
       expect(emit).not.toHaveBeenCalled();
     });
 
+    it('asks with the focus on Remove, for whoever pressed the button from the keyboard', () => {
+      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser, 'github:bob': otherChair },
+        chairIds: ['github:alice', 'github:bob'],
+      });
+      renderAgenda(meeting, chairUser);
+
+      const dialog = openManageChairs();
+      const remove = within(dialog).getByRole('button', { name: 'Remove chair bob' });
+      remove.focus();
+      fireEvent.click(remove);
+      expect(within(dialog).getByRole('button', { name: 'Remove' })).toHaveFocus();
+    });
+
     it('removes a chair once confirmed, naming only them', () => {
       const emit = vi.fn();
       const mockSocket = answeringSocket(emit);

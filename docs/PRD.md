@@ -367,9 +367,9 @@ The agenda is an ordered list of entries. Most entries are **agenda items**; int
 The Agenda tab shows the chairs next to the "Chairs" heading as a row of avatars, the viewer's own first, each giving its chair's name on hover and to screen readers; chairs past the 8th are summarised as "and N more". Chairs and admins also see a **Manage** button beside the avatars, which opens a dialog listing every chair by avatar and name:
 
 - **Add** — an "Add a chair" input backed by username autocomplete, which also accepts a name that matches no suggestion (see **Username Autocomplete**). The input clears after each addition, so several chairs can be added in turn.
-- **Remove** — a **Remove** button on each chair's row. Pressing it asks "Remove [name] as a chair?" in place on that row, with **Remove** and **Keep** buttons; the chair is only removed once confirmed.
+- **Remove** — a button on each chair's row. Pressing it asks "Remove [name] as a chair?" in place on that row, with **Remove** and **Keep** buttons; the chair is only removed once confirmed.
 
-For regular chairs: they cannot remove themselves from the list (no Remove button is shown on their own row), and at least 1 chair must remain. Admins bypass both restrictions — they can remove any chair, including themselves, even if it leaves the chair list empty. Someone who stops being a chair or admin while the dialog is open loses it.
+For regular chairs: they cannot remove themselves from the list (their own row has no such button), and at least 1 chair must remain. Admins bypass both restrictions — they can remove any chair, including themselves, even if it leaves the chair list empty. Someone who stops being a chair or admin while the dialog is open loses it.
 
 ### Agenda Management (Chair Only)
 

@@ -23,6 +23,7 @@ import { nameIn } from '../lib/userNames.js';
 import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { AvatarStack } from './AvatarStack.js';
+import { RemoveButton } from './RemoveButton.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
 import { primaryButton } from '../lib/buttonStyles.js';
@@ -78,9 +79,9 @@ interface ManageChairsDialogProps {
 }
 
 /**
- * Lists the chairs, each with a Remove button where the viewer may remove
- * them, and takes new chairs through the username combobox. Removing asks
- * for confirmation in place, on the chair's own row.
+ * Lists the chairs, each with a ✕ where the viewer may remove them, and takes
+ * new chairs through the username combobox. Removing asks for confirmation in
+ * place, on the chair's own row.
  *
  * Regular chairs can't remove themselves, and the server keeps at least one
  * chair; admins may remove anyone, themselves included, even leaving no
@@ -130,6 +131,8 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                     Remove {nameIn(meeting.users, chairId)} as a chair?
                   </span>
                   <ActionButton
+                    // Takes the focus from the ✕ that it replaces.
+                    autoFocus
                     onClick={() => remove(chair)}
                     unavailable={disconnected}
                     className="bg-red-600 not-aria-disabled:hover:bg-red-700 text-on-accent px-3 py-1 rounded font-medium
@@ -149,16 +152,13 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                 <>
                   <UserBadge user={chair} size={24} className="flex-1 min-w-0" />
                   {canRemove(chairId) && (
-                    <ActionButton
+                    <RemoveButton
                       onClick={() => setConfirming(chairId)}
                       unavailable={disconnected}
                       aria-label={`Remove chair ${chair?.handle ?? nameIn(meeting.users, chairId)}`}
-                      className="text-stone-600 dark:text-stone-300 not-aria-disabled:hover:text-red-700
-                                 dark:not-aria-disabled:hover:text-red-400 cursor-pointer
-                                 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                    >
-                      Remove
-                    </ActionButton>
+                      // Wider still on touch, as there is room for it on both sides.
+                      className="pointer-coarse:-mx-3 pointer-coarse:w-13"
+                    />
                   )}
                 </>
               )}
