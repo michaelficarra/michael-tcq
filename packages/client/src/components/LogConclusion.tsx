@@ -23,8 +23,7 @@ import { EditorForm } from './EditorForm.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 
 /** The callout that a conclusion is in, and its editor. */
-const CALLOUT =
-  'mt-2 rounded-r-control border-l-4 border-teal-600 bg-teal-50 px-3 py-2 dark:border-teal-400 dark:bg-teal-950/50';
+const CALLOUT = 'mt-2 rounded-r-control border-l-4 border-teal-600 bg-tint px-3 py-2 dark:border-teal-400';
 
 /** Muted text on the callout's tint, for who wrote what. */
 const MUTED = 'text-xs text-body';
@@ -185,8 +184,7 @@ function EarlierVersions({ versions, itemEnd, users, headingId, children }: Earl
         <ol
           id={listId}
           aria-label="Earlier versions"
-          className="mt-1 basis-full space-y-2 border-t border-teal-600/25 pt-2 dark:border-teal-400/25
-                     contrast-more:border-teal-600 contrast-more:dark:border-teal-400"
+          className="mt-1 basis-full space-y-2 border-t border-teal-200 pt-2 dark:border-teal-800"
         >
           {versions.map((version) => (
             <li key={version.id}>

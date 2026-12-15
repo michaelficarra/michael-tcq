@@ -69,7 +69,7 @@ export function QueueEntryMenu({
         {...buttonProps}
         aria-label={label}
         className="shrink-0 rounded-control p-1 text-stone-500 dark:text-stone-400 transition-colors cursor-pointer
-                   hover:bg-stone-200/70 hover:text-title dark:hover:bg-stone-700"
+                   hover:bg-stone-200 hover:text-title dark:hover:bg-stone-700"
       >
         <EllipsisHorizontalIcon className="h-5 w-5" />
       </ActionButton>

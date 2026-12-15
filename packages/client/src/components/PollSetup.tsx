@@ -269,7 +269,7 @@ export function PollSetup({
         <div
           role="status"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3 rounded-control border border-amber-300 dark:border-amber-700
-                     bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
+                     bg-notice px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
         >
           <span className="flex-1">{notice.text}</span>
           <ActionButton onClick={notice.onAction} look="notice" size="small">

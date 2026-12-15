@@ -77,8 +77,7 @@ const ROW = 'col-span-full grid grid-cols-subgrid items-center rounded-control b
  * outline marks it too.
  */
 const SELECTED_TINT =
-  'bg-teal-50 dark:bg-teal-900/30 contrast-more:dark:bg-teal-900 ' +
-  'contrast-more:not-focus-visible:outline-2 contrast-more:not-focus-visible:-outline-offset-1';
+  'bg-chosen contrast-more:not-focus-visible:outline-2 contrast-more:not-focus-visible:-outline-offset-1';
 const SELECTED_ROW = `border-teal-600 dark:border-teal-500 ${SELECTED_TINT}`;
 const UNSELECTED_ROW =
   'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 ' +

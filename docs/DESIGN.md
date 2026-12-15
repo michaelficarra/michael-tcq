@@ -4,16 +4,16 @@ How TCQ looks is decided in a few shared places, so that whoever adds a control 
 
 ## Where the choices are
 
-| For                         | Use                                                                                                             |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| A button                    | `ActionButton`, whose `look` says what it is for, and `size` where it is                                        |
-| A link drawn as a button    | `buttonClasses(look, size)`                                                                                     |
-| A text field, or a `select` | `textField` with `fieldSize` or `selectSize`, in a `Field` if it has a label                                    |
-| A dialog                    | `Dialog`, with a `DialogHeader`; or `ConfirmDialog`, to ask before something is deleted or overwritten          |
-| A menu                      | `DropdownMenu`                                                                                                  |
-| A heading in capitals       | `sectionHeading` or `subheading`                                                                                |
-| A page                      | `PageFrame` and `PageContent`                                                                                   |
-| A colour, corner, or size   | The names in `packages/client/src/index.css`, such as `text-label`, `bg-field`, `rounded-control`, and `p-page` |
+| For                         | Use                                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| A button                    | `ActionButton`, whose `look` says what it is for, and `size` where it is                                       |
+| A link drawn as a button    | `buttonClasses(look, size)`                                                                                    |
+| A text field, or a `select` | `textField` with `fieldSize` or `selectSize`, in a `Field` if it has a label                                   |
+| A dialog                    | `Dialog`, with a `DialogHeader`; or `ConfirmDialog`, to ask before something is deleted or overwritten         |
+| A menu                      | `DropdownMenu`                                                                                                 |
+| A heading in capitals       | `sectionHeading` or `subheading`                                                                               |
+| A page                      | `PageFrame` and `PageContent`                                                                                  |
+| A colour, corner, or size   | The names in `packages/client/src/index.css`, such as `text-label`, `bg-tint`, `rounded-control`, and `p-page` |
 
 All but the last are in `packages/client/src/components/ui/`, where a comment on each option says when to use it.
 
@@ -24,6 +24,12 @@ All but the last are in `packages/client/src/components/ui/`, where a comment on
 - A form, a dialog, or a bar has at most 1 `primary` button: what most people came to do. `danger` or `overwrite` takes its place if it deletes or overwrites something.
 - A button is `small` where it is about 1 thing among several, as in a notice, a heading's row, or a row of a list. In a dialog or on the page, it is the regular size, however little it matters: a quieter `look` says that.
 - A button that can't be used stays where it is, and its `unavailable` says why when it is pressed.
+
+## Colour
+
+- Colours are opaque. A translucent one is another colour on each surface, and has to be checked on every one of them, so a tint is named in `index.css` and has 1 value in each theme. Only what is meant to be seen through is translucent: a shadow, the page behind an open dialog, and what is on its way in or out.
+- A whole control or row is faded, with `opacity-50` or the like, if it can't be used or is past, as that reaches the pictures and emoji in it too. Text that is fainter than the rest has a fainter colour instead.
+- Nothing is told apart by its colour alone. The high contrast themes have few colours, and Windows' contrast themes replace them all.
 
 ## Leaving a dialog
 

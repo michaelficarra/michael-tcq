@@ -12,7 +12,9 @@
 /** Looks with the shape of a button, and their colours. */
 const FILLED_LOOKS = {
   /** The main action of a form, a dialog, or a bar, such as Save or Next speaker. There is at most 1 in each. */
-  primary: 'border-transparent bg-teal-700 text-on-accent not-aria-disabled:hover:bg-teal-800',
+  primary:
+    'border-transparent bg-teal-700 text-on-accent not-aria-disabled:hover:bg-teal-800 ' +
+    '[--tcq-surface:var(--color-teal-700)]',
   /** In place of `primary`, for an action that deletes something, or ends it for everybody. */
   danger: 'border-transparent bg-danger text-on-accent not-aria-disabled:hover:bg-danger-hover',
   /**
@@ -33,12 +35,10 @@ const FILLED_LOOKS = {
     'dark:not-aria-disabled:hover:bg-stone-800',
   /** An action on a point of order, or that raises one. */
   urgent:
-    'border-red-300 bg-white text-red-700 not-aria-disabled:hover:bg-red-100 dark:border-red-800 dark:bg-stone-900 ' +
-    'dark:text-red-400 dark:not-aria-disabled:hover:bg-red-950',
+    'border-red-300 bg-white text-red-700 not-aria-disabled:hover:bg-urgent-hover dark:border-red-800 ' +
+    'dark:bg-stone-900 dark:text-red-400',
   /** What an amber notice offers to do about itself. Its label has the notice's own colour. */
-  notice:
-    'border-amber-400 not-aria-disabled:hover:bg-amber-100 dark:border-amber-600 ' +
-    'dark:not-aria-disabled:hover:bg-amber-800/50',
+  notice: 'border-amber-400 not-aria-disabled:hover:bg-notice-hover dark:border-amber-600',
 };
 
 /** Looks of buttons drawn as text alone, which are no taller than their text. */

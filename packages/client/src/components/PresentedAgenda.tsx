@@ -290,8 +290,7 @@ function CurrentRow({ item, place, number, presenters, startTime }: CurrentRowPr
     <li
       data-place={place}
       aria-current="true"
-      className={`flex items-start gap-4 rounded-control bg-teal-100 px-4 py-3 text-2xl text-strong dark:bg-teal-900/50
-                  ${currentRow}`}
+      className={`flex items-start gap-4 rounded-control px-4 py-3 text-2xl text-strong ${currentRow}`}
     >
       <span className={NUMBER_CLASSES}>{number}</span>
       <div className="min-w-0 flex-1">

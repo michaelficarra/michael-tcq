@@ -232,7 +232,7 @@ function ErrorsSection({ totalSinceStart, recent }: { totalSinceStart: number; r
         <div className="max-h-48 overflow-y-auto border border-stone-200 dark:border-stone-700 rounded-control text-xs">
           <ul className="divide-y divide-stone-100 dark:divide-stone-700">
             {recent.map((e, i) => (
-              <li key={i} className="px-2 py-1.5 flex gap-2 even:bg-stone-100 dark:even:bg-stone-800/50">
+              <li key={i} className="px-2 py-1.5 flex gap-2 even:bg-stone-100 dark:even:bg-stone-800">
                 <span
                   className={`shrink-0 font-medium ${
                     e.severity === 'CRITICAL' ? 'text-red-700 dark:text-red-300' : 'text-red-700 dark:text-red-400'
@@ -272,7 +272,7 @@ function Row({ label, value, title }: { label: React.ReactNode; value: React.Rea
   return (
     <div
       title={title}
-      className={`flex justify-between gap-4 px-2 py-0.5 even:bg-stone-100 dark:even:bg-stone-800/50${
+      className={`flex justify-between gap-4 px-2 py-0.5 even:bg-stone-100 dark:even:bg-stone-800${
         title ? ' cursor-help' : ''
       }`}
     >

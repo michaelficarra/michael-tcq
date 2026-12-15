@@ -241,9 +241,7 @@ function ChoiceRow({ entry, already, highlighted, ticked, onTick }: ChoiceRowPro
   return (
     <label
       className={`flex cursor-pointer items-baseline gap-2.5 px-3 py-2 text-sm ${
-        highlighted
-          ? 'bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/50 dark:hover:bg-teal-900/50'
-          : 'hover:bg-stone-50 dark:hover:bg-stone-800/60'
+        highlighted ? 'bg-tint hover:bg-chosen-hover' : 'hover:bg-band'
       }`}
     >
       <input

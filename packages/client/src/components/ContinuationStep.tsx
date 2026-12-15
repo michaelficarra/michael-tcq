@@ -94,8 +94,7 @@ export function ContinuationStep({
               session && (
                 <label
                   key={session.id}
-                  className="flex cursor-pointer items-baseline gap-2.5 px-3 py-2 text-sm hover:bg-stone-50
-                             dark:hover:bg-stone-800/60"
+                  className="flex cursor-pointer items-baseline gap-2.5 px-3 py-2 text-sm hover:bg-band"
                 >
                   <input
                     type="radio"

@@ -107,7 +107,7 @@ export function AdminPanel() {
                 return (
                   <tr
                     key={m.id}
-                    className="border-b border-stone-100 dark:border-stone-700 last:border-b-0 hover:bg-stone-100 dark:hover:bg-stone-800/50 transition-colors"
+                    className="border-b border-stone-100 dark:border-stone-700 last:border-b-0 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
                   >
                     <td className={`px-4 py-2 ${struck}`}>
                       {isDeleted ? (

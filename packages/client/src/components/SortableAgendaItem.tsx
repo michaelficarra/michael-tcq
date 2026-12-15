@@ -190,21 +190,19 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   // less, as its surfaces sit closer to its text, and the high contrast themes
   // set it in a lighter weight instead. It goes on what the row says rather
   // than on the row, whose opacity its link and menu would share.
-  const rowBackground = isCurrent
-    ? `bg-teal-100 dark:bg-teal-900/50 ${currentRow}`
-    : index % 2 === 0
-      ? 'bg-white dark:bg-stone-900'
-      : 'bg-stone-100/50 dark:bg-stone-800/50';
+  const rowBackground = isCurrent ? currentRow : index % 2 === 0 ? 'bg-white dark:bg-stone-900' : 'bg-band';
   const dimClasses =
     isPast && !isDragging
       ? 'opacity-60 dark:opacity-70 text-stone-500 dark:text-stone-500 contrast-more:opacity-100 contrast-more:dark:opacity-100'
       : '';
   const weightWhenPast = isPast ? 'contrast-more:font-normal' : '';
-  // The left border that marks the viewer's own items, dimmed to match.
+  // The left border that marks the viewer's own items, dimmed to match. Its
+  // colour is restated for the dark theme, as the row's other borders have a
+  // `dark:` colour there, which would win over one without.
   const ownBorder = !isOwnItem
     ? ''
     : isPast && !isDragging && !editingInPlace
-      ? 'border-l-3 border-l-teal-600/60 dark:border-l-teal-500/70'
+      ? 'border-l-3 border-l-past dark:border-l-past'
       : 'border-l-3 border-l-teal-600 dark:border-l-teal-500';
   // Items belonging to a session run (contained or overflow) are indented
   // so the session visually "contains" them. Overflow items stay indented

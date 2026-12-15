@@ -46,14 +46,14 @@ const VARIANT_STYLES: Record<ToastVariant, { card: string; close: string }> = {
     close: 'text-red-700 hover:text-red-900 dark:text-red-500 dark:hover:text-red-300',
   },
   warning: {
-    card: 'bg-amber-50 dark:bg-amber-950 border-amber-300 dark:border-amber-500/60 text-amber-900 dark:text-amber-200',
+    card: 'bg-amber-50 dark:bg-amber-950 border-amber-300 dark:border-amber-600 text-amber-900 dark:text-amber-200',
     close: 'text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-200',
   },
   // Dark on the light theme and raised on the dark one, to stand apart from
   // the page it covers without the colour of something gone wrong. Neither
   // theme's focus ring shows up on it, so it has its own.
   neutral: {
-    card: '[--tcq-focus-ring:var(--color-teal-300)] bg-stone-800 dark:bg-stone-700 border-stone-800 dark:border-stone-600 text-stone-50 dark:text-stone-100',
+    card: '[--tcq-focus-ring:var(--color-teal-300)] [--tcq-surface:var(--color-stone-800)] dark:[--tcq-surface:var(--color-stone-700)] bg-stone-800 dark:bg-stone-700 border-stone-800 dark:border-stone-600 text-stone-50 dark:text-stone-100',
     close: 'text-stone-300 hover:text-white contrast-more:text-white',
   },
 };
@@ -244,7 +244,8 @@ function ToastActionButton({ action }: { action: ToastAction }) {
       size="regular"
       onClick={action.onAction}
       {...(action.shortcut ? shortcutProps : {})}
-      className="shrink-0 border-current/60 hover:bg-white/10 contrast-more:border-current"
+      className="shrink-0 border-stone-400 hover:bg-stone-700 dark:hover:bg-stone-600 contrast-more:border-current
+                 contrast-more:hover:bg-stone-600 contrast-more:dark:hover:bg-stone-800"
     >
       {action.label}
       {action.shortcut && <KeyHint shortcut={action.shortcut} />}

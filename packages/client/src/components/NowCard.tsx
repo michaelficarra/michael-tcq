@@ -91,9 +91,6 @@ import { SheetedTopicEditor } from './SheetedTopicEditor.js';
 import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserBadge, UserName } from './UserBadge.js';
 
-/** The tinted band behind the agenda strip and the Up next row. */
-const BAND_CLASSES = 'bg-stone-50 dark:bg-stone-800/60';
-
 interface NowCardProps {
   /** The agenda beside the queue, or `null` while it can't be opened. */
   agendaBeside?: AgendaBesideState | null;
@@ -122,7 +119,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
   // On a projector, which a room watches, the turn isn't marked as anybody's own.
   const isOwnTurn = hasFloor && !presenting;
   // The chips' own tints are too close to the teal one to show against it.
-  const chipOutline = isOwnTurn ? 'ring-1 ring-current/25 contrast-more:ring-0' : '';
+  const chipOutline = isOwnTurn ? 'ring-1 ring-quiet contrast-more:ring-0' : '';
   const topic = current.topic;
   const headId = meeting.queue.orderedIds[0];
   const head = headId ? meeting.queue.entries[headId] : undefined;
@@ -141,11 +138,8 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
         <section
           aria-labelledby="agenda-item-heading"
           onClick={agendaBeside ? pressAnywhere : undefined}
-          className={`border-b border-stone-200 px-4 py-3 dark:border-stone-700 ${BAND_CLASSES} ${
-            agendaBeside
-              ? `flex cursor-pointer items-center gap-3 transition-colors select-none hover:bg-teal-50
-                 dark:hover:bg-teal-950/40`
-              : ''
+          className={`border-b border-stone-200 px-4 py-3 bg-band dark:border-stone-700 ${
+            agendaBeside ? 'flex cursor-pointer items-center gap-3 transition-colors select-none hover:bg-tint' : ''
           }`}
         >
           <h2 id="agenda-item-heading" className="sr-only">
@@ -309,7 +303,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
         <section
           aria-labelledby="up-next-heading"
           className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-stone-200 px-4 py-2 text-sm
-                      text-label dark:border-stone-700 ${BAND_CLASSES}`}
+                      text-label dark:border-stone-700 bg-band`}
         >
           <h2 id="up-next-heading" className={`mr-1 select-none ${subheading}`}>
             Up next

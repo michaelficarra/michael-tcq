@@ -314,8 +314,8 @@ function IdleLine({ current, compact, mayWrap }: NoticeLayout & { current: Curre
 function BlockedNotice({ reason, compact, mayWrap }: NoticeLayout & { reason: string }) {
   return (
     <p
-      className={`flex flex-1 items-center gap-2 rounded-control border border-amber-300 bg-amber-50 text-sm
-                  text-amber-900 dark:border-amber-500/60 dark:bg-amber-950/40 dark:text-amber-200
+      className={`flex flex-1 items-center gap-2 rounded-control border border-amber-300 bg-notice text-sm
+                  text-amber-900 dark:border-amber-700 dark:text-amber-200
                   ${mayWrap ? 'min-w-0' : 'whitespace-nowrap'}
                   ${compact ? 'min-h-9 px-2 py-1 leading-snug' : 'min-h-8.5 px-3 py-1'}`}
     >
@@ -471,10 +471,7 @@ function RequestPollButton({ onClick, unavailable, iconOnly }: RequestPollButton
         <ChartBarIcon className="h-4 w-4 text-teal-700 dark:text-teal-300" />
       ) : (
         <>
-          <span
-            aria-hidden="true"
-            className={`${ICON_TILE_CLASSES} bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300`}
-          >
+          <span aria-hidden="true" className={`${ICON_TILE_CLASSES} bg-tint text-teal-700 dark:text-teal-300`}>
             <ChartBarIcon className="h-4 w-4" />
           </span>
           Request poll

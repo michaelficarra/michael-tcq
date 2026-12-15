@@ -115,6 +115,21 @@
  *   would glare against the well.
  * - The fill of a button that deletes something, or ends it for everybody, as
  *   `bg-danger`, with `bg-danger-hover` under the pointer.
+ * - Tints of what they are on: `bg-tint` for what is the reader's own, or under
+ *   the pointer; `bg-chosen` for what they have chosen, such as an option of a
+ *   poll, with `bg-chosen-hover` under the pointer; `bg-marked` for the 1 row of
+ *   a list that matters now, such as the current agenda item; `bg-band` for a
+ *   neutral band, such as a card's header or every other row of a list;
+ *   `bg-notice` for a notice, and `bg-urgent` for a point of order, with
+ *   `bg-notice-hover` and `bg-urgent-hover` under the pointer.
+ * - The empty part of a bar that fills, as `bg-meter` (see meterStyles.ts).
+ * - The edge that marks the reader's own agenda item once it is past, as
+ *   `border-past`: the teal of the others, faded as the item is.
+ *
+ * All of them are opaque. A translucent colour is a different one on each
+ * surface, and the contrast of what is on it has to be checked on every one. So
+ * the dark theme's tints are mixed here, into the 1 colour that its page, cards,
+ * and dialogs share.
  */
 @theme {
   --text-color-body: var(--color-stone-600);
@@ -126,6 +141,28 @@
   --background-color-field-invalid: var(--color-red-50);
   --background-color-danger: var(--color-red-600);
   --background-color-danger-hover: var(--color-red-700);
+  --background-color-tint: var(--color-teal-50);
+  --background-color-chosen: var(--color-teal-50);
+  --background-color-chosen-hover: var(--color-teal-100);
+  --background-color-marked: var(--color-teal-100);
+  --background-color-band: var(--color-stone-50);
+  --background-color-notice: var(--color-amber-50);
+  --background-color-notice-hover: var(--color-amber-100);
+  --background-color-urgent: var(--color-red-50);
+  --background-color-urgent-hover: var(--color-red-100);
+  --background-color-meter: var(--color-stone-200);
+  --border-color-past: color-mix(in srgb, var(--color-teal-600) 60%, var(--color-white));
+}
+
+/*
+ * A line in the colour of the text that it goes with, but quieter, as in
+ * `border-quiet`: the rule beside a label, the edge of a key hint, or a ring
+ * around a chip. It is mixed into `--tcq-surface`, which is the colour of the
+ * theme's cards unless what the line is in has a fill of its own and sets it. It
+ * is `inline` for that to count where the line is, rather than on `:root`.
+ */
+@theme inline {
+  --color-quiet: color-mix(in srgb, currentColor 30%, var(--tcq-surface));
 }
 
 /*
@@ -191,6 +228,7 @@
   color-scheme: light;
   accent-color: var(--color-teal-600);
   --tcq-focus-ring: var(--color-teal-700);
+  --tcq-surface: #fff;
 }
 
 @media not print {
@@ -198,6 +236,7 @@
     color-scheme: dark;
     accent-color: var(--color-teal-500);
     --tcq-focus-ring: var(--color-teal-500);
+    --tcq-surface: var(--color-stone-900);
   }
 }
 
@@ -257,6 +296,17 @@
     --background-color-field-invalid: color-mix(in oklab, var(--color-red-900) 20%, var(--color-stone-950));
     --background-color-danger: var(--color-red-700);
     --background-color-danger-hover: var(--color-red-800);
+    --background-color-tint: color-mix(in srgb, var(--color-teal-950) 50%, var(--color-stone-900));
+    --background-color-chosen: color-mix(in srgb, var(--color-teal-900) 30%, var(--color-stone-900));
+    --background-color-chosen-hover: color-mix(in srgb, var(--color-teal-900) 50%, var(--color-stone-900));
+    --background-color-marked: color-mix(in srgb, var(--color-teal-900) 50%, var(--color-stone-900));
+    --background-color-band: color-mix(in srgb, var(--color-stone-800) 60%, var(--color-stone-900));
+    --background-color-notice: color-mix(in srgb, var(--color-amber-900) 30%, var(--color-stone-900));
+    --background-color-notice-hover: color-mix(in srgb, var(--color-amber-800) 50%, var(--background-color-notice));
+    --background-color-urgent: color-mix(in srgb, var(--color-red-950) 50%, var(--color-stone-900));
+    --background-color-urgent-hover: color-mix(in srgb, var(--color-red-950) 80%, var(--color-stone-900));
+    --background-color-meter: var(--color-stone-700);
+    --border-color-past: color-mix(in srgb, var(--color-teal-500) 70%, var(--color-stone-900));
 
     /* The accent, which also marks the running agenda item, at 80% of
        Tailwind's chroma: 700 fills buttons under white labels, 500 draws
@@ -375,6 +425,9 @@
   --tcq-page: #fff;
   --tcq-backdrop: rgb(0 0 0 / 0.6);
   --color-field: #2b2b2b;
+  --background-color-band: #f7f7f7;
+  --background-color-meter: #fff;
+  --border-color-past: var(--border-color-teal-600);
 
   /* Neutrals: 50 the page and its bands; 100 raised controls and headers; 200
      their hover fill; 300–500 placeholders, icons, and the faintest text; 600
@@ -521,11 +574,18 @@
     --color-field: #bdbdbd;
     --color-on-accent: #000;
 
+    --background-color-tint: var(--color-teal-900);
+    --background-color-chosen: var(--color-teal-900);
+    --background-color-chosen-hover: #003d38;
+    --background-color-marked: var(--color-teal-900);
+    --background-color-band: #111111;
+    --background-color-meter: var(--color-stone-900);
+
     /* Neutrals: 900–950 the page and its bands; 800 raised controls and headers;
        700 their hover fill; 500 placeholders, icons, and the faintest text; 400
        secondary text; 50–300 all other text. Borders: 800–950 between rows;
        50–700 around everything else. Teal: 900 is the tint of a row; 950 is
-       stronger, as it is only drawn faded, or behind an icon. */
+       stronger, as it is only drawn behind an icon. */
     --color-stone-50: #ffffff;
     --color-stone-100: #ffffff;
     --color-stone-200: #ffffff;
@@ -972,30 +1032,71 @@ abbr {
 }
 
 /*
- * Diagonal stripes over the red pieces of a session's capacity bar, so the
- * time past the capacity, or past the current item's estimate, stands out
- * from the other pieces for viewers who can't tell red from them. Drawn over
- * the piece's own background colour: light stripes on the light theme's red,
- * dark ones on the dark theme's, and in the high contrast themes the page's
- * colour, at full strength.
+ * The pieces of a session's capacity bar, and the mark where its capacity ends
+ * (see SessionCapacityBar), each of which sets its colour as `--tcq-piece`. What
+ * is past is mixed into the colour of the track by as much as each theme allows:
+ * the high contrast ones leave 3:1 between them.
  */
-.tcq-hatch {
-  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(255 255 255 / 0.55) 3px 5px);
+.tcq-piece {
+  --tcq-past: 40%;
+  background-color: var(--tcq-piece);
 
-  @variant dark {
-    background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(0 0 0 / 0.45) 3px 5px);
+  &[data-past] {
+    background-color: color-mix(in srgb, var(--tcq-piece) var(--tcq-past), var(--background-color-meter));
+  }
+
+  @variant contrast-more {
+    --tcq-past: 70%;
+
+    @variant dark {
+      --tcq-past: 50%;
+    }
   }
 }
 
-.high-contrast .tcq-hatch {
-  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, var(--tcq-page) 3px 5px);
+/*
+ * Stripes across the red of a piece that is over the session's capacity, or over
+ * the current item's estimate, so that it stands out from the other pieces for
+ * viewers who can't tell red from them: light ones in the light theme, dark ones
+ * in the dark theme, and the page's colour in the high contrast themes.
+ */
+.tcq-hatch {
+  --tcq-stripe: color-mix(in srgb, #fff 55%, var(--tcq-piece));
+  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, var(--tcq-stripe) 3px 5px);
+
+  @variant dark {
+    --tcq-stripe: color-mix(in srgb, #000 45%, var(--tcq-piece));
+  }
+
+  @variant contrast-more {
+    --tcq-stripe: var(--tcq-page);
+  }
+
+  &[data-past] {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      transparent 0 3px,
+      color-mix(in srgb, var(--tcq-stripe) var(--tcq-past), var(--background-color-meter)) 3px 5px
+    );
+  }
 }
 
-/* Forced colours would leave out the stripes, so this draws them in system colours instead. */
+/*
+ * Forced colours would leave out the stripes, and draw any mixed colour as the
+ * page's, so these are in system colours instead.
+ */
 @media (forced-colors: active) {
+  .tcq-piece[data-past] {
+    background-color: GrayText;
+  }
+
   .tcq-hatch {
     forced-color-adjust: none;
     background: repeating-linear-gradient(-45deg, transparent 0 3px, Canvas 3px 5px) CanvasText;
+
+    &[data-past] {
+      background: repeating-linear-gradient(-45deg, transparent 0 3px, Canvas 3px 5px) GrayText;
+    }
   }
 }
 

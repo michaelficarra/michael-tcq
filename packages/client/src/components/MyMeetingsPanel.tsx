@@ -34,7 +34,7 @@ const LISTS: readonly { status: MeetingStatus; heading: string }[] = [
 ];
 
 /** A row, positioned so its title's link can stretch over it (see `MeetingLink`), and highlighted on hover. */
-const ROW_CLASSES = 'relative px-4 py-3 transition-colors hover:bg-stone-100 dark:hover:bg-stone-700/60';
+const ROW_CLASSES = 'relative px-4 py-3 transition-colors hover:bg-stone-100 dark:hover:bg-stone-700';
 
 export function MyMeetingsPanel() {
   // The dev user-switcher, and signing in as somebody else in another tab,
@@ -172,7 +172,7 @@ function LiveMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
       <span
         className="mt-2 inline-flex items-center gap-1.5 self-center justify-self-start whitespace-nowrap rounded-full
                    bg-green-50 contrast-edge px-2.5 py-0.5 text-sm font-medium text-green-700 select-none [grid-area:status] sm:mt-0
-                   sm:self-start sm:justify-self-end dark:bg-green-950/60 dark:text-green-400"
+                   sm:self-start sm:justify-self-end dark:bg-green-950 dark:text-green-400"
       >
         <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green-500" />
         Live · {meeting.currentConnections} connected

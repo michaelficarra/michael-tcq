@@ -797,13 +797,12 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
               if (hasMoved(e)) onHover(i);
             }}
             // The same teal as the current agenda item's row in AgendaPanel,
-            // so the "selected" affordance is consistent across the app,
-            // including the dimmed dark-mode variant. The text has a
-            // colour of its own so that rows don't inherit the browser
-            // default and lose contrast against the dark dropdown
+            // so the "selected" affordance is consistent across the app. The
+            // text has a colour of its own so that rows don't inherit the
+            // browser default and lose contrast against the dark dropdown
             // background.
             className={`flex items-center gap-2 px-2 py-1 cursor-pointer text-sm text-label ${
-              isHighlighted ? 'bg-teal-100 dark:bg-teal-900/50 contrast-more:dark:bg-teal-900' : ''
+              isHighlighted ? 'bg-marked' : ''
             }`}
           >
             <UserAvatar user={user} size={20} />
@@ -843,7 +842,7 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
                 // eslint-disable-next-line no-restricted-syntax -- a tag, in capitals to stand apart from the names
                 className={`contrast-edge ml-auto text-tiny uppercase tracking-wide px-1 py-0.5 rounded-chip shrink-0 ${
                   suggestion.badge === 'meeting'
-                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
                     : 'bg-stone-100 text-body dark:bg-stone-700'
                 }`}
               >

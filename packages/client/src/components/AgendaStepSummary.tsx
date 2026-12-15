@@ -19,8 +19,8 @@ const NAME = 'font-semibold text-title';
 export function AgendaStepSummary({ children }: { children: ReactNode }) {
   return (
     <div
-      className="mb-4 flex flex-col gap-3 rounded-control border border-stone-200 dark:border-stone-700 bg-stone-50
-                 dark:bg-stone-800/60 px-4 py-3 text-sm"
+      className="mb-4 flex flex-col gap-3 rounded-control border border-stone-200 dark:border-stone-700 bg-band
+                 px-4 py-3 text-sm"
     >
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3">{children}</dl>
     </div>

@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   activePoll,
   addAgendaItem,
+  advanceAgenda,
   chairDock,
   chooseMenuAction,
   createStartedMeeting,
@@ -106,6 +107,21 @@ test('draws the buttons in both of the bars at the bottom flat', async ({ page }
     chairDock(page).getByRole('button', { name: 'Create poll' }),
   ]) {
     expect(await fill(button)).toBe(bar);
+  }
+});
+
+test('marks your own agenda items with a teal edge, once they are past too', async ({ page }) => {
+  await createStartedMeeting(page);
+  await goToAgendaTab(page);
+  await addAgendaItem(page, 'Item 2');
+  await advanceAgenda(page);
+  for (const name of ['Item 1', 'Item 2']) {
+    const row = page.getByRole('listitem').filter({ hasText: name }).last();
+    const [edge, line] = await row.evaluate((el) => {
+      const { borderLeftColor, borderBottomColor } = getComputedStyle(el);
+      return [borderLeftColor, borderBottomColor];
+    });
+    expect(edge, name).not.toBe(line);
   }
 });
 

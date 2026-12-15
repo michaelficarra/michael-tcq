@@ -8,7 +8,7 @@ import { PauseIcon } from './icons.js';
  * does at the current item, whose marker class it shares (see AgendaPanel).
  */
 export function PauseLine({ since }: { since: string }) {
-  const rule = <span aria-hidden="true" className="flex-1 border-t border-teal-600/50 dark:border-teal-400/50" />;
+  const rule = <span aria-hidden="true" className="flex-1 border-t border-quiet contrast-more:border-current" />;
   return (
     <li
       className="tcq-agenda-current-item my-3 flex items-center gap-3 px-2 text-sm font-semibold text-teal-800

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { AgendaItem } from '@tcq/shared';
 import { formatShortDuration, roundToMinutes } from '@tcq/shared';
 import { capacityBarLayout, type CapacityBarPiece } from '../lib/capacityBar.js';
-import { meterFill, meterOver, meterTrack } from '../lib/meterStyles.js';
+import { meterTrack } from '../lib/meterStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
 interface SessionCapacityBarProps {
@@ -18,13 +18,16 @@ interface SessionCapacityBarProps {
   currentEstimateMs?: number;
 }
 
-/** How each piece is filled, by what it shows, which is also its `data-fill`, for tests to go by. */
+/**
+ * How each piece is filled, by what it shows, which is also its `data-fill`, for
+ * tests to go by. `.tcq-piece`, in index.css, fades it if it is past.
+ */
 const FILLS = {
   /**
    * Time past the capacity or the current item's estimate: red, and striped so
    * that it shows without telling colours apart.
    */
-  over: `${meterOver} tcq-hatch`,
+  over: '[--tcq-piece:var(--color-red-600)] dark:[--tcq-piece:var(--color-red-500)] tcq-hatch',
   /**
    * The current item: the teal that stands out most against the track in each
    * theme, darker than the other pieces in light mode and lighter in dark
@@ -35,18 +38,12 @@ const FILLS = {
    * one sure to stand out from the page.
    */
   current:
-    'bg-teal-800 dark:bg-teal-300 contrast-more:bg-black contrast-more:dark:bg-white forced-colors:bg-[LinkText]',
+    '[--tcq-piece:var(--color-teal-800)] dark:[--tcq-piece:var(--color-teal-300)] contrast-more:[--tcq-piece:#000] ' +
+    'contrast-more:dark:[--tcq-piece:#fff] forced-colors:[--tcq-piece:LinkText]',
   /** Any other item. */
-  other: `bg-teal-600 dark:bg-teal-500 ${meterFill}`,
+  other:
+    '[--tcq-piece:var(--color-teal-600)] dark:[--tcq-piece:var(--color-teal-500)] forced-colors:[--tcq-piece:CanvasText]',
 };
-
-/**
- * The fade of what is past: each past item's piece, and a past session's mark.
- * Less in the high contrast themes, and where colours are forced, where it
- * leaves 3:1 against the track.
- */
-const PAST_FADE =
-  'opacity-40 contrast-more:opacity-70 contrast-more:dark:opacity-50 forced-colors:opacity-60 forced-colors:dark:opacity-60';
 
 function pieceFill({ item, overflow, overrun }: CapacityBarPiece, currentItemId?: string): keyof typeof FILLS {
   if (overflow || overrun) return 'over';
@@ -109,7 +106,7 @@ export function SessionCapacityBar({
                 title={`${plainDisplayText(piece.item.name)} · ${formatShortDuration(roundToMinutes(piece.durationMs))}${
                   piece.overrun ? ' over' : ''
                 }`}
-                className={`absolute inset-y-0 ${FILLS[fill]} ${past ? PAST_FADE : ''} ${
+                className={`tcq-piece absolute inset-y-0 ${FILLS[fill]} ${
                   // The header's background shows through as a gap between pieces,
                   // or the track's, where that has an outline.
                   piece.gapAfter
@@ -127,9 +124,9 @@ export function SessionCapacityBar({
           // never covers any of it, however short.
           <div
             title={`Capacity · ${formatShortDuration(capacity)}`}
-            className={`absolute -inset-y-1 w-0.5 -translate-x-full bg-stone-900 dark:bg-stone-100 ${meterFill} ${
-              isPast ? PAST_FADE : ''
-            }`}
+            data-past={isPast || undefined}
+            className="tcq-piece absolute -inset-y-1 w-0.5 -translate-x-full [--tcq-piece:var(--color-stone-900)]
+                       dark:[--tcq-piece:var(--color-stone-100)] forced-colors:[--tcq-piece:CanvasText]"
             style={{ left: `${capacityPct}%` }}
           />
         )}

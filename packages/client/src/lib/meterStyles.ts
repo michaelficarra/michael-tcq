@@ -7,8 +7,7 @@
  * background colour with the page's.
  */
 export const meterTrack =
-  'overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700 ' +
-  'contrast-edge contrast-more:bg-white contrast-more:outline-offset-0 contrast-more:dark:bg-stone-900 ' +
+  'overflow-hidden rounded-full bg-meter contrast-edge contrast-more:outline-offset-0 ' +
   'forced-colors:outline-1 forced-colors:outline-offset-0';
 
 /**
@@ -17,7 +16,3 @@ export const meterTrack =
  * colour otherwise.
  */
 export const meterFill = 'forced-colors:bg-[CanvasText]';
-
-/** The fill of the part of a meter that is past what it should be, such as an item's estimate. */
-// eslint-disable-next-line no-restricted-syntax -- a meter's red, which is brighter in the dark theme than a button's
-export const meterOver = 'bg-red-600 dark:bg-red-500';

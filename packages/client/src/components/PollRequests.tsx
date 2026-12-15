@@ -213,11 +213,12 @@ function PollRequestRow({
       data-focus-home=""
       className="flex cursor-pointer items-center gap-3 rounded-control border border-stone-200 bg-stone-50
                  py-1 pr-1 pl-3 text-sm transition-colors select-none
-                 not-has-[[data-dismiss-request]:hover]:hover:border-teal-500/60
+                 not-has-[[data-dismiss-request]:hover]:hover:border-teal-600
                  not-has-[[data-dismiss-request]:hover]:hover:bg-stone-100 max-sm:flex-wrap max-sm:gap-y-2
                  max-sm:rounded-card max-sm:p-3
                  dark:border-stone-700 dark:bg-stone-800
-                 dark:not-has-[[data-dismiss-request]:hover]:hover:bg-stone-700/70"
+                 dark:not-has-[[data-dismiss-request]:hover]:hover:border-teal-500
+                 dark:not-has-[[data-dismiss-request]:hover]:hover:bg-stone-700"
     >
       {/* Neither this nor the emoji may be wider than the card on a phone, nor
           squeeze the topic out on wider screens, so they wrap instead. */}
