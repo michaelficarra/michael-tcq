@@ -592,8 +592,8 @@ const PARTS: GuidePart[] = [
             </p>
             <ol className={STEPS}>
               <li>
-                <strong>Start Meeting</strong> makes the first item current, and its first presenter, if it has one, the
-                speaker.
+                <strong>Start Meeting</strong> names the first item and asks you to confirm, as you'll be starting it
+                for everyone. Once you do, the item is current, and its first presenter, if it has one, is the speaker.
               </li>
               <li>
                 <strong>Next Speaker</strong>, or <Kbd>s</Kbd>, calls the person at the front of the queue, whom the

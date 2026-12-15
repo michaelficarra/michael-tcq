@@ -355,6 +355,11 @@ describe('without a connection', () => {
       return emit;
     }
 
+    it('keeps the start of the meeting', () => {
+      const emit = confirmDisconnected({ meeting: notStarted }, () => button('Start Meeting'), 'Start Meeting');
+      expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', { currentAgendaItemId: null });
+    });
+
     it('keeps a queue entry’s deletion to confirm later', () => {
       const emit = confirmDisconnected({}, () => menuItem('Actions for: A point', 'Delete…'), 'Delete');
       expect(emit).toHaveBeenCalledExactlyOnceWith('queue:remove', { id: 'q1' });

@@ -349,10 +349,20 @@ export async function addChair(page: Page, username: string) {
   await expect(dialog).not.toBeVisible();
 }
 
+/** Press the chair dock's Start Meeting, and return the dialog it opens, which asks whether to. */
+export async function openStartDialog(page: Page): Promise<Locator> {
+  await chairDock(page).getByRole('button', { name: 'Start Meeting' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Start Meeting' });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 /** Start the meeting from the Queue tab, whose now card says when it has started. */
 export async function startMeeting(page: Page) {
   await goToQueueTab(page);
-  await page.getByRole('button', { name: 'Start Meeting' }).click();
+  const dialog = await openStartDialog(page);
+  await dialog.getByRole('button', { name: 'Start Meeting' }).click();
+  await expect(dialog).not.toBeVisible();
   // Wait for the agenda item to appear
   await expect(page.getByRole('heading', { name: 'This meeting hasn’t started' })).not.toBeVisible();
 }

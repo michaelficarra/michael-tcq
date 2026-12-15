@@ -33,7 +33,7 @@
  * menus are rendered in place, inside it, for the lock to reach them.
  *
  * The footer carries out the chair dock's own actions: the agenda step and the
- * dialog that confirms it, and Copy Queue. Next Speaker is the meeting page's,
+ * dialogs that confirm it, and Copy Queue. Next Speaker is the meeting page's,
  * which its shortcut shares. Create Poll, the entry buttons' Request Poll, and
  * Restore Queue open what MeetingBody and the Queue tab own.
  */
@@ -60,6 +60,7 @@ import { AdvanceAgendaConfirm } from './AdvanceAgendaConfirm.js';
 import { ChairDock, type ChairAdvance } from './ChairDock.js';
 import { PollBar } from './PollSummary.js';
 import { SpeakerControls } from './SpeakerControls.js';
+import { StartMeetingDialog } from './StartMeetingDialog.js';
 
 /** What a chair has put in the advance dialog, for the current agenda item. */
 interface AdvanceDraft {
@@ -133,6 +134,9 @@ export function MeetingFooter({
   const agendaStepHeld = useAgendaStepHold();
   const disconnected = useDisconnectedReason();
 
+  // Whether the dialog that confirms the start of the meeting is open.
+  const [showStartConfirm, setShowStartConfirm] = useState(false);
+
   // Whether the "advance agenda item" confirmation modal is open
   const [showAdvanceConfirm, setShowAdvanceConfirm] = useState(false);
   const { submit: submitAdvance, error: advanceError } = useSubmission({ open: showAdvanceConfirm, inDialog: true });
@@ -171,7 +175,7 @@ export function MeetingFooter({
   if (!meeting) return null;
 
   /**
-   * Start or resume the meeting, or advance it past the current agenda item,
+   * Resume the meeting, or advance it past the current agenda item,
    * recording the item's `conclusion`, which the server trims and, if blank,
    * clears, starting the item `nextItemId` if one is chosen, and adding a
    * `continuation` of the current item if one is asked for. The current item
@@ -192,6 +196,12 @@ export function MeetingFooter({
   // meeting instead.
   const nextItem = nextAgendaItem(meeting);
   const pauses = endsSession(meeting);
+
+  // Whether the meeting has yet to start, and has an item to start on (sessions
+  // don't count). If that stops being so while the dialog that confirms it is
+  // open, as when another chair starts the meeting first, close the dialog.
+  const canStart = !currentItem && !meeting.current.paused && nextItem !== undefined;
+  if (showStartConfirm && !canStart) setShowStartConfirm(false);
 
   // While the advance dialog is open, keep what it says in step with the
   // meeting, so that it still names the item that comes next if the agenda is
@@ -253,9 +263,8 @@ export function MeetingFooter({
       onClick: () => advanceAgenda(),
       unavailable: disconnected ?? (agendaStepHeld ? MEETING_JUST_PAUSED : undefined),
     };
-  } else if (nextItem) {
-    // Starting needs at least one actual item (sessions don't count).
-    chairAdvance = { label: 'Start Meeting', onClick: () => advanceAgenda(), unavailable: disconnected };
+  } else if (canStart) {
+    chairAdvance = { label: 'Start Meeting', onClick: () => setShowStartConfirm(true), unavailable: disconnected };
   }
 
   return (
@@ -284,6 +293,8 @@ export function MeetingFooter({
         )}
       </div>
       {lockHint}
+
+      <StartMeetingDialog open={showStartConfirm} onClose={() => setShowStartConfirm(false)} />
 
       {/* The agenda step's confirmation modal: names the item ending and
           offers a choice of what comes next, gives the chair somewhere to

@@ -272,19 +272,96 @@ describe('QueuePanel', () => {
     expect(screen.queryByRole('button', { name: 'Start Meeting' })).not.toBeInTheDocument();
   });
 
-  it('emits meeting:nextAgendaItem with its precondition when Start Meeting is clicked', () => {
-    const emit = vi.fn();
-    const mockSocket = answeringSocket(emit);
+  describe('the dialog that Start Meeting opens', () => {
+    const items: Record<string, AgendaItem> = {
+      '1': { kind: 'item', id: '1', name: 'Opening', presenterIds: ['github:alice', 'github:bob'] },
+      '2': { kind: 'item', id: '2', name: 'Reports', presenterIds: [] },
+    };
+    /** A chair's view of a meeting whose agenda has a session, then the items in `order`. It hasn't started by default. */
+    const meetingWith = (order: string[], current = currentOf()) =>
+      makeMeeting({
+        users: { 'github:alice': chairUser, 'github:bob': otherUser },
+        chairIds: ['github:alice'],
+        agenda: [{ kind: 'session', id: 's1', name: 'Morning', capacity: 60 }, ...order.map((id) => items[id])],
+        current,
+      });
+    const openStartDialog = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start Meeting' }));
+      return screen.getByRole('dialog', { name: 'Start Meeting' });
+    };
+    /** What the dialog says will start. Found in a closing dialog too, which leaves the accessibility tree first. */
+    const starting = (dialog: HTMLElement) => within(dialog).getByRole('group', { name: 'Starting', hidden: true });
+    const confirm = (dialog: HTMLElement) =>
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Start Meeting' }));
 
-    const meeting = makeMeeting({
-      users: { 'github:alice': chairUser },
-      chairIds: ['github:alice'],
-      agenda: [{ kind: 'item', id: '1', name: 'Item', presenterIds: ['github:alice'] }],
+    it('names the first item and its presenters, and says what starting does, before anything is sent', () => {
+      const emit = vi.fn();
+      renderQueue(meetingWith(['1', '2']), chairUser, answeringSocket(emit));
+
+      const dialog = openStartDialog();
+      expect(starting(dialog)).toHaveTextContent('1 · Opening');
+      expect(starting(dialog)).toHaveTextContent('Alice, Bob');
+      expect(dialog).toHaveAccessibleDescription(/Opening.*You’ll start it for everyone now\./);
+      // So that pressing Enter or Space twice doesn't start the meeting.
+      expect(within(dialog).getByRole('heading', { name: 'Start Meeting' })).toHaveFocus();
+      expect(emit).not.toHaveBeenCalled();
     });
-    renderQueue(meeting, chairUser, mockSocket);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start Meeting' }));
-    expect(emit).toHaveBeenCalledWith('meeting:nextAgendaItem', { currentAgendaItemId: null });
+    it('starts the meeting once confirmed, if no other chair has', () => {
+      const emit = vi.fn();
+      renderQueue(meetingWith(['1']), chairUser, answeringSocket(emit));
+
+      const dialog = openStartDialog();
+      confirm(dialog);
+      expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', { currentAgendaItemId: null });
+      expect(dialog).not.toHaveAttribute('open');
+    });
+
+    it('leaves the meeting as it was when cancelled, to start later', () => {
+      const emit = vi.fn();
+      renderQueue(meetingWith(['1']), chairUser, answeringSocket(emit));
+
+      const dialog = openStartDialog();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      expect(dialog).not.toHaveAttribute('open');
+      expect(emit).not.toHaveBeenCalled();
+
+      confirm(openStartDialog());
+      expect(emit).toHaveBeenCalledOnce();
+    });
+
+    it('stays open with the reason when the server refuses', () => {
+      const refuse = (answer: Answer) => answer(null, { ok: false, error: 'Only chairs can do that' });
+      renderQueue(meetingWith(['1']), chairUser, answeringSocket(vi.fn(), refuse));
+
+      const dialog = openStartDialog();
+      confirm(dialog);
+      expect(dialog).toHaveAttribute('open');
+      expect(within(dialog).getByRole('alert')).toHaveTextContent('Only chairs can do that');
+    });
+
+    it('follows a change to which item is first, and closes once there are none', () => {
+      const { rerender } = renderQueue(meetingWith(['1', '2']), chairUser);
+      const dialog = openStartDialog();
+
+      rerender(queueTree(meetingWith(['2', '1']), chairUser));
+      expect(starting(dialog)).toHaveTextContent('1 · Reports');
+
+      rerender(queueTree(meetingWith([]), chairUser));
+      expect(dialog).not.toHaveAttribute('open');
+      // An item added later doesn't bring it back.
+      rerender(queueTree(meetingWith(['1']), chairUser));
+      expect(dialog).not.toHaveAttribute('open');
+    });
+
+    it('closes when another chair starts the meeting, still naming the item that started', () => {
+      const { rerender } = renderQueue(meetingWith(['1', '2']), chairUser);
+      const dialog = openStartDialog();
+
+      rerender(queueTree(meetingWith(['1', '2'], currentOf({ agendaItemId: '1', startedAt: TEST_TIME })), chairUser));
+      expect(dialog).not.toHaveAttribute('open');
+      expect(starting(dialog)).toHaveTextContent('1 · Opening');
+    });
   });
 
   // -- Next Agenda Item button --
