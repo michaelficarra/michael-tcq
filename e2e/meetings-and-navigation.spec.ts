@@ -448,12 +448,23 @@ test.describe('Navigation', () => {
     }
 
     // Whom Next Speaker calls from the Log is named there too.
-    await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    await nextSpeaker.click();
     await expect(queueSection(page, 'Speaking')).toContainText('A point to discuss');
     await expect(page.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');
 
     await goToQueueTab(page);
     await expect(strip).toHaveCount(0);
+
+    // Once their turn ends with nobody queued, there is nobody to name, and the tab has the room.
+    await goToLogTab(page);
+    await expect(strip).toHaveCount(1);
+    const topOfTab = async () => (await page.getByRole('main').boundingBox())!.y;
+    const { y, height } = (await strip.boundingBox())!;
+    expect(await topOfTab()).toBeCloseTo(y + height, 0);
+    await nextSpeaker.click();
+    await expect(strip).toHaveCount(0);
+    expect(await topOfTab()).toBeCloseTo(y, 0);
   });
 
   test('pressing the line that says who is speaking opens the Queue tab', async ({ page }) => {

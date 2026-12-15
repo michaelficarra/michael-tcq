@@ -290,8 +290,8 @@ const PARTS: GuidePart[] = [
               keeps the speaker and the agenda item in sight.
             </p>
             <p className={PARAGRAPH}>
-              Every other tab says who is speaking in a line along the top, which turns teal when you're called. Click
-              the line to open the <strong>Queue</strong> tab.
+              While somebody is speaking, every other tab says who in a line along the top, which turns teal when you're
+              called. Click the line to open the <strong>Queue</strong> tab.
             </p>
           </>
         ),

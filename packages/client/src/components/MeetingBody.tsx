@@ -1,6 +1,6 @@
 /**
  * The meeting page below its top bar, once the meeting has loaded: the four
- * tab panels in the page's scroller, any points of order and who is speaking
+ * tab panels in the page's scroller, any points of order and whoever is speaking
  * above every tab but Queue (see TopStrips), the footer below whichever tab is
  * open (see MeetingFooter), and the dialogs the panels and the footer share.
  *
@@ -123,7 +123,7 @@ export function MeetingBody(props: MeetingBodyProps) {
 
 /**
  * What is above every tab but Queue, in a row of the page of its own: any points
- * of order, then who is speaking. While there is neither, it has no height, and
+ * of order, then whoever is speaking. While there is neither, it has no height, and
  * its shadow nothing to show.
  */
 function TopStrips({ children }: { children: ReactNode }) {
