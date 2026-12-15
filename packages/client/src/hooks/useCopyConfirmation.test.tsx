@@ -126,8 +126,16 @@ describe('useCopyConfirmation', () => {
     );
   }
 
+  /** Put the copy button that far down the window. */
+  function placeButton(top: number) {
+    vi.spyOn(screen.getByRole('button', { name: 'Copy' }), 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(100, top, 40, 20),
+    );
+  }
+
   async function copyInScroller() {
     render(<CopyInScroller />);
+    placeButton(200);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     });
@@ -136,6 +144,7 @@ describe('useCopyConfirmation', () => {
 
   it('is dismissed by a scroll that moves its anchor', async () => {
     await copyInScroller();
+    placeButton(150);
     act(() => {
       fireEvent.scroll(screen.getByTestId('scroller'));
     });
@@ -144,6 +153,7 @@ describe('useCopyConfirmation', () => {
 
   it('is dismissed by a scroll of the page', async () => {
     await copyInScroller();
+    placeButton(150);
     act(() => {
       fireEvent.scroll(document);
     });
@@ -157,6 +167,16 @@ describe('useCopyConfirmation', () => {
     await copyInScroller();
     act(() => {
       fireEvent.scroll(screen.getByLabelText('Field'));
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Copied');
+  });
+
+  // As something is added above, browsers scroll by as much as it takes up, to
+  // keep what is being read where it is.
+  it('survives a scroll that keeps its anchor where it was', async () => {
+    await copyInScroller();
+    act(() => {
+      fireEvent.scroll(screen.getByTestId('scroller'));
     });
     expect(screen.getByRole('status')).toHaveTextContent('Copied');
   });
