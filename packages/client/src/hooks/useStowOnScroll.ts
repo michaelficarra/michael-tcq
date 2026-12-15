@@ -6,8 +6,12 @@
  * The bar stows once a tab has scrolled down past the bar's own height, so
  * that it doesn't flicker near the top, and comes back on any scroll up and
  * on a switch of view (`view`), whose content starts at the top. It never
- * stows for good: the caller keeps it in the tab order, and shows it while
- * it holds keyboard focus.
+ * stows for good: the caller keeps it in the tab order, and it comes back as
+ * the keyboard focus reaches it, and stays while it has that. It doesn't go as
+ * the focus leaves, but only once the reader next scrolls down, as it would
+ * otherwise move whatever the focus had gone to: a menu closes when its button
+ * moves. A tab that was tapped holds focus too, but not the keyboard's, so it
+ * doesn't keep the bar in sight.
  *
  * Only a tab's own scroller counts, marked with `data-tab-scroller`, and not
  * a textarea or a list that scrolls within it. Scroll events don't bubble,
@@ -115,11 +119,19 @@ export function useStowOnScroll(view: string, barRef: RefObject<HTMLElement | nu
       scrollers.set(scroller, now);
       if (!comparable) return;
       if (now.y < last.y) setStowed(false);
-      else if (now.y > last.y && now.y > (barRef.current?.offsetHeight ?? 0)) setStowed(true);
+      else if (now.y > last.y && now.y > (bar?.offsetHeight ?? 0) && !holdsKeyboardFocus()) setStowed(true);
     }
+
+    const bar = barRef.current;
+    const holdsKeyboardFocus = () => Boolean(bar?.querySelector(':focus-visible'));
+    const onFocusIn = () => {
+      if (holdsKeyboardFocus()) setStowed(false);
+    };
+    bar?.addEventListener('focusin', onFocusIn);
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
     for (const type of SCROLLING_INPUTS) document.addEventListener(type, noteStarts, { capture: true, passive: true });
     return () => {
+      bar?.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('scroll', onScroll, { capture: true });
       for (const type of SCROLLING_INPUTS) document.removeEventListener(type, noteStarts, { capture: true });
     };
