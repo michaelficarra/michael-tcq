@@ -1078,6 +1078,18 @@ describe('AgendaPanel', () => {
         expect(emit).not.toHaveBeenCalled();
       });
 
+      it('leaves the focus on Cancel as the choice of Next goes, and as it comes back', () => {
+        const { dialog, next, update } = openMove('Fourth');
+        const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+        act(() => cancel.focus());
+        update(meetingAt('fourth'));
+        expect(next()).not.toBeInTheDocument();
+        expect(cancel).toHaveFocus();
+        update(meetingAt('first'));
+        expect(next()).toBeInTheDocument();
+        expect(cancel).toHaveFocus();
+      });
+
       it('has only the list for an item that is next already', () => {
         const { next, position } = openMove('Second');
         expect(next()).not.toBeInTheDocument();
