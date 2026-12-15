@@ -598,6 +598,14 @@ describe('while the meeting is presented', () => {
     expect(buttonsIn()).toEqual([]);
   });
 
+  it.each(['queue', 'log'] as const)('shows the +1s on one that the viewer was editing, on the %s tab', (tab) => {
+    const { show } = open([{ ...NO_SOUND, supporters: [userKey(bob)] }], { user: alice });
+    fireEvent.click(button('Edit your point of order'));
+    expect(field()).toBeInTheDocument();
+    show({ tab, presenting: true });
+    expect(within(region()).getByRole('group', { name: '+1s' })).toBeInTheDocument();
+  });
+
   it.each(['queue', 'log'] as const)('draws the viewer’s own +1 first, on the %s tab', (tab) => {
     open([{ ...NO_SOUND, supporters: [userKey(bob), userKey(chair)] }], { tab, presenting: true, user: chair });
     const [first, second] = within(within(region()).getByRole('group', { name: '+1s' })).getAllByRole('img');
