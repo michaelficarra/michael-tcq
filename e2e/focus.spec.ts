@@ -218,36 +218,38 @@ test.describe('When somebody else moves the rows around what has the focus', () 
     }
   });
 
-  /** Open the menu of the participant's entry. Returns it, and a check that it is beside its button. */
+  /** Open the menu of the participant's entry. Returns it, and a check that it hasn't moved since. */
   async function openMenu() {
     const button = entry(participant, 'Mine').getByRole('button', { name: /^Actions for: / });
     await button.click();
     const menu = participant.getByRole('menu');
     await expect(menu.getByRole('menuitem').first()).toBeFocused();
-    const expectBesideButton = async () => {
-      await drawn(participant);
-      const [from, to] = [(await button.boundingBox())!, (await menu.boundingBox())!];
-      // Their right edges line up, and it is just below the button, or above it.
-      expect(Math.abs(to.x + to.width - from.x - from.width)).toBeLessThanOrEqual(1);
-      const gap = Math.max(to.y - from.y - from.height, from.y - to.y - to.height);
-      expect(gap).toBeGreaterThan(0);
-      expect(gap).toBeLessThan(10);
+    // Its size can change, as what it offers depends on where its row is.
+    const place = async () => {
+      const { x, y } = (await menu.boundingBox())!;
+      return { x, y };
     };
-    await expectBesideButton();
-    return { menu, expectBesideButton };
+    const opened = await place();
+    const expectUnmoved = async () => {
+      await drawn(participant);
+      expect(await place()).toEqual(opened);
+    };
+    return { menu, expectUnmoved };
   }
 
   for (const [what, topic, end, order] of [
     ['its row is moved', 'Mine', 'bottom', ['Alpha', 'Bravo', 'Mine']],
     ['another is moved past its row', 'Bravo', 'top', ['Bravo', 'Alpha', 'Mine']],
   ] as const) {
-    test(`a menu stays open beside its button, and keeps it, as ${what}`, async ({ page }) => {
+    // Even if its button moves, as whoever opened it may be about to press
+    // something in it.
+    test(`a menu stays open where it is, and keeps it, as ${what}`, async ({ page }) => {
       await addMineBetween2(page);
-      const { menu, expectBesideButton } = await openMenu();
+      const { menu, expectUnmoved } = await openMenu();
       await entryAction(entry(page, topic), `To the ${end} of New Topics`);
       await expect(queued(participant)).toContainText([...order]);
       await expect(menu.getByRole('menuitem').first()).toBeFocused();
-      await expectBesideButton();
+      await expectUnmoved();
       // It is as it was to whoever is using it, too.
       await participant.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);
@@ -261,13 +263,13 @@ test.describe('When somebody else moves the rows around what has the focus', () 
     await page.getByRole('button', { name: 'Add to queue' }).click();
     await expect(queued(participant)).toHaveCount(24);
     await addMine();
-    const { menu, expectBesideButton } = await openMenu();
+    const { menu, expectUnmoved } = await openMenu();
     const scrolledTo = () =>
       entry(participant, 'Mine').evaluate((row) => row.closest('[data-tab-scroller]')!.scrollTop);
     const before = await scrolledTo();
     await addQueueEntry(page, 'Clarifying Question', 'Which draft?');
     await expect(queued(participant).first()).toContainText('Which draft?');
-    await expectBesideButton();
+    await expectUnmoved();
     expect(await scrolledTo()).toBeGreaterThan(before);
     await expect(menu.getByRole('menuitem').first()).toBeFocused();
   });
