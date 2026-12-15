@@ -20,7 +20,7 @@ import { useKeepInView } from '../hooks/useKeepInView.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import type { AddableType } from '../lib/addable.js';
 import { isFocusFree } from '../lib/focusOnce.js';
-import { fieldSize, inputValidation, textField } from '../lib/inputStyles.js';
+import { fieldSize, inputValidation, textField } from './ui/inputStyles.js';
 import { AutoGrowTextarea } from './AutoGrowTextarea.js';
 import { EditorFrame } from './EditorFrame.js';
 
@@ -208,10 +208,7 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
         // The line doesn't scroll away with the tab below it, so a long reason
         // has to leave room for that.
         scrolls={place === 'line'}
-        className={`${textField} ${fieldSize} w-full ${place === 'line' ? 'max-h-[30dvh]' : ''} ${
-          // What is around it is tinted.
-          isPointOfOrder ? 'bg-white' : ''
-        } ${inputValidation}`}
+        className={`${textField} ${fieldSize} w-full ${place === 'line' ? 'max-h-[30dvh]' : ''} ${inputValidation}`}
       />
     </EditorFrame>
   );

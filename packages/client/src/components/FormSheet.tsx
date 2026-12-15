@@ -27,7 +27,7 @@ import { DEBOUNCE_MS } from '../hooks/useActionPause.js';
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js';
 import { useDialogOpen } from '../hooks/useNativeDialog.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
-import { Dialog } from './Dialog.js';
+import { Dialog } from './ui/Dialog.js';
 import { FlagIcon } from './icons.js';
 import { SheetHandle } from './SheetHandle.js';
 

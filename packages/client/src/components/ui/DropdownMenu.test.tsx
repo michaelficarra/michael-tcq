@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { DropdownMenu, type DropdownMenuEntry } from './DropdownMenu.js';
-import { expectExplained, expectUnavailable } from '../test/availability.js';
+import { expectExplained, expectUnavailable } from '../../test/availability.js';
 
 function renderMenu(items: DropdownMenuEntry[], onParentKeyDown = vi.fn(), onParentPointerDown = vi.fn()) {
   render(

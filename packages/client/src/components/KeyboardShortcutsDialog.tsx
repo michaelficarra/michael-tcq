@@ -7,10 +7,10 @@
 
 import { useId } from 'react';
 import type { Shortcut } from '../hooks/useKeyboardShortcuts.js';
-import { Dialog } from './Dialog.js';
-import { DialogHeader } from './DialogHeader.js';
-import { SettingSwitch } from './SettingSwitch.js';
-import { subheading } from '../lib/headingStyles.js';
+import { Dialog } from './ui/Dialog.js';
+import { DialogHeader } from './ui/DialogHeader.js';
+import { SettingSwitch } from './ui/SettingSwitch.js';
+import { subheading } from './ui/headingStyles.js';
 
 interface KeyboardShortcutsDialogProps {
   open: boolean;
@@ -81,10 +81,10 @@ function ShortcutGroup({ category, shortcuts }: { category: string; shortcuts: S
         <div key={shortcut.key} className="flex items-center gap-3">
           <dt>
             <kbd
-              className="inline-flex min-w-6 justify-center rounded border border-stone-300 dark:border-stone-600 px-1.5
-                         font-mono text-xs leading-5 uppercase"
+              className="inline-flex min-w-6 justify-center rounded-chip border border-stone-300 dark:border-stone-600 px-1.5
+                         font-mono text-xs leading-5"
             >
-              {shortcut.key === ' ' ? '␣' : shortcut.key}
+              {shortcut.key === ' ' ? '␣' : shortcut.key.toUpperCase()}
             </kbd>
           </dt>
           <dd className="text-sm">{shortcut.description}</dd>

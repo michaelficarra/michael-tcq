@@ -10,12 +10,12 @@ import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { menuButtonIn, useReturnFocus } from '../hooks/useReturnFocus.js';
 import { useSubmission, type Submission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
-import { fieldSize, textField } from '../lib/inputStyles.js';
-import { ActionButton } from './ActionButton.js';
-import { ConfirmDialog } from './ConfirmDialog.js';
+import { fieldSize, textField } from './ui/inputStyles.js';
+import { ActionButton } from './ui/ActionButton.js';
+import { ConfirmDialog } from './ui/ConfirmDialog.js';
 import { EditorForm } from './EditorForm.js';
 import { BlockMarkdown } from './BlockMarkdown.js';
-import { DropdownMenu } from './DropdownMenu.js';
+import { DropdownMenu } from './ui/DropdownMenu.js';
 import { EllipsisHorizontalIcon } from './icons.js';
 import { ROW_ACTIONS_TRIGGER_CLASSES } from './AgendaRowMenu.js';
 
@@ -89,6 +89,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
     // --- Empty ---
     resting = isChair && (
       <ActionButton
+        look="custom"
         ref={(button) => {
           placeRef.current = button;
         }}
@@ -136,7 +137,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
             </>
           }
           confirmLabel="Delete"
-          confirmVariant="red"
+          confirmLook="danger"
           unavailable={disconnected}
           onCancel={() => setDeleteConfirm(false)}
           onConfirm={() => {
@@ -286,7 +287,7 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
           </>
         }
         confirmLabel="Save anyway"
-        confirmVariant="amber"
+        confirmLook="overwrite"
         unavailable={disconnected}
         onCancel={() => setOverwriteConfirm(false)}
         onConfirm={commitDraft}

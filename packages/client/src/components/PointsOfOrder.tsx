@@ -27,13 +27,12 @@ import { POINT_OF_ORDER_LABEL, userKey } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { editorEntryOf, usePointsOfOrder } from '../contexts/PointsOfOrderContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
-import { rowButton } from '../lib/buttonStyles.js';
-import { subheadingType } from '../lib/headingStyles.js';
+import { subheadingType } from './ui/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { spacing } from '../lib/spacing.js';
 import { nameIn } from '../lib/userNames.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { EomSupport } from './EomSupport.js';
 import { FlagIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -76,9 +75,6 @@ const moreLabel = (count: number) => `${count} more ${count === 1 ? 'point' : 'p
 /** Heads the points of order, however they are shown. */
 const headingOf = (count: number) => (count === 1 ? POINT_OF_ORDER_LABEL : `Points of Order · ${count}`);
 
-const BUTTON = `${rowButton} shrink-0 border-red-300 bg-white text-red-800 not-aria-disabled:hover:bg-red-100
-  dark:border-red-800 dark:bg-stone-900 dark:text-red-300 dark:not-aria-disabled:hover:bg-red-950`;
-
 interface ActionsProps {
   point: PointOfOrder;
   /** Start writing the reason. */
@@ -94,7 +90,7 @@ function Actions({ point, onEdit, tabIndex }: ActionsProps) {
   const isOwn = user !== null && point.userId === userKey(user);
   if (point.id === writingId || (!isOwn && !isChair)) return null;
 
-  const button = { unavailable, tabIndex, className: BUTTON };
+  const button = { look: 'urgent', size: 'row', className: 'shrink-0', unavailable, tabIndex } as const;
   // Nobody has more than 1 up, so their name tells theirs from the rest.
   const whose = isOwn ? 'your' : `${nameIn(meeting?.users ?? {}, point.userId)}’s`;
   return (

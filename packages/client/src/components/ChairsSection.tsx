@@ -15,19 +15,18 @@ import { useAuth } from '../contexts/AuthContext.js';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { sectionHeading } from '../lib/headingStyles.js';
-import { fieldSize, textField } from '../lib/inputStyles.js';
+import { sectionHeading } from './ui/headingStyles.js';
+import { fieldSize, textField } from './ui/inputStyles.js';
 import { spacing } from '../lib/spacing.js';
 import { nameIn } from '../lib/userNames.js';
-import { ActionButton } from './ActionButton.js';
-import { Dialog } from './Dialog.js';
-import { DialogHeader } from './DialogHeader.js';
+import { ActionButton } from './ui/ActionButton.js';
+import { Dialog } from './ui/Dialog.js';
+import { DialogHeader } from './ui/DialogHeader.js';
 import { AvatarStack } from './AvatarStack.js';
-import { Field } from './Field.js';
-import { RemoveButton } from './RemoveButton.js';
+import { Field } from './ui/Field.js';
+import { RemoveButton } from './ui/RemoveButton.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
-import { filledButton, primaryButton } from '../lib/buttonStyles.js';
 
 /** Why no more chairs can be added. */
 const CHAIRS_FULL_MESSAGE = `A meeting can have at most ${MAX_CHAIRS} chairs`;
@@ -58,16 +57,14 @@ export function ChairsSection() {
         maxVisible={8}
       />
       {canEditChairs && (
-        <button
-          type="button"
+        <ActionButton
+          look="link"
           onClick={() => setManaging(true)}
           aria-label="Manage chairs"
-          className="text-sm font-medium text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300
-                     hover:underline contrast-underline cursor-pointer
-                     presentation-hidden"
+          className="presentation-hidden"
         >
           Manage
-        </button>
+        </ActionButton>
       )}
       {canEditChairs && <ManageChairsDialog open={managing} onClose={() => setManaging(false)} />}
     </section>
@@ -131,17 +128,13 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                     autoFocus
                     onClick={() => remove(chair)}
                     unavailable={disconnected}
-                    className={`${filledButton} bg-danger not-aria-disabled:hover:bg-danger-hover`}
+                    look="danger"
                   >
                     Remove
                   </ActionButton>
-                  <button
-                    type="button"
-                    onClick={() => setConfirming(null)}
-                    className="text-body hover:text-title cursor-pointer"
-                  >
+                  <ActionButton look="text" onClick={() => setConfirming(null)}>
                     Keep
-                  </button>
+                  </ActionButton>
                 </>
               ) : (
                 <>
@@ -181,9 +174,9 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
       </Field>
 
       <div className="flex justify-end">
-        <button type="button" onClick={onClose} className={primaryButton}>
+        <ActionButton onClick={onClose} look="primary">
           Done
-        </button>
+        </ActionButton>
       </div>
     </Dialog>
   );

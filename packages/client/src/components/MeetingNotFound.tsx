@@ -13,7 +13,7 @@ import { JoinMeetingForm } from './JoinMeetingForm.js';
 import { KeyboardShortcuts } from './KeyboardShortcuts.js';
 import { Logo } from './Logo.js';
 import { MyMeetingsPanel } from './MyMeetingsPanel.js';
-import { PageFrame, PageMain } from './PageFrame.js';
+import { PageFrame, PageMain } from './ui/PageFrame.js';
 import { TopBar } from './TopBar.js';
 import { UserMenu } from './UserMenu.js';
 import { useAuth } from '../contexts/AuthContext.js';

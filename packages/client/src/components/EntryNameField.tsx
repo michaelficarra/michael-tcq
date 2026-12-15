@@ -1,5 +1,5 @@
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
-import { fieldSize, inputValidation, textField } from '../lib/inputStyles.js';
+import { fieldSize, inputValidation, textField } from './ui/inputStyles.js';
 
 interface EntryNameFieldProps {
   value: string;

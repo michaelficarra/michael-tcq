@@ -10,7 +10,7 @@
 
 import type { ReactNode, Ref } from 'react';
 import { cancelOnEscape, submitOnModifiedEnter } from '../lib/inlineForm.js';
-import { DialogError } from './DialogError.js';
+import { DialogError } from './ui/DialogError.js';
 import { InlineFormActions } from './InlineFormActions.js';
 
 interface EditorFrameProps {

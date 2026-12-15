@@ -16,13 +16,13 @@ import { useAuth } from '../contexts/AuthContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
-import { textField } from '../lib/inputStyles.js';
+import { textField } from './ui/inputStyles.js';
 import { PRESENT_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
-import { KeyHint } from './KeyHint.js';
+import { KeyHint } from './ui/KeyHint.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
-import { MenuItem, MenuPanel } from './Menu.js';
-import { textButton } from '../lib/buttonStyles.js';
+import { MenuItem, MenuPanel } from './ui/Menu.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 interface UserMenuProps {
   /** Opens the meeting's Share dialog. When omitted, the menu has no Share item. */
@@ -146,7 +146,8 @@ function HamburgerMenu({ onShare, onPresent }: Pick<UserMenuProps, 'onShare' | '
 
   return (
     <>
-      <button
+      <ActionButton
+        look="custom"
         {...buttonProps}
         aria-label="Open menu"
         // Its icon draws the focus ring: the nav clips what overflows it,
@@ -187,7 +188,7 @@ function HamburgerMenu({ onShare, onPresent }: Pick<UserMenuProps, 'onShare' | '
             </svg>
           </span>
         )}
-      </button>
+      </ActionButton>
       {open && (
         <MenuPanel menuProps={menuProps} className="min-w-32">
           <AppMenuItems onShare={onShare} onPresent={onPresent} close={close} />
@@ -227,13 +228,14 @@ function DevUserSwitcher({ user, switchUser, onShare, onPresent, compact, avatar
   if (!open) {
     return (
       <span className="inline-flex items-center gap-3">
-        <button
+        <ActionButton
+          look="text"
           onClick={() => setOpen(true)}
-          className="self-stretch inline-flex items-center text-sm text-body hover:text-title transition-colors cursor-pointer"
+          className="self-stretch inline-flex items-center"
           title="Click to switch user (dev mode)"
         >
           <UserBadge user={user} size={20} nameClassName={avatarOnly ? 'sr-only' : ''} />
-        </button>
+        </ActionButton>
         {!compact && <HamburgerMenu onShare={onShare} onPresent={onPresent} />}
       </span>
     );
@@ -253,9 +255,9 @@ function DevUserSwitcher({ user, switchUser, onShare, onPresent, compact, avatar
         // As tall on phones too, where the bar has no room for a taller field.
         inputClassName={`${textField} w-32 px-3 py-1.5`}
       />
-      <button type="button" onClick={() => setOpen(false)} className={textButton}>
+      <ActionButton onClick={() => setOpen(false)} look="text">
         Cancel
-      </button>
+      </ActionButton>
     </span>
   );
 }

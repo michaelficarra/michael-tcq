@@ -1,0 +1,43 @@
+# Design Guide
+
+How TCQ looks is decided in a few shared places, so that whoever adds a control chooses from what there is. TypeScript refuses a button without a look, ESLint refuses styles that a shared one replaces and names the one to use, and the e2e tests measure every dialog and form. This guide says where the choices are, and covers what those checks can't.
+
+## Where the choices are
+
+| For                         | Use                                                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| A button                    | `ActionButton`, whose `look` says what it is for, and `size` where it is                                        |
+| A link drawn as a button    | `buttonClasses(look, size)`                                                                                     |
+| A text field, or a `select` | `textField` with `fieldSize` or `selectSize`, in a `Field` if it has a label                                    |
+| A dialog                    | `Dialog`, with a `DialogHeader`; or `ConfirmDialog`, to ask before something is deleted or overwritten          |
+| A menu                      | `DropdownMenu`                                                                                                  |
+| A heading in capitals       | `sectionHeading` or `subheading`                                                                                |
+| A page                      | `PageFrame` and `PageContent`                                                                                   |
+| A colour, corner, or size   | The names in `packages/client/src/index.css`, such as `text-label`, `bg-field`, `rounded-control`, and `p-page` |
+
+All but the last are in `packages/client/src/components/ui/`, where a comment on each option says when to use it.
+
+**When nothing fits**, add an option there, named for what it is for and with a comment on when to use it, instead of styling 1 control where it is used. An exception to a lint rule says why in its `eslint-disable` comment.
+
+## Choosing a button
+
+- A form, a dialog, or a bar has at most 1 `primary` button: what most people came to do. `danger` or `overwrite` takes its place if it deletes or overwrites something.
+- A button is `small` where it is about 1 thing among several, as in a notice, a heading's row, or a row of a list. In a dialog or on the page, it is the regular size, however little it matters: a quieter `look` says that.
+- A button that can't be used stays where it is, and its `unavailable` says why when it is pressed.
+
+## Leaving a dialog
+
+A dialog has 1 button to leave it by:
+
+- **Cancel**, beside the button that confirms, if leaving gives something up.
+- **Done**, at its foot, if each change in it was made at once.
+- A ✕ beside its title, if there is nothing to confirm, as in Preferences.
+
+## Wording
+
+- A control is capitalised like a sentence: “Create poll”, not “Create Poll”. The kinds of queue entry are names, and keep their capitals: “New Topic”.
+- Text speaks to whoever reads it: “You can only raise…”, not “Participants can only raise…”.
+
+## Checking a change
+
+Look at it in all 4 themes, on a phone, and in presentation mode if it is shown there. `node scripts/seed-meeting.mjs` makes a meeting whose second and third items are awkward to lay out, one with no presenters and the other with a very long name, and whose last session is empty. A new meeting shows how everything looks with nothing in it.

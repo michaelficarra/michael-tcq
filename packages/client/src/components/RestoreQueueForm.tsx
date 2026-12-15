@@ -7,11 +7,10 @@
 import type { Ref } from 'react';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { QUEUE_BEING_RESTORED, useRestoreQueue } from '../hooks/useRestoreQueue.js';
-import { fieldSize, textField } from '../lib/inputStyles.js';
+import { fieldSize, textField } from './ui/inputStyles.js';
 import { parseRestoreText, QUEUE_TEXT_EXAMPLE } from '../lib/queueText.js';
-import { primaryButton, textButton } from '../lib/buttonStyles.js';
-import { ActionButton } from './ActionButton.js';
-import { Field } from './Field.js';
+import { ActionButton } from './ui/ActionButton.js';
+import { Field } from './ui/Field.js';
 
 interface RestoreQueueFormProps {
   /**
@@ -64,13 +63,13 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
             disconnected ??
             (restoring ? QUEUE_BEING_RESTORED : restoreText.trim() ? undefined : 'Paste at least 1 entry to add')
           }
-          className={primaryButton}
+          look="primary"
         >
           Add to queue
         </ActionButton>
-        <button onClick={onClose} className={textButton}>
+        <ActionButton onClick={onClose} look="text">
           Cancel
-        </button>
+        </ActionButton>
       </div>
     </div>
   );

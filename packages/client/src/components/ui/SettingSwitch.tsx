@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { useReasonHint } from '../hooks/useReasonHint.js';
+import { useReasonHint } from '../../hooks/useReasonHint.js';
 
 interface SettingSwitchProps {
   /** The setting's name, and the switch's accessible name. */

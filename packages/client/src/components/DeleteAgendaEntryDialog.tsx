@@ -10,7 +10,7 @@ import { isSession, type AgendaEntry } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useLastShown } from '../hooks/useLastShown.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-import { ConfirmDialog } from './ConfirmDialog.js';
+import { ConfirmDialog } from './ui/ConfirmDialog.js';
 
 interface DeleteAgendaEntryDialogProps {
   /** The entry to ask about, as the agenda now has it, or null while the dialog is closed. */
@@ -30,7 +30,7 @@ export function DeleteAgendaEntryDialog({ entry, onConfirm, onCancel }: DeleteAg
       title={shown && isSession(shown) ? 'Delete session' : 'Delete agenda item'}
       body={shown && question(shown)}
       confirmLabel="Delete"
-      confirmVariant="red"
+      confirmLook="danger"
       unavailable={disconnected}
       onCancel={onCancel}
       onConfirm={onConfirm}

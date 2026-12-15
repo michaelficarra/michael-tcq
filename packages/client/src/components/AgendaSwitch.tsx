@@ -1,6 +1,7 @@
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { AGENDA_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { SidebarIcon } from './icons.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 interface AgendaSwitchProps {
   /** Whether the panel is open, so that the button closes it. */
@@ -40,8 +41,8 @@ function keepFocus(button: HTMLButtonElement) {
 export function AgendaSwitch({ open, onToggle }: AgendaSwitchProps) {
   const label = open ? 'Hide the agenda' : 'Show the agenda';
   return (
-    <button
-      type="button"
+    <ActionButton
+      look="custom"
       ref={keepFocus}
       onClick={onToggle}
       aria-expanded={open}
@@ -56,6 +57,6 @@ export function AgendaSwitch({ open, onToggle }: AgendaSwitchProps) {
       }`}
     >
       <SidebarIcon className={open ? 'size-5' : 'size-7'} />
-    </button>
+    </ActionButton>
   );
 }

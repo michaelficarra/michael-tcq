@@ -84,7 +84,7 @@ const LINK =
 /** A key to press. */
 function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded border border-stone-300 bg-stone-100 px-1.5 py-0.5 font-mono text-xs dark:border-stone-600 dark:bg-stone-800">
+    <kbd className="rounded-chip border border-stone-300 bg-stone-100 px-1.5 py-0.5 font-mono text-xs dark:border-stone-600 dark:bg-stone-800">
       {children}
     </kbd>
   );
@@ -92,7 +92,7 @@ function Kbd({ children }: { children: ReactNode }) {
 
 /** Text to type, shown as typed. */
 function Code({ children }: { children: ReactNode }) {
-  return <code className="rounded bg-stone-100 px-1 text-[0.9em] text-title dark:bg-stone-800">{children}</code>;
+  return <code className="rounded-chip bg-stone-100 px-1 text-[0.9em] text-title dark:bg-stone-800">{children}</code>;
 }
 
 /** The element ID of a guide section, which its links name as their fragment. */
@@ -117,7 +117,7 @@ function SectionRef({ to }: { to: SectionId }) {
 function Callout({ n, children }: { n: number; children: ReactNode }) {
   return (
     <li className="flex gap-3">
-      <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-stone-900 text-[13px] font-bold text-white dark:bg-stone-100 dark:text-stone-900">
+      <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-stone-900 text-caption font-bold text-white dark:bg-stone-100 dark:text-stone-900">
         {n}
       </span>
       <span>{children}</span>

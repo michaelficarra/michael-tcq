@@ -9,7 +9,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { useNativeDialog, type NativeDialogOptions } from '../hooks/useNativeDialog.js';
+import { useNativeDialog, type NativeDialogOptions } from '../../hooks/useNativeDialog.js';
 
 /**
  * How wide each size of dialog is, where the window allows: 24rem, 28rem,

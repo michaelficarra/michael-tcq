@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { test, expect, type Locator } from './fixtures.js';
 import {
   addAgendaItem,
@@ -11,8 +13,11 @@ import {
   createStartedMeeting,
   entryAction,
   goToAgendaTab,
+  goToQueueTab,
+  meetingIdOf,
   openManageChairs,
   openNewMeeting,
+  openSecondContext,
   openStartDialog,
   waitForHomePage,
 } from './helpers.js';
@@ -124,6 +129,52 @@ async function expectDialog(
   if (opener) await expect(opener).toBeFocused();
 }
 
+/**
+ * The dialogs that each component makes, all of which the tests below open, for
+ * the last of them to find any that they miss. `unlike` is for the ones with a
+ * layout of their own, and says why, and what tests them instead.
+ */
+const DIALOGS: Record<string, { like?: string[]; unlike?: Record<string, string> }> = {
+  'ChairsSection.tsx': { like: ['Chairs'] },
+  'ContentsSheet.tsx': { unlike: { Contents: 'a list of links from edge to edge, tested in log.spec.ts' } },
+  'FormSheet.tsx': { like: ['New session'] },
+  'ImportAgendaDialog.tsx': { like: ['Import'] },
+  'KeyboardShortcutsDialog.tsx': { like: ['Keyboard shortcuts'] },
+  'MeetingBody.tsx': {
+    like: ['Create poll'],
+    unlike: { 'Active poll': 'the poll itself, as the card beside the queue shows it, tested in polls.spec.ts' },
+  },
+  'MeetingFooter.tsx': { like: ['Confirm agenda advancement'] },
+  'MoveEntryDialog.tsx': { like: ['Move An entry'] },
+  'PollRequests.tsx': { like: ['Edit poll request'] },
+  'PreferencesModal.tsx': { like: ['Preferences'] },
+  'RenameMeetingDialog.tsx': { like: ['Rename meeting'] },
+  'SavedQueueDialog.tsx': { like: ['Add saved queue'] },
+  'ShareMeetingDialog.tsx': { like: ['Invite people'] },
+  'StartMeetingDialog.tsx': { like: ['Start meeting'] },
+  // What asks before anything is deleted or overwritten, wherever it is.
+  'ui/ConfirmDialog.tsx': { like: ['Delete queue entry'] },
+};
+
+test('every dialog is in one of these tests', () => {
+  const components = join(test.info().project.testDir, '../packages/client/src/components');
+  const found = readdirSync(components, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx'))
+    .map((file) => [file, readFileSync(join(components, file), 'utf8').match(/<Dialog\s/g)?.length ?? 0] as const)
+    .filter(([, dialogs]) => dialogs > 0);
+  expect(
+    Object.fromEntries(found),
+    'Open each new dialog in a test in this file, with `expectDialog`, then add it to `DIALOGS`',
+  ).toEqual(
+    Object.fromEntries(
+      Object.entries(DIALOGS).map(([file, { like = [], unlike = {} }]) => [
+        file,
+        like.length + Object.keys(unlike).length,
+      ]),
+    ),
+  );
+});
+
 test.describe('At a computer', () => {
   test('the dialogs of a meeting that is under way agree on their layout', async ({ page }) => {
     await createStartedMeeting(page);
@@ -154,6 +205,11 @@ test.describe('At a computer', () => {
     await expectDialog(entry.getByRole('button', { name: 'Actions for: An entry' }), dialog('Move An entry'), {
       wayOut: 'Cancel',
       check: () => expectFields(dialog('Move An entry'), [{ name: 'Position', label: true }]),
+    });
+
+    await entryAction(entry, 'Delete…');
+    await expectDialog(entry.getByRole('button', { name: 'Actions for: An entry' }), dialog('Delete queue entry'), {
+      wayOut: 'Cancel',
     });
 
     const advance = page.getByRole('button', { name: 'Conclude meeting' });
@@ -256,6 +312,24 @@ test.describe('At a computer', () => {
     const heights = (await fieldsOf(preferences)).map(({ height }) => height);
     expect(heights.length).toBeGreaterThanOrEqual(3);
     expect(new Set(heights)).toEqual(new Set([34]));
+  });
+
+  test('so does a poll request, opened again by whoever made it', async ({ browser, page }) => {
+    await createStartedMeeting(page);
+    const participant = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
+    try {
+      await goToQueueTab(participant.page);
+      const dialog = (name: string) => participant.page.getByRole('dialog', { name, exact: true });
+      await participant.page.getByRole('button', { name: 'Request poll' }).click();
+      await dialog('Request poll').getByRole('button', { name: 'Request poll' }).click();
+
+      const requests = participant.page.getByRole('region', { name: 'Poll requests' });
+      const edit = requests.getByRole('button', { name: 'Edit', exact: true });
+      await edit.click();
+      await expectDialog(edit, dialog('Edit poll request'), { wayOut: 'Cancel' });
+    } finally {
+      await participant.context.close();
+    }
   });
 
   test('so does New meeting, on the home page', async ({ page }) => {

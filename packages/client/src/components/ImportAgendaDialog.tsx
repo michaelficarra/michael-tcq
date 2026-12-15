@@ -28,13 +28,12 @@ import {
   requestImport,
   type AgendaReading,
 } from '../lib/agendaImport.js';
-import { primaryButton, textButton } from '../lib/buttonStyles.js';
 import { AGENDA_FULL } from '../lib/unavailable.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-import { ActionButton } from './ActionButton.js';
-import { Dialog } from './Dialog.js';
-import { DialogError } from './DialogError.js';
-import { DialogHeader } from './DialogHeader.js';
+import { ActionButton } from './ui/ActionButton.js';
+import { Dialog } from './ui/Dialog.js';
+import { DialogError } from './ui/DialogError.js';
+import { DialogHeader } from './ui/DialogHeader.js';
 
 /** The dialog's title, and its accessible name. */
 const TITLE = 'Import agenda';
@@ -206,10 +205,10 @@ function Choices({ entries, agenda, choices, onChoose, sentWith, error, summaryI
       <DialogError error={error} />
 
       <div className="flex justify-end gap-3">
-        <button type="button" onClick={onCancel} className={textButton}>
+        <ActionButton onClick={onCancel} look="text">
           Cancel
-        </button>
-        <ActionButton type="submit" unavailable={unavailable} className={primaryButton}>
+        </ActionButton>
+        <ActionButton type="submit" unavailable={unavailable} look="primary">
           {sentWith ? 'Adding…' : `Add ${countEntries(chosen)}`.trim()}
         </ActionButton>
       </div>

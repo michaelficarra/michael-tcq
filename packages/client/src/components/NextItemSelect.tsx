@@ -29,7 +29,7 @@ import {
   type Session,
 } from '@tcq/shared';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { neutralButton } from '../lib/buttonStyles.js';
+import { buttonClasses } from './ui/buttonStyles.js';
 import { placeName } from '../lib/moves.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
@@ -58,10 +58,7 @@ export function NextItemSelect({ meeting, chosen, onChoose }: NextItemSelectProp
   return (
     // Gives the button a line of its own, below whatever comes next.
     <div className="mt-2 flex">
-      <div
-        className={`${neutralButton} relative bg-white has-[>select:focus-visible]:focus-ring max-sm:py-2
-                    dark:bg-transparent`}
-      >
+      <div className={`${buttonClasses('neutral')} relative has-[>select:focus-visible]:focus-ring max-sm:py-2`}>
         <span aria-hidden="true">Change…</span>
         {/* Firefox gives its list the colours of the `<select>`, so it has some
             though it can't be seen. */}

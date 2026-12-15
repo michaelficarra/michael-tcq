@@ -10,13 +10,14 @@
  */
 
 import { QUEUE_ENTRY_LABELS, type QueueEntryType } from '@tcq/shared';
-import { DropdownMenuItems, type DropdownMenuEntry } from './DropdownMenu.js';
+import { DropdownMenuItems, type DropdownMenuEntry } from './ui/DropdownMenu.js';
 import { EntryTypeIcon } from './entryTypes.js';
 import { EllipsisHorizontalIcon } from './icons.js';
-import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
+import { MenuItem, MenuPanel, MenuSeparator } from './ui/Menu.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
-import { subheading } from '../lib/headingStyles.js';
+import { subheading } from './ui/headingStyles.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 interface QueueEntryMenuProps {
   /** The entry's topic as plain text, for the button's and menu's labels. */
@@ -63,14 +64,15 @@ export function QueueEntryMenu({
 
   return (
     <>
-      <button
+      <ActionButton
+        look="custom"
         {...buttonProps}
         aria-label={label}
         className="shrink-0 rounded-control p-1 text-stone-500 dark:text-stone-400 transition-colors cursor-pointer
                    hover:bg-stone-200/70 hover:text-title dark:hover:bg-stone-700"
       >
         <EllipsisHorizontalIcon className="h-5 w-5" />
-      </button>
+      </ActionButton>
       {open && (
         <MenuPanel menuProps={menuProps} label={label} className="min-w-48">
           {canEdit && (

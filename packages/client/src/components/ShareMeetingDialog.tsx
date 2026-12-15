@@ -6,14 +6,13 @@
 
 import { Fragment, type ReactNode } from 'react';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
-import { Dialog } from './Dialog.js';
-import { DialogHeader } from './DialogHeader.js';
-import { CopyButton } from './CopyButton.js';
+import { Dialog } from './ui/Dialog.js';
+import { DialogHeader } from './ui/DialogHeader.js';
+import { CopyButton } from './ui/CopyButton.js';
 import { QrCode } from './QrCode.js';
-import { subheading } from '../lib/headingStyles.js';
+import { subheading } from './ui/headingStyles.js';
 import { meetingUrl } from '../lib/meetingLink.js';
-import { primaryButton } from '../lib/buttonStyles.js';
-import { fieldSize } from '../lib/inputStyles.js';
+import { fieldSize } from './ui/inputStyles.js';
 
 interface ShareMeetingDialogProps {
   open: boolean;
@@ -71,7 +70,8 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
           // Above the button, the confirmation would cover the dialog's
           // close button.
           confirmationPlacement="below"
-          className={`${primaryButton} shrink-0`}
+          look="primary"
+          className="shrink-0"
         >
           Copy link
         </CopyButton>

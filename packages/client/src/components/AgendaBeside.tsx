@@ -27,7 +27,7 @@ import { currentAgendaItem, isAgendaItem, isSession, passedEntries, userKey } fr
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useContainment } from '../hooks/useContainment.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { sectionHeading } from '../lib/headingStyles.js';
+import { sectionHeading } from './ui/headingStyles.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
 import { currentRow } from '../lib/rowStyles.js';
@@ -41,6 +41,7 @@ import { NowChip } from './NowChip.js';
 import { SessionCapacityBar } from './SessionCapacityBar.js';
 import { SessionTime } from './SessionTime.js';
 import { UserBadge } from './UserBadge.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 /**
  * How far the list must be scrolled, in pixels, for Back to top to show: far
@@ -140,8 +141,8 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
         {/* Draws the list's focus ring, which the fade would cut short. */}
         <div className="relative flex min-h-0 flex-1 rounded-b-[calc(var(--radius-card)-1px)] has-[>.tcq-fade-end:focus-visible]:focus-ring has-[>.tcq-fade-end:focus-visible]:-outline-offset-2">
           {scrolled && (
-            <button
-              type="button"
+            <ActionButton
+              look="custom"
               onClick={backToTop}
               className="absolute top-2 left-1/2 z-10 inline-flex -translate-x-1/2 cursor-pointer items-center gap-1
                          rounded-full border border-stone-300 bg-white py-1 pr-3 pl-2 text-sm font-semibold
@@ -150,7 +151,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
             >
               <ChevronDownIcon className="size-4 rotate-180" />
               Back to top
-            </button>
+            </ActionButton>
           )}
           <div
             ref={scrollerRef}

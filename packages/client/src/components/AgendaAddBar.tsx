@@ -35,12 +35,11 @@ import { useTabDraft } from '../contexts/TabDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { requestImport, type AgendaReading } from '../lib/agendaImport.js';
-import { fieldSize, inputValidation, textField } from '../lib/inputStyles.js';
-import { ActionButton } from './ActionButton.js';
-import { DropdownMenu } from './DropdownMenu.js';
+import { fieldSize, inputValidation, textField } from './ui/inputStyles.js';
+import { ActionButton } from './ui/ActionButton.js';
+import { DropdownMenu } from './ui/DropdownMenu.js';
 import { ChevronDownIcon, DocumentTextIcon, LinkIcon, PlusIcon } from './icons.js';
 import { ImportAgendaDialog } from './ImportAgendaDialog.js';
-import { matchingField, primaryButton, textButton } from '../lib/buttonStyles.js';
 import { AGENDA_FULL } from '../lib/unavailable.js';
 
 interface AgendaAddBarProps {
@@ -165,13 +164,11 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
     >
       {appendFormOpen ? null : empty ? (
         <ActionButton
+          look="link"
           onClick={() => onAdd('session')}
           unavailable={fullReason}
           aria-label="Add session"
-          className="inline-flex items-center gap-1 text-sm font-medium text-teal-700 dark:text-teal-400
-                     not-aria-disabled:hover:text-teal-800 dark:not-aria-disabled:hover:text-teal-300
-                     not-aria-disabled:hover:underline contrast-underline cursor-pointer aria-disabled:cursor-not-allowed
-                     aria-disabled:opacity-50"
+          className="inline-flex items-center gap-1"
         >
           <PlusIcon className="w-4 h-4" />
           Session
@@ -184,7 +181,8 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
             unavailable={fullReason}
             // Raised while focused, so that its ring isn't painted over by
             // the ▾ beside it, which comes later.
-            className={`${primaryButton} rounded-r-none focus-visible:relative focus-visible:z-10`}
+            look="primary"
+            className="rounded-r-none focus-visible:relative focus-visible:z-10"
           >
             <PlusIcon className="w-4 h-4" />
             Add item
@@ -235,19 +233,18 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
             aria-label="Agenda markdown URL"
             className={`${textField} ${fieldSize} flex-1 min-w-[200px] ${inputValidation}`}
           />
-          <ActionButton type="submit" unavailable={importingReason} className={`${primaryButton} ${matchingField}`}>
+          <ActionButton type="submit" unavailable={importingReason} look="primary" size="field">
             {importing ? 'Reading…' : 'Import'}
           </ActionButton>
-          <button type="button" onClick={cancelUrlImport} className={textButton}>
+          <ActionButton onClick={cancelUrlImport} look="text">
             Cancel
-          </button>
+          </ActionButton>
           {hasSessions && (
             <label className="flex items-center gap-2 text-sm text-body w-full">
               <input
                 type="checkbox"
                 checked={importSlotIntoSessions}
                 onChange={(e) => setImportSlotIntoSessions(e.target.checked)}
-                className="rounded border-stone-300 dark:border-stone-600"
               />
               Slot into sessions with available capacity
             </label>
@@ -403,7 +400,7 @@ function StartOption({ icon, title, description, action, onClick, unavailable, e
     >
       <span
         aria-hidden="true"
-        className="mb-3 inline-flex size-9 items-center justify-center rounded-md border border-teal-200 bg-teal-50
+        className="mb-3 inline-flex size-9 items-center justify-center rounded-control border border-teal-200 bg-teal-50
                    text-teal-700 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-300"
       >
         {icon}
@@ -413,6 +410,7 @@ function StartOption({ icon, title, description, action, onClick, unavailable, e
         {description}
       </p>
       <ActionButton
+        look="custom"
         onClick={onClick}
         unavailable={unavailable}
         aria-describedby={descriptionId}

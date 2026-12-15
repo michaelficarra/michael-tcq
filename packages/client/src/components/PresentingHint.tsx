@@ -14,6 +14,7 @@ import { usePreferences } from '../contexts/PreferencesContext.js';
 import { TOUCH_ONLY_MEDIA_QUERY } from '../hooks/useDragHandles.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { PRESENT_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 /** How long the pill shows for, in ms, before it fades. */
 const SHOWN_MS = 5000;
@@ -67,13 +68,13 @@ export function PresentingHint({ onStop }: { onStop: () => void }) {
       {form === 'button' ? (
         // The same element however often the screen is touched: a tap on it is
         // itself a touch, and its click must find it still there.
-        <button
-          type="button"
+        <ActionButton
+          look="custom"
           onClick={onStop}
           className={`${PILL_CLASSES} min-h-11 cursor-pointer font-medium [--tcq-focus-ring:var(--color-teal-300)]`}
         >
           Stop presenting
-        </button>
+        </ActionButton>
       ) : (
         <p role="status" className={PILL_CLASSES}>
           Press{' '}

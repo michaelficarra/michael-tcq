@@ -15,16 +15,15 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useLastShown } from '../hooks/useLastShown.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
-import { primaryButton, textButton } from '../lib/buttonStyles.js';
 import { submitOnModifiedEnter } from '../lib/inlineForm.js';
-import { fieldSize, inputValidation, textField } from '../lib/inputStyles.js';
+import { fieldSize, inputValidation, textField } from './ui/inputStyles.js';
 import { fitsInOneMessage } from '../lib/messageSize.js';
 import { parseSavedQueue, QUEUE_TEXT_EXAMPLE, savedQueueAsText, type InvalidLine } from '../lib/queueText.js';
-import { ActionButton } from './ActionButton.js';
-import { Dialog } from './Dialog.js';
-import { DialogError } from './DialogError.js';
-import { DialogHeader } from './DialogHeader.js';
-import { Field } from './Field.js';
+import { ActionButton } from './ui/ActionButton.js';
+import { Dialog } from './ui/Dialog.js';
+import { DialogError } from './ui/DialogError.js';
+import { DialogHeader } from './ui/DialogHeader.js';
+import { Field } from './ui/Field.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 
 interface SavedQueueDialogProps {
@@ -155,10 +154,10 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
         )}
         <DialogError error={problem ?? error} />
         <div className="flex justify-end gap-3">
-          <button type="button" onClick={onClose} className={textButton}>
+          <ActionButton onClick={onClose} look="text">
             Cancel
-          </button>
-          <ActionButton type="submit" unavailable={disconnected} className={primaryButton}>
+          </ActionButton>
+          <ActionButton type="submit" unavailable={disconnected} look="primary">
             Save
           </ActionButton>
         </div>

@@ -29,9 +29,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefCall
 import type { Toast, ToastAction, ToastVariant } from '../contexts/ToastContext.js';
 import { Countdown, useCountdown, useCountdownHold } from '../hooks/useCountdown.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
-import { button } from '../lib/buttonStyles.js';
 import { CountdownBar } from './CountdownBar.js';
-import { KeyHint } from './KeyHint.js';
+import { KeyHint } from './ui/KeyHint.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 /** Vertical gap between stacked toasts, in px. */
 const STACK_GAP = 12;
@@ -221,15 +221,15 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
       <span className="min-w-0 flex-1 wrap-anywhere">{toast.message}</span>
       {toast.action && <ToastActionButton action={toast.action} />}
       {/* Declarative dismissal: the invoker hides its own containing popover. */}
-      <button
-        type="button"
+      <ActionButton
+        look="custom"
         popoverTarget={toast.id}
         popoverTargetAction="hide"
         className={`shrink-0 cursor-pointer ${toast.action ? '' : 'ml-2'} ${styles.close}`}
         aria-label="Dismiss notification"
       >
         ✕
-      </button>
+      </ActionButton>
       {toast.action && countdown && <CountdownBar countdown={countdown} paused={paused} className="bg-teal-400" />}
     </div>
   );
@@ -239,14 +239,15 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
 function ToastActionButton({ action }: { action: ToastAction }) {
   const shortcutProps = useKeyShortcutProps(action.shortcut ?? '');
   return (
-    <button
-      type="button"
+    <ActionButton
+      look="custom"
+      size="regular"
       onClick={action.onAction}
       {...(action.shortcut ? shortcutProps : {})}
-      className={`${button} shrink-0 border-current/60 hover:bg-white/10 contrast-more:border-current`}
+      className="shrink-0 border-current/60 hover:bg-white/10 contrast-more:border-current"
     >
       {action.label}
       {action.shortcut && <KeyHint shortcut={action.shortcut} />}
-    </button>
+    </ActionButton>
   );
 }

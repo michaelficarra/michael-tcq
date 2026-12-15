@@ -37,6 +37,7 @@ import { InlineMarkdown } from './InlineMarkdown.js';
 import { PointsOfOrderCard } from './PointsOfOrder.js';
 import { PresentedBottomLine, PresentedStage } from './PresentedStage.js';
 import { SessionTime } from './SessionTime.js';
+import { stageHeading } from './ui/headingStyles.js';
 
 export function PresentedAgenda() {
   const { meeting } = useMeetingState();
@@ -221,7 +222,7 @@ const SessionRow = memo(function SessionRow({ session, place, runTotal, isPast }
       // Padded rather than spaced apart, so that the list scrolls to it with the padding above.
       className="flex items-baseline gap-4 border-b border-stone-400 px-4 pt-3 pb-1.5 dark:border-stone-500"
     >
-      <span className="min-w-0 flex-1 text-lg font-bold tracking-wide text-label uppercase">
+      <span className={`min-w-0 flex-1 ${stageHeading}`}>
         <InlineMarkdown>{session.name}</InlineMarkdown>
       </span>
       <SessionTime runTotal={runTotal} capacity={session.capacity} isPast={isPast} className="shrink-0 text-lg" />

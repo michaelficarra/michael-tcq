@@ -12,12 +12,11 @@ import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import type { EntryMoves, MovePlace } from '../lib/moves.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-import { ActionButton } from './ActionButton.js';
-import { Dialog } from './Dialog.js';
-import { DialogHeader } from './DialogHeader.js';
-import { Field } from './Field.js';
-import { primaryButton, textButton } from '../lib/buttonStyles.js';
-import { selectSize } from '../lib/inputStyles.js';
+import { ActionButton } from './ui/ActionButton.js';
+import { Dialog } from './ui/Dialog.js';
+import { DialogHeader } from './ui/DialogHeader.js';
+import { Field } from './ui/Field.js';
+import { selectSize, textField } from './ui/inputStyles.js';
 
 interface MoveEntryDialogProps {
   /** The id of the entry being moved. The dialog is open while it is set and the entry can be moved. */
@@ -108,8 +107,7 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
       // Only without radio buttons is there room for a label above it.
       aria-label={labelled ? undefined : 'Position'}
       aria-describedby={note && noteId}
-      className={`${selectSize} w-full rounded-control border border-field bg-field text-sm
-                  dark:text-stone-100`}
+      className={`${textField} ${selectSize} w-full`}
     >
       <PlaceOptions places={places} />
     </select>
@@ -168,16 +166,16 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
           <p
             id={noteId}
             aria-live="polite"
-            className={`mt-2 min-h-5 text-[0.8125rem]/5 font-semibold ${note?.className ?? ''}`}
+            className={`mt-2 min-h-5 text-caption font-semibold ${note?.className ?? ''}`}
           >
             {note?.text}
           </p>
         )}
         <div className="flex justify-end gap-3 mt-4">
-          <button type="button" onClick={onClose} className={textButton}>
+          <ActionButton onClick={onClose} look="text">
             Cancel
-          </button>
-          <ActionButton type="submit" unavailable={disconnected ?? holdReason} className={primaryButton}>
+          </ActionButton>
+          <ActionButton type="submit" unavailable={disconnected ?? holdReason} look="primary">
             Move
           </ActionButton>
         </div>

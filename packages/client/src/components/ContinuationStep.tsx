@@ -11,7 +11,6 @@ import { useId, type FormEvent } from 'react';
 import { currentAgendaItem, type MeetingState } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { agendaStepConfirmLabel } from '../lib/agendaStepLabel.js';
-import { primaryButton, textButton } from '../lib/buttonStyles.js';
 import { useCoarseNow } from '../lib/clock.js';
 import {
   nextStep,
@@ -20,9 +19,9 @@ import {
   type ContinuationPlace,
 } from '../lib/continuation.js';
 import { submitOnModifiedEnter } from '../lib/inlineForm.js';
-import { ActionButton } from './ActionButton.js';
-import { DialogError } from './DialogError.js';
-import { DialogHeader } from './DialogHeader.js';
+import { ActionButton } from './ui/ActionButton.js';
+import { DialogError } from './ui/DialogError.js';
+import { DialogHeader } from './ui/DialogHeader.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { MinutesField } from './MinutesField.js';
 import { SessionTime } from './SessionTime.js';
@@ -148,14 +147,14 @@ export function ContinuationStep({
       <DialogError error={error} />
 
       <div className="flex justify-end gap-3">
-        <button type="button" onClick={onBack} className={textButton}>
+        <ActionButton onClick={onBack} look="text">
           Back
-        </button>
+        </ActionButton>
         <ActionButton
           type="submit"
           unavailable={disconnected ?? unavailable}
           aria-describedby={pauses ? `${summaryId} ${pauseNoteId}` : summaryId}
-          className={primaryButton}
+          look="primary"
         >
           {agendaStepConfirmLabel(starting, pauses)}
         </ActionButton>

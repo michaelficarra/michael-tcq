@@ -62,12 +62,12 @@ import {
   splitEomMarker,
 } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { EomPill } from './EomPill.js';
 import { ENTRY_TYPE_STYLES } from './entryTypes.js';
 import { ChartBarIcon, ChevronDownIcon, FlagIcon, LockClosedIcon, StarIcon } from './icons.js';
-import { KeyHint } from './KeyHint.js';
-import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
+import { KeyHint } from './ui/KeyHint.js';
+import { MenuItem, MenuPanel, MenuSeparator } from './ui/Menu.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
@@ -75,41 +75,30 @@ import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { ADDABLE_EMOJI, type AddableType } from '../lib/addable.js';
-import { barIconButton, button, inBar } from '../lib/buttonStyles.js';
 import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
 import { entryTitle } from '../lib/entryTitle.js';
 import { POINT_OF_ORDER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-
-/** The colours of the neutral buttons in the row: the common entry types, Saved, and Request poll. */
-const NEUTRAL_COLOURS = `border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 text-label
-  not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800
-  contrast-more:not-aria-disabled:hover:bg-stone-100`;
-
-/** The colours of Point of Order. */
-const POINT_OF_ORDER_COLOURS = `border-red-300 dark:border-red-800
-  bg-white dark:bg-stone-900 text-red-700 dark:text-red-400
-  not-aria-disabled:hover:bg-red-50 dark:not-aria-disabled:hover:bg-red-950`;
 
 /**
  * Every labelled button in the row: an icon in its tile, with less room around
  * it than a label has, then a label. It neither shrinks nor wraps, so that a
  * row too narrow for its buttons overflows, which `useStepsToFit` looks for.
  */
-const LABELLED_BUTTON = `${button} ${inBar} shrink-0 pl-1 pr-2`;
+const LABELLED_BUTTON = 'shrink-0 pl-1 pr-2';
 
 /**
  * A labelled button in the compact row. Each starts as wide as its content and
  * shares out any room left over. Whether it may also give up width, its label
  * truncating, depends on the row (see `mayShrink`).
  */
-const COMPACT_LABELLED_BUTTON = `${button} ${inBar} grow justify-start pl-1 pr-1.5 max-sm:gap-1`;
+const COMPACT_LABELLED_BUTTON = 'grow justify-start pl-1 pr-1.5 max-sm:gap-1';
 
 /** The tile an icon sits in at the start of a labelled button. */
-const ICON_TILE_CLASSES = 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded';
+const ICON_TILE_CLASSES = 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-chip';
 
 /** The smaller tile of the compact row. */
-const COMPACT_ICON_TILE_CLASSES = 'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded';
+const COMPACT_ICON_TILE_CLASSES = 'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-chip';
 
 /**
  * The short forms of the entry types' labels: each the word of its type's
@@ -387,10 +376,11 @@ function EntryTypeButton({
   if (short && !(type in SHORT_LABELS)) {
     return (
       <ActionButton
+        look="neutral"
+        size="bar-icon"
         {...button}
         // With no label showing, a tooltip with nothing else to say names the button.
         title={title ?? label}
-        className={`${barIconButton} ${NEUTRAL_COLOURS}`}
       >
         <Icon className={`h-4 w-4 ${text}`} />
       </ActionButton>
@@ -399,9 +389,11 @@ function EntryTypeButton({
 
   return (
     <ActionButton
+      look="neutral"
+      size="bar"
       {...button}
       title={title}
-      className={`${compact ? `${COMPACT_LABELLED_BUTTON} ${mayShrink ? 'min-w-0' : 'shrink-0'}` : LABELLED_BUTTON} ${NEUTRAL_COLOURS}`}
+      className={compact ? `${COMPACT_LABELLED_BUTTON} ${mayShrink ? 'min-w-0' : 'shrink-0'}` : LABELLED_BUTTON}
     >
       <span aria-hidden="true" className={`${compact ? COMPACT_ICON_TILE_CLASSES : ICON_TILE_CLASSES} ${tile} ${text}`}>
         <Icon className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
@@ -427,6 +419,8 @@ function PointOfOrderButton({ onRaise, unavailable, iconOnly, keyHint }: PointOf
   const keyShortcutProps = useKeyShortcutProps(POINT_OF_ORDER_SHORTCUT_KEY);
   return (
     <ActionButton
+      look="urgent"
+      size={iconOnly ? 'bar-icon' : 'bar'}
       unavailable={unavailable}
       // The second click of a double click comes before the first has been
       // answered, and would be refused.
@@ -436,7 +430,7 @@ function PointOfOrderButton({ onRaise, unavailable, iconOnly, keyHint }: PointOf
       aria-label={POINT_OF_ORDER_LABEL}
       title={iconOnly ? POINT_OF_ORDER_LABEL : undefined}
       {...keyShortcutProps}
-      className={`ml-auto ${iconOnly ? barIconButton : LABELLED_BUTTON} ${POINT_OF_ORDER_COLOURS}`}
+      className={`ml-auto ${iconOnly ? '' : LABELLED_BUTTON}`}
     >
       {iconOnly ? (
         <FlagIcon className="h-4 w-4" />
@@ -465,11 +459,13 @@ interface RequestPollButtonProps {
 function RequestPollButton({ onClick, unavailable, iconOnly }: RequestPollButtonProps) {
   return (
     <ActionButton
+      look="neutral"
+      size={iconOnly ? 'bar-icon' : 'bar'}
       onClick={onClick}
       unavailable={unavailable}
       aria-label="Request poll"
       title={iconOnly ? 'Request poll' : undefined}
-      className={`${iconOnly ? barIconButton : LABELLED_BUTTON} ${NEUTRAL_COLOURS}`}
+      className={iconOnly ? undefined : LABELLED_BUTTON}
     >
       {iconOnly ? (
         <ChartBarIcon className="h-4 w-4 text-teal-700 dark:text-teal-300" />
@@ -520,12 +516,14 @@ function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly }: Save
   return (
     <>
       <ActionButton
+        look="neutral"
+        size={iconOnly ? 'bar-icon' : 'bar'}
         {...buttonProps}
         unavailable={unavailable}
         aria-label="Saved topics"
         title={iconOnly ? 'Saved topics' : undefined}
         // A meta control rather than an entry type, so its icon is neutral.
-        className={`${iconOnly ? barIconButton : LABELLED_BUTTON} ${NEUTRAL_COLOURS}`}
+        className={iconOnly ? undefined : LABELLED_BUTTON}
       >
         {iconOnly ? (
           <StarIcon className="h-4 w-4 text-body" />

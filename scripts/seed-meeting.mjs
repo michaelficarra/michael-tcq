@@ -216,7 +216,7 @@ const sessionCount = randRange(2, 6);
 const queueCount = randRange(6, 15);
 
 console.log(
-  `Seeding meeting with ${agendaCount} agenda items, ${sessionCount} sessions, ` + `and ${queueCount} queue topics`,
+  `Seeding meeting with ${agendaCount} agenda items, ${sessionCount + 1} sessions, and ${queueCount} queue topics`,
 );
 
 // --- Pool of plausible agenda topics --------------------------------------
@@ -290,6 +290,23 @@ const agendaPool = [
   { name: 'Summary of decisions and action items', duration: 10 },
   { name: 'Process document updates and closing' },
 ];
+
+// Entries that are awkward to lay out, which every seeded meeting has, so that
+// whoever changes how the agenda or a dialog looks comes across them. They are
+// the second and third items, and so are soon named in the Next agenda item
+// dialog, while the last session has no items.
+const awkwardAgenda = [
+  { name: 'Open discussion', duration: 15, presenterCount: 0 },
+  {
+    name:
+      'Normative: make `Intl.DateTimeFormat.prototype.formatRangeToParts` and `Temporal.ZonedDateTime.prototype' +
+      '.toLocaleString` agree on the order in which they read their options, on what they do with a time zone that is ' +
+      'given twice, and on the error that they throw for a calendar that the locale doesn’t have',
+    duration: 30,
+    presenterCount: 3,
+  },
+];
+const emptySession = { name: 'Overflow, if needed', capacity: 60 };
 
 // --- Pool of plausible queue items (all new topics) -----------------------
 
@@ -391,7 +408,8 @@ const sessionPool = [
 
 // Select random subsets. Sessions are NOT shuffled — keeping their pool
 // order preserves the Day 1/2/3 sequencing.
-const selectedAgenda = shuffle([...agendaPool]).slice(0, agendaCount);
+const selectedAgenda = shuffle([...agendaPool]).slice(0, agendaCount - awkwardAgenda.length);
+selectedAgenda.splice(1, 0, ...awkwardAgenda);
 const selectedSessions = sessionPool.slice(0, sessionCount);
 const selectedQueue = shuffle([...queuePool]).slice(0, queueCount);
 
@@ -424,12 +442,14 @@ await chair.act(
   'agenda:epilogueSet',
 );
 
-// Most agenda items have one presenter; some have two or three to
-// exercise the multi-presenter data model.
-const itemIds = [];
-for (const { name, duration } of selectedAgenda) {
+/** Most agenda items have one presenter; some have two or three to exercise the multi-presenter data model. */
+function choosePresenterCount() {
   const r = Math.random();
-  const presenterCount = r < 0.1 ? 3 : r < 0.3 ? 2 : 1;
+  return r < 0.1 ? 3 : r < 0.3 ? 2 : 1;
+}
+
+const itemIds = [];
+for (const { name, duration, presenterCount = choosePresenterCount() } of selectedAgenda) {
   const presenters = shuffle([...PEOPLE])
     .slice(0, presenterCount)
     .map((handle) => ({ handle }));
@@ -444,6 +464,7 @@ for (const [i, { name, capacity }] of selectedSessions.entries()) {
   const afterId = itemsBefore === 0 ? null : itemIds[itemsBefore - 1];
   await chair.act('session:add', { name, capacity, afterId }, 'agenda:added');
 }
+await chair.act('session:add', { ...emptySession, afterId: itemIds.at(-1) }, 'agenda:added');
 
 // Start the meeting, on the first item.
 await chair.act('meeting:nextAgendaItem', { currentAgendaItemId: null }, 'agenda:advanced');

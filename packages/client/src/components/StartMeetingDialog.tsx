@@ -17,12 +17,11 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useLastShown } from '../hooks/useLastShown.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { primaryButton, textButton } from '../lib/buttonStyles.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { AgendaStepSummary, SummaryItem, SummaryRow } from './AgendaStepSummary.js';
-import { Dialog } from './Dialog.js';
-import { DialogError } from './DialogError.js';
-import { DialogHeader } from './DialogHeader.js';
+import { Dialog } from './ui/Dialog.js';
+import { DialogError } from './ui/DialogError.js';
+import { DialogHeader } from './ui/DialogHeader.js';
 
 interface StartMeetingDialogProps {
   /** Whether the dialog is open, which it can be only while the meeting has yet to start and has an item to start on. */
@@ -63,15 +62,15 @@ export function StartMeetingDialog({ open, onClose }: StartMeetingDialogProps) {
           </div>
           <DialogError error={error} />
           <div className="flex justify-end gap-3">
-            <button type="button" onClick={onClose} className={textButton}>
+            <ActionButton onClick={onClose} look="text">
               Cancel
-            </button>
+            </ActionButton>
             <ActionButton
               // That no item is current goes along as a precondition, so that the
               // server refuses if another chair has started the meeting first.
               onClick={() => submit('meeting:nextAgendaItem', { currentAgendaItemId: null }, onClose)}
               unavailable={disconnected}
-              className={primaryButton}
+              look="primary"
             >
               Start meeting
             </ActionButton>

@@ -8,9 +8,10 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../contexts/ToastContext.js';
 import { usePolled } from '../hooks/usePolled.js';
-import { sectionHeading } from '../lib/headingStyles.js';
+import { sectionHeading } from './ui/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
-import { ConfirmDialog } from './ConfirmDialog.js';
+import { ConfirmDialog } from './ui/ConfirmDialog.js';
+import { ActionButton } from './ui/ActionButton.js';
 
 interface MeetingInfo {
   id: string;
@@ -135,21 +136,13 @@ export function AdminPanel() {
                     </td>
                     <td className="px-4 py-2 text-right">
                       {isDeleted ? (
-                        <button
-                          onClick={() => setDeleted(m.id, false)}
-                          className="text-xs text-body hover:text-teal-700 dark:hover:text-teal-400
-                                     transition-colors cursor-pointer"
-                        >
+                        <ActionButton look="text" size="small" onClick={() => setDeleted(m.id, false)}>
                           Restore
-                        </button>
+                        </ActionButton>
                       ) : (
-                        <button
-                          onClick={() => setDeleteConfirm(m.id)}
-                          className="text-xs text-body hover:text-red-700 dark:hover:text-red-400
-                                     transition-colors cursor-pointer"
-                        >
+                        <ActionButton look="text-danger" size="small" onClick={() => setDeleteConfirm(m.id)}>
                           Delete
-                        </button>
+                        </ActionButton>
                       )}
                     </td>
                   </tr>
@@ -171,7 +164,7 @@ export function AdminPanel() {
           </>
         }
         confirmLabel="Delete"
-        confirmVariant="red"
+        confirmLook="danger"
         onCancel={() => setDeleteConfirm(null)}
         onConfirm={() => deleteConfirm !== null && handleDelete(deleteConfirm)}
       />

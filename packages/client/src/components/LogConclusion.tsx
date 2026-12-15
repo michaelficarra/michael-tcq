@@ -16,7 +16,7 @@ import { useSubmission } from '../hooks/useSubmission.js';
 import { CONCLUSION_CHANGE_LABELS, conclusionHistory } from '../lib/logSections.js';
 import { isSameDay } from '../lib/timeFormat.js';
 import { nameIn } from '../lib/userNames.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { ClockTime } from './ClockTime.js';
 import { ConclusionField } from './ConclusionField.js';
 import { EditorForm } from './EditorForm.js';
@@ -30,9 +30,7 @@ const CALLOUT =
 const MUTED = 'text-xs text-body';
 
 /** The callout's small text buttons, which presentation mode hides, and paper leaves out. */
-const CONTROL =
-  'presentation-hidden shrink-0 cursor-pointer text-xs font-medium text-teal-700 not-aria-disabled:hover:text-teal-800 ' +
-  'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:text-teal-400 dark:not-aria-disabled:hover:text-teal-300 contrast-underline';
+const CONTROL = { look: 'link', size: 'small', className: 'presentation-hidden shrink-0' } as const;
 
 interface LogConclusionProps {
   /** Every version of the conclusion, oldest first (see `ConclusionVersion`). */
@@ -142,12 +140,12 @@ interface EditButtonProps {
 function EditButton({ ref, label, headingId, autoFocus, onClick }: EditButtonProps) {
   return (
     <ActionButton
+      {...CONTROL}
       ref={ref}
       unavailable={useDisconnectedReason()}
       onClick={onClick}
       autoFocus={autoFocus}
       aria-describedby={headingId}
-      className={CONTROL}
     >
       {label}
     </ActionButton>
@@ -172,16 +170,15 @@ function EarlierVersions({ versions, itemEnd, users, headingId, children }: Earl
   return (
     <>
       {versions.length > 0 && (
-        <button
-          type="button"
+        <ActionButton
+          {...CONTROL}
           onClick={() => setOpen(!open)}
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           aria-describedby={headingId}
-          className={CONTROL}
         >
           {open ? 'Hide' : 'Show'} {what}
-        </button>
+        </ActionButton>
       )}
       {children}
       {open && versions.length > 0 && (

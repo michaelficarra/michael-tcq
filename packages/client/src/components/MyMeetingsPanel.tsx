@@ -18,8 +18,8 @@ import { Link } from 'react-router-dom';
 import { userKey, type MeetingStatus, type MyMeetingSummary } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { usePolled } from '../hooks/usePolled.js';
-import { neutralButton, primaryButton } from '../lib/buttonStyles.js';
-import { sectionHeading } from '../lib/headingStyles.js';
+import { buttonClasses } from './ui/buttonStyles.js';
+import { sectionHeading } from './ui/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
@@ -216,9 +216,8 @@ function QuietMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
  * row.
  */
 function RejoinButton({ live, className = '' }: { live: boolean; className?: string }) {
-  const look = live ? primaryButton : `${neutralButton} bg-white dark:bg-stone-900`;
   return (
-    <span aria-hidden="true" className={`shrink-0 ${look} ${className}`}>
+    <span aria-hidden="true" className={`${buttonClasses(live ? 'primary' : 'neutral')} shrink-0 ${className}`}>
       Rejoin
     </span>
   );

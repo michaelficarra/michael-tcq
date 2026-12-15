@@ -55,7 +55,7 @@ import { agendaStepLabel } from '../lib/agendaStepLabel.js';
 import type { ContinuationDraft } from '../lib/continuation.js';
 import { queueAsText } from '../lib/queueText.js';
 import { MEETING_JUST_PAUSED, QUEUE_JUST_CHANGED } from '../lib/unavailable.js';
-import { Dialog } from './Dialog.js';
+import { Dialog } from './ui/Dialog.js';
 import { AdvanceAgendaConfirm } from './AdvanceAgendaConfirm.js';
 import { ChairDock, type ChairAdvance } from './ChairDock.js';
 import { PollBar } from './PollSummary.js';

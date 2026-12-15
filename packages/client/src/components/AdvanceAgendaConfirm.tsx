@@ -73,25 +73,24 @@ import {
   withItemNext,
   type ContinuationDraft,
 } from '../lib/continuation.js';
-import { fieldLabel, fieldSize, textField } from '../lib/inputStyles.js';
+import { fieldLabel, fieldSize, textField } from './ui/inputStyles.js';
 import { parseMinutes } from '../lib/minutes.js';
 import { pollResultsAsText } from '../lib/poll.js';
 import { queueAsText } from '../lib/queueText.js';
 import { AGENDA_FULL } from '../lib/unavailable.js';
 import { localiseDateTimes, plainDisplayText } from '../lib/zonedDateTime.js';
-import { ActionButton } from './ActionButton.js';
+import { ActionButton } from './ui/ActionButton.js';
 import { AgendaStepSummary, SummaryItem, SummaryName, SummaryRow } from './AgendaStepSummary.js';
 import { ClockTime } from './ClockTime.js';
 import { ConclusionSheet } from './ConclusionSheet.js';
 import { ContinuationStep } from './ContinuationStep.js';
-import { CopyButton } from './CopyButton.js';
-import { DialogError } from './DialogError.js';
-import { DialogHeader } from './DialogHeader.js';
-import { Field } from './Field.js';
+import { CopyButton } from './ui/CopyButton.js';
+import { DialogError } from './ui/DialogError.js';
+import { DialogHeader } from './ui/DialogHeader.js';
+import { Field } from './ui/Field.js';
 import { ChartBarIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { NextItemSelect } from './NextItemSelect.js';
-import { noticeButton, outlineButton, primaryButton, textButton } from '../lib/buttonStyles.js';
 
 interface AdvanceAgendaConfirmProps {
   /** The meeting, on the item that confirming finishes. */
@@ -297,15 +296,16 @@ export function AdvanceAgendaConfirm({
       <DialogError error={error} />
 
       <div className="flex flex-wrap gap-3 justify-end">
-        <button type="button" onClick={onCancel} className={textButton}>
+        <ActionButton onClick={onCancel} look="text">
           Cancel
-        </button>
+        </ActionButton>
         {/* A phone has no room for it beside the others. */}
         {place && (
           <ActionButton
             onClick={addContinuation}
             unavailable={cannotContinue}
-            className={`${outlineButton} max-sm:order-first max-sm:basis-full`}
+            look="outline"
+            className="max-sm:order-first max-sm:basis-full"
           >
             Add continuation…
           </ActionButton>
@@ -315,7 +315,7 @@ export function AdvanceAgendaConfirm({
           onClick={() => onConfirm(nextChoice)}
           unavailable={disconnected}
           aria-describedby={consequenceIds.join(' ') || undefined}
-          className={primaryButton}
+          look="primary"
         >
           {agendaStepConfirmLabel(starting, pauses)}
         </ActionButton>
@@ -368,8 +368,8 @@ function WrittenConclusion({ conclusion, draftKeptFrom, onWrite }: WrittenConclu
           </p>
         </div>
       )}
-      <button
-        type="button"
+      <ActionButton
+        look="custom"
         onClick={onWrite}
         aria-labelledby={actionId}
         aria-describedby={written && draftKeptFrom !== null ? `${draftNoteId} ${laterNoteId}` : laterNoteId}
@@ -389,7 +389,7 @@ function WrittenConclusion({ conclusion, draftKeptFrom, onWrite }: WrittenConclu
         <span id={laterNoteId} className="text-body">
           or later, in the Log
         </span>
-      </button>
+      </ActionButton>
     </div>
   );
 }
@@ -420,7 +420,7 @@ function Consequence({ id, icon, children, getCopyText, copyLabel }: Consequence
       <div id={id} className="min-w-0 flex-1 wrap-break-word">
         {children}
       </div>
-      <CopyButton getText={getCopyText} className={noticeButton}>
+      <CopyButton getText={getCopyText} look="notice" size="small">
         {copyLabel}
       </CopyButton>
     </div>

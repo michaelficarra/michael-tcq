@@ -70,7 +70,7 @@ import type { AddableType } from '../lib/addable.js';
 import { finishedItemIds } from '../lib/logSections.js';
 import { focusPanel, type Tab } from '../lib/meetingTabs.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
-import { Dialog } from './Dialog.js';
+import { Dialog } from './ui/Dialog.js';
 import { AgendaPanel } from './AgendaPanel.js';
 import { FormSheetProvider } from './FormSheet.js';
 import { HelpPanel } from './HelpPanel.js';

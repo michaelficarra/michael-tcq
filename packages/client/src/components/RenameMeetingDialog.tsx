@@ -10,13 +10,12 @@ import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
-import { fieldSize, textField } from '../lib/inputStyles.js';
-import { ActionButton } from './ActionButton.js';
-import { Dialog } from './Dialog.js';
-import { DialogHeader } from './DialogHeader.js';
-import { DialogError } from './DialogError.js';
-import { Field } from './Field.js';
-import { primaryButton, textButton } from '../lib/buttonStyles.js';
+import { fieldSize, textField } from './ui/inputStyles.js';
+import { ActionButton } from './ui/ActionButton.js';
+import { Dialog } from './ui/Dialog.js';
+import { DialogHeader } from './ui/DialogHeader.js';
+import { DialogError } from './ui/DialogError.js';
+import { Field } from './ui/Field.js';
 
 interface RenameMeetingDialogProps {
   open: boolean;
@@ -71,10 +70,10 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onClose }: 
         </Field>
         <DialogError error={error} />
         <div className="flex gap-3 justify-end">
-          <button type="button" onClick={onClose} className={textButton}>
+          <ActionButton onClick={onClose} look="text">
             Cancel
-          </button>
-          <ActionButton type="submit" unavailable={disconnected} className={primaryButton}>
+          </ActionButton>
+          <ActionButton type="submit" unavailable={disconnected} look="primary">
             Save
           </ActionButton>
         </div>
