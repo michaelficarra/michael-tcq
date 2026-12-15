@@ -5,16 +5,17 @@
  * closes once the server accepts the title.
  */
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
-import { textField } from '../lib/inputStyles.js';
+import { fieldSize, textField } from '../lib/inputStyles.js';
 import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { DialogHeader } from './DialogHeader.js';
 import { DialogError } from './DialogError.js';
+import { Field } from './Field.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
 
 interface RenameMeetingDialogProps {
@@ -29,7 +30,6 @@ interface RenameMeetingDialogProps {
 export function RenameMeetingDialog({ open, meetingId, currentTitle, onClose }: RenameMeetingDialogProps) {
   const { submit, error } = useSubmission({ open, inDialog: true });
   const disconnected = useDisconnectedReason('save this');
-  const inputId = useId();
 
   // Each opening starts from the meeting's current title, not from whatever
   // was typed last time, since another chair may have renamed the meeting in
@@ -51,24 +51,24 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onClose }: 
           submit('meeting:setTitle', { title: draft.trim() }, onClose);
         }}
       >
-        <DialogHeader title="Rename meeting" onClose={onClose} focusTitle={false} className="mb-3" />
-        <label htmlFor={inputId} className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">
-          Meeting title
-        </label>
-        <input
-          id={inputId}
-          ref={dialogAutoFocus}
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          maxLength={MAX_MEETING_TITLE_LENGTH}
-          // Firefox would otherwise offer past titles in a dropdown that
-          // covers the buttons below, swallowing a click meant for them.
-          autoComplete="off"
-          placeholder={meetingId}
-          className={`${textField} w-full px-3 py-2`}
-        />
-        <p className="mt-1 mb-4 text-xs text-stone-500 dark:text-stone-400">Leave empty to use the meeting ID.</p>
+        <DialogHeader title="Rename meeting" focusTitle={false} />
+        <Field label="Meeting title" hint="Leave empty to use the meeting ID.">
+          {(field) => (
+            <input
+              {...field}
+              ref={dialogAutoFocus}
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              maxLength={MAX_MEETING_TITLE_LENGTH}
+              // Firefox would otherwise offer past titles in a dropdown that
+              // covers the buttons below, swallowing a click meant for them.
+              autoComplete="off"
+              placeholder={meetingId}
+              className={`${textField} ${fieldSize} w-full`}
+            />
+          )}
+        </Field>
         <DialogError error={error} />
         <div className="flex gap-3 justify-end">
           <button type="button" onClick={onClose} className={textButton}>

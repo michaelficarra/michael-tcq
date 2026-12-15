@@ -10,7 +10,7 @@ import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { menuButtonIn, useReturnFocus } from '../hooks/useReturnFocus.js';
 import { useSubmission, type Submission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
-import { phoneField, textField } from '../lib/inputStyles.js';
+import { fieldSize, textField } from '../lib/inputStyles.js';
 import { ActionButton } from './ActionButton.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { EditorForm } from './EditorForm.js';
@@ -269,7 +269,7 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
           aria-label={ariaLabel}
           // In the sheet, it grows with its text, where the browser can do that
           // by itself, and gives up height to keep the buttons in view.
-          className={`${textField} ${phoneField} px-2 py-1 w-full min-h-[6rem] font-mono max-sm:field-sizing-content
+          className={`${textField} ${fieldSize} w-full min-h-[6rem] font-mono max-sm:field-sizing-content
                       max-sm:resize-none`}
         />
         {conflict && inSheet && (

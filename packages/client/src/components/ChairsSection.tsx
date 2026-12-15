@@ -8,21 +8,22 @@
  * which keeps destructive controls out of the agenda itself.
  */
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import type { User, UserKey } from '@tcq/shared';
 import { MAX_CHAIRS, userKey } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { sectionHeading } from '../lib/headingStyles.js';
-import { textField } from '../lib/inputStyles.js';
+import { fieldSize, textField } from '../lib/inputStyles.js';
 import { spacing } from '../lib/spacing.js';
 import { nameIn } from '../lib/userNames.js';
 import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
+import { DialogHeader } from './DialogHeader.js';
 import { AvatarStack } from './AvatarStack.js';
+import { Field } from './Field.js';
 import { RemoveButton } from './RemoveButton.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
@@ -94,7 +95,6 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
   const { user, isAdmin } = useAuth();
   const socket = useSocket();
   const disconnected = useDisconnectedReason();
-  const reasonId = useId();
   // The chair whose removal awaits confirmation.
   const [confirming, setConfirming] = useState<UserKey | null>(null);
 
@@ -117,9 +117,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
 
   return (
     <Dialog open={open} onClose={onClose} label="Chairs" size="md">
-      <h2 {...dialogTitleFocus} className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4 outline-none">
-        Chairs
-      </h2>
+      <DialogHeader title="Chairs" />
       <ul className="mb-5 divide-y divide-stone-100 dark:divide-stone-800">
         {meeting.chairIds.map((chairId) => {
           const chair = meeting.users[chairId];
@@ -167,27 +165,25 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
         })}
       </ul>
 
-      <p className="text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">Add a chair</p>
-      <UserCombobox
-        mode="single"
-        meetingId={meeting.id}
-        placeholder="username"
-        ariaLabel="New chair username"
-        onCommit={add}
-        disabled={chairsFull}
-        // Not disabled, which would take the focus from whoever is typing.
-        held={disconnected !== undefined}
-        describedBy={addUnavailable && reasonId}
-        wrapperClassName="w-full"
-        inputClassName={`${textField} w-full px-2 py-1 disabled:opacity-50`}
-      />
-      {addUnavailable && (
-        <p id={reasonId} className="text-xs text-stone-600 dark:text-stone-300 mt-1">
-          {addUnavailable}
-        </p>
-      )}
+      <Field label="Add a chair" hint={addUnavailable}>
+        {({ id, 'aria-describedby': describedBy }) => (
+          <UserCombobox
+            mode="single"
+            id={id}
+            meetingId={meeting.id}
+            placeholder="username"
+            onCommit={add}
+            disabled={chairsFull}
+            // Not disabled, which would take the focus from whoever is typing.
+            held={disconnected !== undefined}
+            describedBy={describedBy}
+            wrapperClassName="w-full"
+            inputClassName={`${textField} ${fieldSize} w-full disabled:opacity-50`}
+          />
+        )}
+      </Field>
 
-      <div className="flex justify-end mt-5">
+      <div className="flex justify-end">
         <button type="button" onClick={onClose} className={`${primaryButton} px-4 py-1.5`}>
           Done
         </button>

@@ -408,7 +408,7 @@ describe('without a connection', () => {
   it('keeps a new chair’s name, and the focus in its field, to add later', () => {
     const { emit, setConnected } = renderScene({ tab: 'agenda' });
     fireEvent.click(button('Manage chairs'));
-    const field = screen.getByRole('combobox', { name: 'New chair username' });
+    const field = screen.getByRole('combobox', { name: 'Add a chair' });
     act(() => field.focus());
     fireEvent.change(field, { target: { value: 'carol' } });
     setConnected(false);

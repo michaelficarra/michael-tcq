@@ -38,7 +38,7 @@ import {
 } from 'react';
 import { normaliseGithubUsername, userDisplayName, userKey, MAX_USER_HANDLE_LENGTH } from '@tcq/shared';
 import type { DirectorySuggestion, User, UserSelection } from '@tcq/shared';
-import { phoneField } from '../lib/inputStyles.js';
+import { fieldSize } from '../lib/inputStyles.js';
 import { isComposing } from '../lib/typing.js';
 import { RemoveButton } from './RemoveButton.js';
 import { UserAvatar } from './UserBadge.js';
@@ -127,11 +127,13 @@ interface CommonProps {
   meetingId?: string;
   /** Placeholder text for the input. */
   placeholder?: string;
-  /** ARIA label for the input. */
+  /** ARIA label for the input, unless it has a visible one (see `SingleProps.id`). */
   ariaLabel?: string;
 }
 
 interface SingleProps extends CommonProps {
+  /** The input's ID, for a label that it has elsewhere. */
+  id?: string;
   mode: 'single';
   /** Initial input text. Display-only — never a committed selection. */
   initialValue?: string;
@@ -354,6 +356,7 @@ function useSuggestionInput({
 // -- Single-select variant -----------------------------------------------
 
 function SingleCombobox({
+  id,
   meetingId,
   placeholder,
   inputClassName,
@@ -391,6 +394,7 @@ function SingleCombobox({
     <div className={`relative inline-block ${wrapperClassName ?? ''}`}>
       <input
         ref={inputRef}
+        id={id}
         {...inputProps}
         onKeyDown={(e) => {
           inputProps.onKeyDown(e);
@@ -456,8 +460,8 @@ function MultiCombobox({
       <div
         ref={anchorRef}
         className={`flex flex-wrap items-center gap-1 border border-field rounded-control
-                    px-2 py-1 dark:bg-stone-700 contrast-more:dark:bg-stone-900 has-[input:focus-visible]:focus-ring
-                    ${phoneField}`}
+                    dark:bg-stone-700 contrast-more:dark:bg-stone-900 has-[input:focus-visible]:focus-ring
+                    ${fieldSize}`}
       >
         {values.map((v, i) => {
           // A picked `{user}` prefers the handle for display. A free-text

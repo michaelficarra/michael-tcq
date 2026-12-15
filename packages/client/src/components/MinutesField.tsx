@@ -1,5 +1,5 @@
 import { MAX_AGENDA_MINUTES } from '@tcq/shared';
-import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
+import { fieldSize, inputValidation, textField } from '../lib/inputStyles.js';
 
 interface MinutesFieldProps {
   /** The number of minutes, as typed. */
@@ -26,7 +26,7 @@ export function MinutesField({ value, onChange, label, placeholder, min, require
         required={required}
         aria-label={label}
         placeholder={placeholder}
-        className={`${textField} ${phoneField} w-24 px-2 py-1 ${inputValidation}`}
+        className={`${textField} ${fieldSize} w-24 ${inputValidation}`}
       />
       <span className="text-sm text-stone-600 dark:text-stone-300">min</span>
     </span>

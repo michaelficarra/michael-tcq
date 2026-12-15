@@ -252,7 +252,8 @@ function DevUserSwitcher({ user, switchUser, onShare, onPresent, compact, avatar
         ariaLabel="Switch to GitHub username"
         onCommit={handleCommit}
         onCancel={() => setOpen(false)}
-        inputClassName={`${textField} px-2 py-0.5 w-32`}
+        // As tall on phones too, where the bar has no room for a taller field.
+        inputClassName={`${textField} w-32 px-3 py-1.5`}
       />
       <button type="button" onClick={() => setOpen(false)} className={textButton}>
         Cancel

@@ -7,7 +7,7 @@
  * server accepts it.
  */
 
-import { useId, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { MAX_QUEUE_ENTRIES, MAX_QUEUE_TOPIC_LENGTH, type AgendaItem } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
@@ -17,13 +17,14 @@ import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
 import { submitOnModifiedEnter } from '../lib/inlineForm.js';
-import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
+import { fieldSize, inputValidation, textField } from '../lib/inputStyles.js';
 import { fitsInOneMessage } from '../lib/messageSize.js';
 import { parseSavedQueue, QUEUE_TEXT_EXAMPLE, savedQueueAsText, type InvalidLine } from '../lib/queueText.js';
 import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { DialogError } from './DialogError.js';
 import { DialogHeader } from './DialogHeader.js';
+import { Field } from './Field.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 
 interface SavedQueueDialogProps {
@@ -58,8 +59,6 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
   const hidden = useTabHidden();
   const { submit, error } = useSubmission({ open, inDialog: true });
   const disconnected = useDisconnectedReason('save this');
-  const fieldId = useId();
-  const noteId = useId();
 
   // What has been typed, and why it can't be sent as it is, if it can't. Each
   // opening starts from the queue that the item has saved by then, as `initial`.
@@ -118,13 +117,13 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
       }}
       label={title}
       size="2xl"
-      // A queue can be long, so once it has been changed, only the dialog's own
-      // buttons discard it, as with the agenda's and the Log's long texts.
+      // A queue can be long, so once it has been changed, only Cancel discards
+      // it, as with the agenda's and the Log's long texts.
       closedBy={draft === initial ? 'any' : 'none'}
     >
       {/* Not validated by the browser, whose message would go as soon as anything is pressed. */}
       <form onSubmit={handleSubmit} onKeyDown={submitOnModifiedEnter} noValidate>
-        <DialogHeader title={title} onClose={onClose} focusTitle={false} />
+        <DialogHeader title={title} focusTitle={false} />
         <p className="mb-3 text-sm text-stone-600 dark:text-stone-300">
           This becomes the queue when{' '}
           <InlineMarkdown className="font-semibold text-stone-800 dark:text-stone-100">
@@ -132,26 +131,26 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
           </InlineMarkdown>{' '}
           starts.
         </p>
-        <label htmlFor={fieldId} className="mb-1 block text-xs font-medium text-stone-600 dark:text-stone-400">
-          Queue entries, one per line
-        </label>
-        <textarea
-          id={fieldId}
-          ref={dialogAutoFocusAtEnd}
-          value={draft}
-          onChange={(e) => {
-            e.target.setCustomValidity('');
-            setProblem(null);
-            setDraft(e.target.value);
-          }}
-          aria-describedby={noteId}
-          placeholder={QUEUE_TEXT_EXAMPLE}
-          rows={10}
-          className={`${textField} ${phoneField} w-full px-3 py-2 font-mono ${inputValidation}`}
-        />
-        <p id={noteId} className="mt-1 mb-4 text-xs text-stone-600 dark:text-stone-400">
-          Write each as “Type: topic (author)”. An entry without an author is yours.
-        </p>
+        <Field
+          label="Queue entries, one per line"
+          hint="Write each as “Type: topic (author)”. An entry without an author is yours."
+        >
+          {(field) => (
+            <textarea
+              {...field}
+              ref={dialogAutoFocusAtEnd}
+              value={draft}
+              onChange={(e) => {
+                e.target.setCustomValidity('');
+                setProblem(null);
+                setDraft(e.target.value);
+              }}
+              placeholder={QUEUE_TEXT_EXAMPLE}
+              rows={10}
+              className={`${textField} ${fieldSize} w-full font-mono ${inputValidation}`}
+            />
+          )}
+        </Field>
         {overtaken && (
           <p role="alert" className="mb-4 text-sm text-amber-900 dark:text-amber-200">
             This queue has changed since you opened it. Saving will replace the new one.

@@ -10,7 +10,6 @@
 import { useId, type FormEvent } from 'react';
 import { currentAgendaItem, type MeetingState } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { agendaStepConfirmLabel } from '../lib/agendaStepLabel.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
 import { useCoarseNow } from '../lib/clock.js';
@@ -23,6 +22,7 @@ import {
 import { submitOnModifiedEnter } from '../lib/inlineForm.js';
 import { ActionButton } from './ActionButton.js';
 import { DialogError } from './DialogError.js';
+import { DialogHeader } from './DialogHeader.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { MinutesField } from './MinutesField.js';
 import { SessionTime } from './SessionTime.js';
@@ -72,9 +72,7 @@ export function ContinuationStep({
   return (
     // The browser says what is wrong with the estimate, if anything is.
     <form onSubmit={handleSubmit} onKeyDown={submitOnModifiedEnter}>
-      <h3 {...dialogTitleFocus} className="mb-3 text-lg font-semibold text-stone-800 outline-none dark:text-stone-200">
-        Add continuation
-      </h3>
+      <DialogHeader title="Add continuation" />
       <div className="mb-4 flex flex-col gap-2 text-sm text-stone-700 dark:text-stone-200">
         <p id={summaryId}>
           <InlineMarkdown className="font-semibold text-stone-800 dark:text-stone-100">

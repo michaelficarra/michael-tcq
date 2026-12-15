@@ -203,16 +203,16 @@ describe('PollSetup', () => {
     expect(onStarted).toHaveBeenCalled();
   });
 
-  it('calls onCancel when the header ✕ (Close) is clicked, and has no footer Cancel', () => {
+  it('calls onCancel when Cancel is clicked, and has no ✕ (Close) besides', () => {
     const onCancel = vi.fn();
     renderSetup(null, onCancel);
 
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onCancel).toHaveBeenCalled();
   });
 
-  it('puts the primary action last in the footer, after any secondary action', () => {
+  it('puts the primary action last, after Cancel and any secondary action', () => {
     renderSetup(
       null,
       () => {},
@@ -223,9 +223,8 @@ describe('PollSetup', () => {
         secondaryAction: { label: 'Dismiss request', onClick: () => {} },
       },
     );
-    const footer = screen.getByRole('button', { name: 'Approve & start poll' }).parentElement!;
-    const buttons = Array.from(footer.querySelectorAll('button')).map((b) => b.textContent);
-    expect(buttons).toEqual(['Dismiss request', 'Approve & start poll']);
+    const buttons = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(buttons.slice(-3)).toEqual(['Dismiss request', 'Cancel', 'Approve & start poll']);
   });
 
   it('can’t start a poll with fewer than 2 labelled options, and says so', () => {

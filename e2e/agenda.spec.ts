@@ -47,7 +47,7 @@ test.describe('Agenda tab', () => {
       await goToAgendaTab(page);
 
       const dialog = await openManageChairs(page);
-      const input = dialog.getByLabel('New chair username');
+      const input = dialog.getByLabel('Add a chair');
       await input.fill('newchair');
       await input.press('Enter');
 

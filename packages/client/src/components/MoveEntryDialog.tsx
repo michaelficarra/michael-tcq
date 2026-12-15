@@ -14,7 +14,10 @@ import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
+import { DialogHeader } from './DialogHeader.js';
+import { Field } from './Field.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
+import { selectSize } from '../lib/inputStyles.js';
 
 interface MoveEntryDialogProps {
   /** The id of the entry being moved. The dialog is open while it is set and the entry can be moved. */
@@ -93,9 +96,9 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
 
   // Focused as the dialog opens, unless there are radio buttons, as those are a
   // choice already made: it then opens on its title.
-  const list = (
+  const list = (labelled?: { id: string }) => (
     <select
-      id="move-position"
+      id={labelled?.id}
       ref={next ? undefined : focusUnlessOnButton}
       value={placeId}
       onChange={(e) => {
@@ -103,10 +106,10 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
         setAsNext(false);
       }}
       // Only without radio buttons is there room for a label above it.
-      aria-label={next && 'Position'}
+      aria-label={labelled ? undefined : 'Position'}
       aria-describedby={note && noteId}
-      className="w-full border border-field rounded-control px-2 py-1.5 text-sm
-                 bg-white dark:bg-stone-800 dark:text-stone-100"
+      className={`${selectSize} w-full rounded-control border border-field bg-white text-sm dark:bg-stone-800
+                  dark:text-stone-100`}
     >
       <PlaceOptions places={places} />
     </select>
@@ -115,12 +118,11 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
   return (
     <Dialog open={moves !== null} onClose={onClose} label={title} size="lg">
       <form onSubmit={handleSubmit}>
-        <h2
-          {...(next && { ref: focusUnlessOnButton, tabIndex: -1 })}
-          className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4 truncate outline-none"
-        >
-          {title}
-        </h2>
+        <DialogHeader
+          title={<span className="block truncate">{title}</span>}
+          focusTitle={next !== undefined}
+          titleRef={focusUnlessOnButton}
+        />
         {next ? (
           <fieldset
             className="min-w-0 divide-y divide-stone-200 rounded-control border border-stone-200 text-sm
@@ -152,19 +154,13 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
                 <span className="font-semibold text-stone-800 dark:text-stone-100">Somewhere else</span>
               </label>
               {/* In line with the text beside the buttons. */}
-              <div className="pr-3 pb-3 pl-8.5">{list}</div>
+              <div className="pr-3 pb-3 pl-8.5">{list()}</div>
             </div>
           </fieldset>
         ) : (
-          <>
-            <label
-              className="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1"
-              htmlFor="move-position"
-            >
-              Position
-            </label>
+          <Field label="Position" className="">
             {list}
-          </>
+          </Field>
         )}
         {/* Kept, empty, while the place chosen has no note but another has, so
             that the buttons stay where they are as the choice changes. */}
@@ -177,7 +173,7 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
             {note?.text}
           </p>
         )}
-        <div className="flex justify-end gap-3 mt-5">
+        <div className="flex justify-end gap-3 mt-4">
           <button type="button" onClick={onClose} className={textButton}>
             Cancel
           </button>

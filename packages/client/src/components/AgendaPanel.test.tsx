@@ -1860,7 +1860,7 @@ describe('AgendaPanel', () => {
       renderAgenda(meeting, chairUser, mockSocket);
 
       openManageChairs();
-      const input = screen.getByLabelText(/new chair username/i);
+      const input = screen.getByLabelText(/add a chair/i);
       fireEvent.change(input, { target: { value: 'newperson' } });
       fireEvent.keyDown(input, { key: 'Enter' });
 
@@ -1879,7 +1879,7 @@ describe('AgendaPanel', () => {
       renderAgenda(meeting, chairUser, mockSocket);
 
       openManageChairs();
-      const input = screen.getByLabelText(/new chair username/i);
+      const input = screen.getByLabelText(/add a chair/i);
       fireEvent.change(input, { target: { value: ' @newperson ' } });
       fireEvent.keyDown(input, { key: 'Enter' });
 
@@ -3612,7 +3612,7 @@ describe('AgendaPanel limits', () => {
     renderAgenda(chairMeeting({ users, chairIds }), chairUser, socket());
     fireEvent.click(screen.getByRole('button', { name: 'Manage chairs' }));
     const dialog = screen.getByRole('dialog', { name: 'Chairs' });
-    expect(within(dialog).getByLabelText('New chair username')).toBeDisabled();
+    expect(within(dialog).getByLabelText('Add a chair')).toBeDisabled();
     expect(within(dialog).getByText(`A meeting can have at most ${MAX_CHAIRS} chairs`)).toBeInTheDocument();
   });
 });

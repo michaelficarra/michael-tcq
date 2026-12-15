@@ -69,7 +69,7 @@ describe('MeetingTitle', () => {
 
     const input = screen.getByLabelText('Meeting title');
     expect(input).toHaveAttribute('placeholder', 'brave-otters-swim-quickly');
-    expect(screen.getByText('Leave empty to use the meeting ID.')).toBeInTheDocument();
+    expect(input).toHaveAccessibleDescription('Leave empty to use the meeting ID.');
 
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

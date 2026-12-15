@@ -21,18 +21,34 @@ export const inputValidation = [
 ].join(' ');
 
 /**
- * The look of every text or number field, short of its width and padding,
- * which depend on where it is.
+ * The look of every text or number field, short of its width, which depends on
+ * where it is, and its size (see `fieldSize`).
  */
 export const textField =
   'border border-field rounded-control text-sm dark:bg-stone-700 dark:text-stone-100 contrast-more:dark:bg-stone-900';
 
 /**
- * What a field in the phone's sheet (see `FormSheet`) has besides: room for a
- * fingertip, and 16px text. iOS zooms the page into a field with smaller text
- * as it takes the focus, and while the page is zoomed, the sheet can't tell
- * where the keyboard is (see `useKeyboardInset`). The variant matters:
- * `text-base` alone loses to `textField`'s `text-sm`, which comes later in the
- * built stylesheet.
+ * What a field has besides on phones: room for a fingertip, and 16px text. iOS
+ * zooms the page into a field with smaller text as it takes the focus, and
+ * while the page is zoomed, the sheet that forms are in there can't tell where
+ * the keyboard is (see `useKeyboardInset`). The variant matters: `text-base`
+ * alone loses to `textField`'s `text-sm`, which comes later in the built
+ * stylesheet.
  */
-export const phoneField = 'max-sm:px-3 max-sm:py-2 max-sm:text-base';
+const phoneField = 'max-sm:py-2 max-sm:text-base';
+
+/**
+ * The size of every field that text is typed into: with 1 line, 34px tall, and
+ * 42px on phones.
+ */
+export const fieldSize = `px-3 py-1.5 ${phoneField}`;
+
+/**
+ * The same size for a `<select>`, whose height browsers work out in ways of
+ * their own unless it is given. They also add some space before its text, which
+ * is then in line with that of the fields above and below.
+ */
+export const selectSize = 'h-8.5 px-2 max-sm:h-10.5 max-sm:text-base';
+
+/** The label above a field (see `Field`), or above a text that is edited elsewhere. */
+export const fieldLabel = 'text-sm font-medium text-stone-700 dark:text-stone-300';

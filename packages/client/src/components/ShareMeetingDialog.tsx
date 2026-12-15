@@ -13,6 +13,7 @@ import { QrCode } from './QrCode.js';
 import { subheading } from '../lib/headingStyles.js';
 import { meetingUrl } from '../lib/meetingLink.js';
 import { primaryButton } from '../lib/buttonStyles.js';
+import { fieldSize } from '../lib/inputStyles.js';
 
 interface ShareMeetingDialogProps {
   open: boolean;
@@ -51,7 +52,6 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
         }
         onClose={onClose}
         focusTitle={false}
-        className="mb-3"
       />
 
       <div className="flex gap-2">
@@ -63,8 +63,8 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
           aria-label="Meeting link"
           // Selected on focus, so the link is ready to copy by hand too.
           onFocus={(e) => e.currentTarget.select()}
-          className="flex-1 min-w-0 border border-field rounded-control px-3 py-2 text-sm
-                         bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-100"
+          className={`${fieldSize} min-w-0 flex-1 rounded-control border border-field bg-stone-50 text-sm text-stone-800
+                      dark:bg-stone-800 dark:text-stone-100`}
         />
         <CopyButton
           getText={() => link}

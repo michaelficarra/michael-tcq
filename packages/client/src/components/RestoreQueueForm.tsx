@@ -7,10 +7,11 @@
 import type { Ref } from 'react';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { QUEUE_BEING_RESTORED, useRestoreQueue } from '../hooks/useRestoreQueue.js';
-import { textField } from '../lib/inputStyles.js';
+import { fieldSize, textField } from '../lib/inputStyles.js';
 import { parseRestoreText, QUEUE_TEXT_EXAMPLE } from '../lib/queueText.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
 import { ActionButton } from './ActionButton.js';
+import { Field } from './Field.js';
 
 interface RestoreQueueFormProps {
   /**
@@ -43,19 +44,19 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
 
   return (
     <div className="mb-3 border border-stone-200 dark:border-stone-700 rounded-card p-3 bg-white dark:bg-stone-900">
-      <label htmlFor="restore-queue" className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">
-        Paste queue items (one per line: "Type: topic")
-      </label>
-      <textarea
-        id="restore-queue"
-        ref={textareaRef}
-        value={restoreText}
-        onChange={(e) => onTextChange(e.target.value)}
-        placeholder={QUEUE_TEXT_EXAMPLE}
-        rows={5}
-        // 16px on phones: iOS zooms the page into a smaller field it focuses.
-        className={`${textField} w-full px-3 py-2 max-sm:text-base mb-2 font-mono`}
-      />
+      <Field label={'Paste queue items (one per line: "Type: topic")'} className="mb-3">
+        {(field) => (
+          <textarea
+            {...field}
+            ref={textareaRef}
+            value={restoreText}
+            onChange={(e) => onTextChange(e.target.value)}
+            placeholder={QUEUE_TEXT_EXAMPLE}
+            rows={5}
+            className={`${textField} ${fieldSize} w-full font-mono`}
+          />
+        )}
+      </Field>
       <div className="flex items-center gap-3">
         <ActionButton
           onClick={handleRestoreQueue}

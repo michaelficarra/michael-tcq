@@ -21,6 +21,7 @@ import { useToast } from '../contexts/ToastContext.js';
 import { ActionButton } from '../components/ActionButton.js';
 import { AdminPanel } from '../components/AdminPanel.js';
 import { DiagnosticsPanel } from '../components/DiagnosticsPanel.js';
+import { Field } from '../components/Field.js';
 import { PremiumUsersPanel } from '../components/PremiumUsersPanel.js';
 import { HelpPanel } from '../components/HelpPanel.js';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts.js';
@@ -37,8 +38,8 @@ import { usePopover } from '../hooks/usePopover.js';
 import { useFragmentTab } from '../hooks/useFragmentTab.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
-import { textField } from '../lib/inputStyles.js';
-import { outlineButton, primaryButton } from '../lib/buttonStyles.js';
+import { fieldSize, textField } from '../lib/inputStyles.js';
+import { outlineButton, primaryButton, textButton } from '../lib/buttonStyles.js';
 import { userBadgeContent } from '../lib/userNames.js';
 
 type HomeTab = 'home' | 'admin' | 'help';
@@ -233,8 +234,6 @@ function NewMeetingButton() {
   const titleRef = useRef<HTMLInputElement | null>(null);
   const popoverId = useId();
   const headingId = useId();
-  const titleId = useId();
-  const noteId = useId();
 
   const { popoverRef, popoverElementRef, triggerProps, consumeTriggerClick } = usePopover(open, () => setOpen(false));
   useMenuPlacement(open, popoverElementRef, buttonRef, 'end', { follow: true });
@@ -340,34 +339,25 @@ function NewMeetingButton() {
             <h2 id={headingId} className="mb-3 text-base font-semibold text-stone-800 dark:text-stone-200">
               New meeting
             </h2>
-            <label htmlFor={titleId} className="mb-1 block text-sm font-medium text-stone-700 dark:text-stone-300">
-              Title <span className="font-normal text-stone-500 dark:text-stone-400">(optional)</span>
-            </label>
-            <input
-              id={titleId}
-              ref={titleRef}
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              maxLength={MAX_MEETING_TITLE_LENGTH}
-              // Firefox would otherwise offer past titles in a dropdown that
-              // covers the buttons below, swallowing a click meant for them.
-              autoComplete="off"
-              placeholder="e.g. TC39 112th plenary"
-              aria-describedby={noteId}
-              className={`${textField} w-full bg-white px-3 py-2 text-stone-900`}
-            />
-            <p id={noteId} className="mt-2 text-sm text-balance text-stone-500 dark:text-stone-400">
-              You'll be its first chair, and can rename it later.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={close}
-                className="rounded border px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer
-                           border-stone-300 bg-white text-stone-700 hover:bg-stone-100
-                           dark:border-stone-600 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"
-              >
+            <Field label="Title" optional hint="You'll be its first chair, and can rename it later.">
+              {(field) => (
+                <input
+                  {...field}
+                  ref={titleRef}
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  maxLength={MAX_MEETING_TITLE_LENGTH}
+                  // Firefox would otherwise offer past titles in a dropdown that
+                  // covers the buttons below, swallowing a click meant for them.
+                  autoComplete="off"
+                  placeholder="e.g. TC39 112th plenary"
+                  className={`${textField} ${fieldSize} w-full bg-white text-stone-900`}
+                />
+              )}
+            </Field>
+            <div className="flex justify-end gap-3">
+              <button type="button" onClick={close} className={textButton}>
                 Cancel
               </button>
               <ActionButton

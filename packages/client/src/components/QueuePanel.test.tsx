@@ -2419,8 +2419,8 @@ describe('QueuePanel', () => {
       expect(dialog).toHaveAttribute('open');
     });
 
-    // The form's first control is the ✕, which a stray Enter would press,
-    // so the dialogs open on their titles, as the PRD's Dialogs section says.
+    // The form's first control is the topic, where a stray Enter would start the
+    // poll, so the dialogs open on their titles, as the PRD's Dialogs section says.
     it('opens the review dialog with its title focused', async () => {
       const meeting = runningWithItem({ pollRequests: [requestFrom('r1', 'github:bob', 'Ship it?')] });
       renderQueue(meeting, chairUser);

@@ -341,7 +341,7 @@ export async function openManageChairs(page: Page): Promise<Locator> {
  */
 export async function addChair(page: Page, username: string) {
   const dialog = await openManageChairs(page);
-  const input = dialog.getByLabel('New chair username');
+  const input = dialog.getByLabel('Add a chair');
   await input.fill(username);
   await input.press('Enter');
   await expect(dialog.getByRole('button', { name: `Remove chair ${username}` })).toBeVisible();

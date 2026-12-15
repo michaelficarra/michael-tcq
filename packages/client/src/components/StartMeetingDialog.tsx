@@ -6,7 +6,7 @@
  * It names the item that the meeting will start on, as the dialog that ends an
  * item does (see `AdvanceAgendaConfirm`), and follows changes to the agenda
  * while it is open. There is nothing to fill in, so it opens with its title
- * focused (see `dialogTitleFocus`), and pressing Enter twice on **Start meeting**
+ * focused (see `DialogHeader`), and pressing Enter twice on **Start meeting**
  * doesn't confirm it.
  */
 
@@ -15,7 +15,6 @@ import { nextAgendaItem } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useLastShown } from '../hooks/useLastShown.js';
-import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
@@ -23,6 +22,7 @@ import { ActionButton } from './ActionButton.js';
 import { AgendaStepSummary, SummaryItem, SummaryRow } from './AgendaStepSummary.js';
 import { Dialog } from './Dialog.js';
 import { DialogError } from './DialogError.js';
+import { DialogHeader } from './DialogHeader.js';
 
 interface StartMeetingDialogProps {
   /** Whether the dialog is open, which it can be only while the meeting has yet to start and has an item to start on. */
@@ -46,12 +46,7 @@ export function StartMeetingDialog({ open, onClose }: StartMeetingDialogProps) {
     <Dialog open={open} onClose={onClose} label="Start meeting" describedBy={bodyId} size="md">
       {starting && (
         <>
-          <h3
-            {...dialogTitleFocus}
-            className="mb-3 text-lg font-semibold text-stone-800 outline-none dark:text-stone-200"
-          >
-            Start meeting
-          </h3>
+          <DialogHeader title="Start meeting" />
           <div id={bodyId}>
             <AgendaStepSummary>
               <SummaryRow term="Starting">

@@ -21,7 +21,7 @@ import { userKey, userOfRef, type PremiumUser, type PremiumUsersResponse } from 
 import { useToast } from '../contexts/ToastContext.js';
 import { usePolled } from '../hooks/usePolled.js';
 import { sectionHeading } from '../lib/headingStyles.js';
-import { textField } from '../lib/inputStyles.js';
+import { fieldSize, textField } from '../lib/inputStyles.js';
 import { RemoveButton } from './RemoveButton.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
@@ -126,7 +126,7 @@ export function PremiumUsersPanel() {
           // Fill the panel width so the full placeholder is readable — the
           // combobox wrapper is content-width (inline-block) by default.
           wrapperClassName="w-full"
-          inputClassName={`${textField} w-full bg-white px-3 py-1.5 text-stone-800`}
+          inputClassName={`${textField} ${fieldSize} w-full bg-white text-stone-800`}
         />
 
         {entries.length === 0 ? (

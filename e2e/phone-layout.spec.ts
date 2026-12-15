@@ -779,7 +779,7 @@ test.describe('Phone layout', () => {
         await author.keyboard.type(' we?');
         await expect(question).toHaveValue('Shall we?');
 
-        await request.getByRole('button', { name: 'Close' }).click();
+        await request.getByRole('button', { name: 'Cancel' }).click();
         await expect(field(author)).toHaveValue('Half a topic');
         await expect(field(author)).toBeFocused();
       } finally {
