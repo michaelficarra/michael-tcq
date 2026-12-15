@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js';
-import { createMeeting, drawn, goToAgendaTab, openSecondContext } from './helpers.js';
+import { createMeeting, drawn, goToAgendaTab, openSecondContext, raisePointOfOrder } from './helpers.js';
 
 /**
  * The autocomplete dropdown is wired to the same /api/users/autocomplete
@@ -83,6 +83,31 @@ test.describe('Username autocomplete', () => {
       .evaluate((list) => ({ shows: list.clientWidth, needs: list.scrollWidth }));
     expect(needs).toBeLessThanOrEqual(shows);
     await expect(option.getByText('DanielRosenwasser', { exact: true })).toBeVisible();
+    await context.close();
+  });
+
+  test('the suggestions stay below their field as a point of order pushes it down', async ({ page, browser }) => {
+    const id = await createMeeting(page);
+    const { page: other, context } = await openSecondContext(browser, id, { asUser: 'bob' });
+    await goToAgendaTab(page);
+    await page.getByRole('button', { name: 'Add item', exact: true }).click();
+    const presenters = page.getByLabel('Presenters');
+    await presenters.pressSequentially('mich');
+    await expect(page.getByRole('option').first()).toBeVisible();
+    const place = async () => {
+      await drawn(page);
+      const field = (await presenters.boundingBox())!;
+      const list = (await page.getByRole('listbox').boundingBox())!;
+      return { field: field.y, gap: list.y - field.y - field.height };
+    };
+    const before = await place();
+    expect(before.gap).toBeGreaterThanOrEqual(0);
+
+    await raisePointOfOrder(other, 'No sound');
+    await expect(page.getByRole('region', { name: /^Point of Order/ })).toContainText('No sound');
+    const after = await place();
+    expect(after.field).toBeGreaterThan(before.field);
+    expect(after.gap).toBeCloseTo(before.gap, 0);
     await context.close();
   });
 

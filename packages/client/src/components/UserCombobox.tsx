@@ -656,7 +656,12 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
     const viewport = window.visualViewport;
     viewport?.addEventListener('resize', measure);
     viewport?.addEventListener('scroll', measure);
+    // Whatever moves the anchor without scrolling it, as a point of order
+    // raised above its tab does, changes the size of something that it is in.
+    const around = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    for (let el = anchorRef.current?.parentElement; el; el = el.parentElement) around?.observe(el);
     return () => {
+      around?.disconnect();
       window.removeEventListener('scroll', measure, true);
       window.removeEventListener('resize', measure);
       viewport?.removeEventListener('resize', measure);
