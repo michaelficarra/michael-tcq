@@ -13,6 +13,7 @@ import {
   chooseFromQueueMenu,
   createMeeting,
   createStartedMeeting,
+  freshUsername,
   goToAgendaTab,
   goToHelpTab,
   goToLogTab,
@@ -319,6 +320,59 @@ test.describe('Points of order', () => {
 
     await pointsOfOrder(page).getByRole('button', { name: 'Done with bob’s point of order' }).click();
     await expect(pointsOfOrder(page)).toHaveCount(0);
+  });
+
+  test('once the meeting has concluded, only the chairs and whoever raised one see it', async ({ page, browser }) => {
+    const meetingId = await createStartedMeeting(page);
+    const username = freshUsername();
+    const raiser = await openSecondContext(browser, meetingId, { asUser: username });
+    const reader = await openSecondContext(browser, meetingId, { asUser: 'carol' });
+    const NOTE = 'Only the chairs see this';
+    try {
+      await raisePointOfOrder(raiser.page, 'No sound');
+      for (const at of [page, raiser.page, reader.page]) {
+        await expect(pointsOfOrder(at)).toContainText('No sound');
+        await expect(pointsOfOrder(at)).not.toContainText(NOTE);
+      }
+
+      // The one still up goes from the reader's page as the meeting concludes.
+      await advanceAgenda(page);
+      await expect(reader.page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
+      await expect(pointsOfOrder(reader.page)).toHaveCount(0);
+      for (const at of [page, raiser.page]) await expect(pointsOfOrder(at)).toContainText(NOTE);
+
+      // So it is for somebody who comes for the minutes, whatever is raised by then.
+      await raiser.page.getByRole('button', { name: 'Edit your point of order' }).click();
+      await reasonField(raiser.page).fill('The conclusion is wrong');
+      await raiser.page.keyboard.press('Enter');
+      await expect(pointsOfOrder(page)).toContainText('The conclusion is wrong');
+      await reader.page.goto(`/meeting/${meetingId}`);
+      await expect(reader.page.getByRole('tabpanel', { name: 'Log' })).toContainText('This meeting has concluded.');
+      await expect(pointsOfOrder(reader.page)).toHaveCount(0);
+
+      await pointsOfOrder(page)
+        .getByRole('button', { name: `Done with ${username}’s point of order` })
+        .click();
+      await expect(pointsOfOrder(raiser.page)).toHaveCount(0);
+
+      // Another, which everyone sees once the meeting has resumed. Each page's
+      // tabs are held for a moment by what the other has just done.
+      const released = (at: Page) => expect(at.locator('main[data-interaction-locked]')).toHaveCount(0);
+      await released(raiser.page);
+      await raisePointOfOrder(raiser.page, 'One more item');
+      await expect(pointsOfOrder(page)).toContainText('One more item');
+      await expect(pointsOfOrder(reader.page)).toHaveCount(0);
+      await goToAgendaTab(page);
+      await released(page);
+      await addAgendaItem(page, 'Item 2');
+      for (const at of [page, raiser.page, reader.page]) {
+        await expect(pointsOfOrder(at)).toContainText('One more item');
+        await expect(pointsOfOrder(at)).not.toContainText(NOTE);
+      }
+    } finally {
+      await raiser.context.close();
+      await reader.context.close();
+    }
   });
 
   test('anyone can raise one while the queue is closed', async ({ page }) => {

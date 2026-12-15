@@ -109,6 +109,7 @@ export type {
   PointOfOrderEditedDelta,
   PointOfOrderSupportedDelta,
   PointOfOrderRemovedDelta,
+  VisiblePointsOfOrderDelta,
   PollStartedDelta,
   PollStoppedDelta,
   PollReactedDelta,

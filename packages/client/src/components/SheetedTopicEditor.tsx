@@ -9,7 +9,7 @@
  */
 
 import { useContext, useEffect, useId, useLayoutEffect, type RefObject } from 'react';
-import { userKey, type UserKey } from '@tcq/shared';
+import { meetingConcluded, userKey, type UserKey } from '@tcq/shared';
 import { FormSheetContext } from '../contexts/FormSheetContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabDraft, useTabHidden } from '../contexts/TabDraftsContext.js';
@@ -54,7 +54,8 @@ export function SheetedTopicEditor({ placeRef, entry, called, onSaved, onCancel 
   const hint = called && isOwn && type !== 'point-of-order' ? calledHint(type) : null;
   let note: string;
   if (isPointOfOrder) {
-    note = entry.pending ? 'The meeting can see that you’ve raised one.' : 'Editing your point of order';
+    const audience = meeting && meetingConcluded(meeting.current) ? 'chairs' : 'meeting';
+    note = entry.pending ? `The ${audience} can see that you’ve raised one.` : 'Editing your point of order';
   } else if (isOwn) {
     note = entry.pending ? 'You’re already in the queue' : 'Editing your entry';
   } else {

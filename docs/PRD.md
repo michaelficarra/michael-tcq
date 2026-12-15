@@ -582,7 +582,7 @@ Unlike the queue open / close rule below, this restriction has **no chair exempt
 
 The chair-only **Restore Queue** feature is likewise unavailable in these states — the chair dock has no Queue menu while no item is current (see **Chair Dock**), and the server rejects restore adds. A queue can only be restored while there is an agenda item for its entries to be about.
 
-In these states every button but **Point of Order** in the row of entry type buttons gives way to a line reading "Until the meeting starts, you can only raise a Point of Order." before the meeting starts, "Until the meeting resumes, you can only raise a Point of Order." while it is paused, or "You can still raise a Point of Order." once it has concluded (see **Entering the Queue**), and the entry types' keyboard shortcuts are disabled. The server also refuses a new poll request (see **Polls → Poll Requests**).
+In these states every button but **Point of Order** in the row of entry type buttons gives way to a line reading "Until the meeting starts, you can only raise a Point of Order." before the meeting starts, "Until the meeting resumes, you can only raise a Point of Order." while it is paused, or "You can still raise a Point of Order. Only the chairs will see it." once it has concluded (see **Entering the Queue** and **Points of Order → After the Meeting Concludes**), and the entry types' keyboard shortcuts are disabled. The server also refuses a new poll request (see **Polls → Poll Requests**).
 
 ### Queue Open / Close
 
@@ -828,7 +828,7 @@ A **point of order** says that something is wrong with the meeting itself and ne
 
 Anyone can raise a point of order at any time, including when they can't join the queue: before the meeting starts, while it is paused, after it concludes, and while the queue is closed or full. Each person, chairs included, can have 1 up at a time. While theirs is up, the **Point of Order** button is disabled, saying so.
 
-The **Point of Order** button (see **Queue → Entering the Queue**), or `p`, raises one immediately, without leaving the open tab. Everyone sees at once who raised it, with a typing indicator, so that the chairs know of a problem even before the raiser has said what it is. Where the raiser sees it, an editor like a queue entry's (see **Queue → Entering the Queue**) opens with "Point of order" in it, selected so that they can type to replace it or submit it as it is. Its field grows to show the whole text, but above the tabs other than Queue, only so far that the tab stays in view, and then scrolls. The editor opens only in the window that they raised it in, and if they change tab, it goes with them, keeping its text, selection, and keyboard focus. On phones, the editor is a dialog, as a queue entry's is, over whichever tab is open. While the point of order is new, it says "The meeting can see that you’ve raised one."
+The **Point of Order** button (see **Queue → Entering the Queue**), or `p`, raises one immediately, without leaving the open tab. Everyone sees at once who raised it, with a typing indicator, so that the chairs know of a problem even before the raiser has said what it is. Where the raiser sees it, an editor like a queue entry's (see **Queue → Entering the Queue**) opens with "Point of order" in it, selected so that they can type to replace it or submit it as it is. Its field grows to show the whole text, but above the tabs other than Queue, only so far that the tab stays in view, and then scrolls. The editor opens only in the window that they raised it in, and if they change tab, it goes with them, keeping its text, selection, and keyboard focus. On phones, the editor is a dialog, as a queue entry's is, over whichever tab is open. While the point of order is new, it says "The meeting can see that you’ve raised one.", or, once the meeting has concluded, "The chairs can see that you’ve raised one."
 
 Saving the text makes it the **reason**, which replaces the typing indicator on every viewer's screen. Escape, Cancel, or Save with an empty input takes the point of order down again, unless a reason they had already pressed Save on has reached the server, in which case it stays up with that.
 
@@ -838,7 +838,7 @@ A saved topic can raise a point of order that is already written (see **Queue �
 
 ### Where They Are Shown
 
-Everyone sees every point of order on whichever tab they have open, above who is speaking, until it is taken down:
+Until the meeting concludes (see **After the Meeting Concludes**), everyone sees every point of order on whichever tab they have open, above who is speaking, until it is taken down:
 
 - **On the Queue tab**, a card above the one showing what is happening now lists them all, oldest first, with the reason for each, who raised it, its +1s, and how long ago it was raised. It is headed "Point of Order", or, with more than 1, says how many there are ("Points of Order · 3"). Once the card has scrolled out of view, lines like those on the other tabs stand in for it at the top of the tab, above the strip that phones have there (see **Queue → Current Agenda Item**). Pressing one scrolls back up to the card. They only repeat the card, so screen readers skip them and they have nothing to focus, and they never cover an entry scrolled into view.
 - **On every other tab**, each has a line above the one that says who is speaking (see **Navigation**), with the same contents as in the card, but with the reason as plain text cut short to fit. The lines stay in view as the tab scrolls, and never cover any of its content. Pressing one anywhere but on its buttons opens the Queue tab. It ends in a link, **Queue →**, that does the same, and that on phones only screen readers and the keyboard find. There are at most 3 lines, for the oldest points of order, with the viewer's own in place of the last if it would be left out. A further line says how many more there are ("2 more points of order").
@@ -847,11 +847,19 @@ On phones, the lines give the number of +1s rather than avatars, and leave out h
 
 Screen readers announce each one that somebody else raises, and its reason once that is written.
 
+### After the Meeting Concludes
+
+Once the meeting has concluded, people open it to read its minutes, and the chairs may be gone. A point of order can still tell them something, such as that a conclusion is wrong, but there is nothing in it for anyone else to act on. So from then on, only the chairs and whoever raised a point of order see it, in the same places as before, and can do the same about it. Everyone else sees nothing of it, and the server doesn't send it to them. The same goes for a point of order that is still up as the meeting concludes. If the meeting resumes, everyone sees those that are still up.
+
+So that its raiser knows whom it reaches, "Only the chairs see this" follows how long ago it was raised in the card, and the reason in the lines above the other tabs, where there is room for both. Phones leave it out of the lines. Before anyone raises one, the line beside the **Point of Order** button says the same (see **Queue → When No Agenda Item Is Current**).
+
+While a concluded meeting is being presented (see **Presentation Mode**), no point of order is shown, even to a chair, as everyone in the room would see it.
+
 ### Dealing With Points of Order
 
 - **Done** — A chair presses this on any point of order once it has been dealt with, which takes it down. If another chair has just done so, it does nothing.
 - **Edit** and **Withdraw** — Whoever raised it can change its reason, or take it down themselves. To a chair, **Done** replaces **Withdraw** on their own.
-- **+1** — Anyone else can +1 it once its reason is written, to say that they have the same problem. This works as it does on an EOM entry in the queue, down to a change of wording clearing the +1s (see **Queue → +1s on EOM Entries**).
+- **+1** — Anyone else who sees it can +1 it once its reason is written, to say that they have the same problem. This works as it does on an EOM entry in the queue, down to a change of wording clearing the +1s (see **Queue → +1s on EOM Entries**).
 
 None of these asks for confirmation. Only **Done** and **Withdraw** take a point of order down: it outlasts **Next Speaker**, **Next Agenda Item**, and the start and conclusion of the meeting.
 
@@ -1126,7 +1134,7 @@ Browser-native notifications can be enabled from the Preferences modal. The top-
 - **When the agenda advances** — the current agenda item has changed after the meeting is already underway, or a paused or concluded meeting has resumed.
 - **When a poll has started** — a chair has opened a new poll. The chair who started the poll is not notified about their own action.
 - **When a clarifying question is raised on your topic** — you are the current topic author, and someone else has queued a clarifying question. You are not notified about your own questions.
-- **When a point of order is raised** — another participant has raised a point of order. It is notified once, as it is raised, so if the reason is still being written, the notification says only who raised it. Nobody is notified about their own. Off by default.
+- **When a point of order is raised** — another participant has raised a point of order. It is notified once, as it is raised, so if the reason is still being written, the notification says only who raised it. Nobody is notified about their own. Once the meeting has concluded, only chairs are notified, as nobody else sees it. Off by default.
 - **When a poll is requested** — a participant has submitted a poll request (see **Polls → Poll Requests**). Only fires for chairs of the meeting; the requester is not notified about their own request. Off by default.
 - **When the current agenda item exceeds its time estimate** — a time-based notification that fires once, the moment the current agenda item crosses its estimate. Skipped if the item was already overrun when the page loaded. Off by default.
 
@@ -1147,7 +1155,7 @@ This is distinct from the browser-native **Notifications** described above (whic
 Presentation mode is for showing the meeting on a projector, or on any other screen that a room shares. Anyone in a meeting can start it, on whichever tab is open, with **Present** in the hamburger menu (on phones, under **More**) or by pressing `f`. In presentation mode:
 
 - The browser enters fullscreen. Where it can't, or refuses to, the meeting is presented in the browser's window.
-- The navigation bar is hidden, as are the bottom tab bar on phones and the line above the tabs that says who is speaking. Points of order stay (see **Points of Order**), with nothing to act on: as a card above what the Agenda and Queue tabs show, and as lines above the others. The connection status, which the navigation bar carries (see **Real-Time Updates**), moves to the bottom of the screen, below the tab's content rather than over it.
+- The navigation bar is hidden, as are the bottom tab bar on phones and the line above the tabs that says who is speaking. Points of order stay until the meeting concludes (see **Points of Order**), with nothing to act on: as a card above what the Agenda and Queue tabs show, and as lines above the others. The connection status, which the navigation bar carries (see **Real-Time Updates**), moves to the bottom of the screen, below the tab's content rather than over it.
 - All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons and 👍 buttons, the chair dock, the agenda's controls for adding and exporting, the agenda rows' ⋯ menus and **Log →** links, the agenda's list of sessions, the Log's **Export** and **Contents** buttons, contents list, and controls for conclusions and remaining queues, and the **Manage** chairs button.
 - The chairs' avatars, the running poll and its bar, and +1s on EOM entries and points of order remain visible.
 - The Agenda and Queue tabs are laid out for a room to read from a distance, as below. They are sized to the screen, as a slide is, so that they fill a projector at any resolution, with everything on them, and any running poll, in type large enough to read from the back of the room. On a screen as small as a phone's, the type stays large enough to read there, and less fits. With more than 3 points of order up, the card above either lists 3, then says how many more there are. The card cuts a long reason short, to leave room below for the meeting, and shorter the more points of order it lists.

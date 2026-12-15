@@ -1305,7 +1305,7 @@ test.describe('The queue while no agenda item is current', () => {
 
     await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
-    await expect(page.getByText('You can still raise a Point of Order.')).toBeVisible();
+    await expect(page.getByText('You can still raise a Point of Order. Only the chairs will see it.')).toBeVisible();
     await expect(chairDock(page)).toHaveCount(0);
   });
 });

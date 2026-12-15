@@ -398,6 +398,7 @@ describe('useSocketConnection — connection lifecycle', () => {
     'pointOfOrder:edited': true,
     'pointOfOrder:supported': true,
     'pointOfOrder:removed': true,
+    'pointsOfOrder:visible': true,
     'speaker:advanced': true,
     'speaker:edited': true,
     'poll:started': true,

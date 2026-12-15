@@ -18,7 +18,7 @@
 
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import type { PointOfOrder } from '@tcq/shared';
-import { countSupporters, MAX_SUPPORTERS, userKey } from '@tcq/shared';
+import { countSupporters, MAX_SUPPORTERS, meetingConcluded, userKey } from '@tcq/shared';
 import { SheetedTopicEditor } from '../components/SheetedTopicEditor.js';
 import type { TopicEditorEntry } from '../components/TopicEditor.js';
 import { useAbandonEntry } from '../hooks/useAbandonEntry.js';
@@ -33,8 +33,13 @@ import { useFormsInSheet } from './FormSheetContext.js';
 interface PointsOfOrderValue extends Pick<PointOfOrderGuard, 'cooldownReason' | 'holdWhatMoved'> {
   /** Why the buttons on them can't be used, if they can't: without a connection, or while the guard holds them. */
   unavailable: Unavailable;
-  /** Those that are up, oldest first. */
+  /** Those that are up and that the viewer may see, oldest first. */
   points: readonly PointOfOrder[];
+  /**
+   * Whether each is seen only by the chairs and whoever raised it, as once the
+   * meeting has concluded. The server sends `points` to nobody else then.
+   */
+  chairsOnly: boolean;
   /** The id of the viewer's own while they are writing its reason, and otherwise null. */
   writingId: string | null;
   /** Whether they write it in the sheet, rather than in place. */
@@ -57,6 +62,7 @@ const NONE: readonly PointOfOrder[] = [];
 
 const PointsOfOrderContext = createContext<PointsOfOrderValue>({
   points: NONE,
+  chairsOnly: false,
   writingId: null,
   writesInSheet: false,
   write: () => {},
@@ -130,6 +136,7 @@ export function PointsOfOrderProvider({ presenting, children }: PointsOfOrderPro
 
   const value: PointsOfOrderValue = {
     points,
+    chairsOnly: meeting !== null && meetingConcluded(meeting.current),
     writingId: own && writing ? own.id : null,
     writesInSheet,
     write: () => setWriting(true),

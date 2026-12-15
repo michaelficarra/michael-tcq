@@ -352,6 +352,10 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
     );
   },
 
+  'pointsOfOrder:visible'(meeting, { pointsOfOrder }) {
+    return withPointsOfOrder(meeting, pointsOfOrder);
+  },
+
   'poll:started'(meeting, delta) {
     const next = { ...meeting, poll: delta.poll };
     // Approving a request consumes it.

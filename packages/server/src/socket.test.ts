@@ -25,6 +25,7 @@ import type {
   ServerToClientEvents,
   SpeakerAdvancedDelta,
   User,
+  VisiblePointsOfOrderDelta,
 } from '@tcq/shared';
 import {
   isAgendaItem,
@@ -44,7 +45,7 @@ import { RATE_LIMITS } from './rateLimit.js';
 import { githubProvider } from './auth/github.js';
 import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
-import { getActiveConnectionCount, registerSocketHandlers, MAX_SOCKETS_PER_USER } from './socket.js';
+import { emitFullState, getActiveConnectionCount, registerSocketHandlers, MAX_SOCKETS_PER_USER } from './socket.js';
 import { resetKnownUsersForTesting } from './knownUsers.js';
 import { toSessionUser } from './session.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
@@ -204,17 +205,20 @@ function waitForChange(client: TypedClientSocket, mgr: MeetingManager, meetingId
 describe('what the server may send a client', () => {
   type Sent<E extends keyof ServerToClientEvents> = Parameters<ServerToClientEvents[E]>[0];
 
-  it('is a meeting or a poll request only once it is made for that client', () => {
+  it('is a meeting, a poll request, or a list of points of order only once it is made for that client', () => {
     // Some poll requests are for chairs and their requester alone.
     expectTypeOf<MeetingState>().not.toExtend<Sent<'state'>>();
     expectTypeOf<PollRequestedEvent>().not.toExtend<Sent<'poll:requested'>>();
     expectTypeOf<PollRequestRemovedEvent>().not.toExtend<Sent<'poll:requestRemoved'>>();
+    // So are points of order, once the meeting has concluded.
+    expectTypeOf<VisiblePointsOfOrderDelta>().not.toExtend<Sent<'pointsOfOrder:visible'>>();
   });
 
   it('is to the client what it was', () => {
     expectTypeOf<Sent<'state'>>().toExtend<MeetingState>();
     expectTypeOf<Sent<'poll:requested'>>().toExtend<PollRequestedEvent>();
     expectTypeOf<Sent<'poll:requestRemoved'>>().toExtend<PollRequestRemovedEvent>();
+    expectTypeOf<Sent<'pointsOfOrder:visible'>>().toExtend<VisiblePointsOfOrderDelta>();
   });
 });
 
@@ -4859,7 +4863,8 @@ describe('Socket.IO integration', () => {
       for (const name of ['First', 'Second']) ctx.meetingManager.addAgendaItem(meeting.id, name, [TEST_USER]);
       const chair = await joinMeeting(meeting.id);
       const writer = await joinMeeting(meeting.id, raiser);
-      const { surrogate: seen } = await joinWithSurrogate(meeting.id, bystander);
+      // Of a chair's, as nobody else's shows it once the meeting has concluded.
+      const { surrogate: seen } = await joinWithSurrogate(meeting.id);
       const advance = async () => {
         const { agendaItemId } = meeting.current;
         await chair.emitWithAck('meeting:nextAgendaItem', { currentAgendaItemId: agendaItemId ?? null });
@@ -4971,6 +4976,166 @@ describe('Socket.IO integration', () => {
 
         otherPage.disconnect();
         await vi.waitFor(() => expect(meeting.pointsOfOrder![0].disconnected).toBe(true));
+      });
+    });
+
+    // By then, most people are reading the minutes, and nobody is there to deal
+    // with one, so it is for the chairs to find, and whoever raised it.
+    describe('once the meeting has concluded', () => {
+      const anotherChair = githubUser({ id: 44, login: 'second', name: 'Second Chair', organisation: '' });
+
+      /** Open a meeting as `openMeeting` does, with what each person's page has been sent of it. */
+      async function openWithPages() {
+        const meeting = createRunningMeeting([TEST_USER, anotherChair]);
+        const chair = await joinMeeting(meeting.id);
+        const pages = {
+          chair: await joinWithSurrogate(meeting.id, anotherChair),
+          raiser: await joinWithSurrogate(meeting.id, raiser),
+          reader: await joinWithSurrogate(meeting.id, bystander),
+        };
+        const received: unknown[] = [];
+        pages.reader.socket.onAny((event, ...args) => received.push([event, ...args]));
+
+        /** The reasons that each page shows, once it has every change so far. */
+        const shown = async () => {
+          const reasons: Record<string, string[] | undefined> = {};
+          for (const [who, { surrogate }] of Object.entries(pages)) {
+            await surrogate.waitForVersion(meeting.operational.version);
+            reasons[who] = surrogate.state!.pointsOfOrder?.map((point) => point.reason);
+          }
+          return reasons;
+        };
+        const conclude = async () => {
+          const currentAgendaItemId = meeting.current.agendaItemId!;
+          expect(await chair.emitWithAck('meeting:nextAgendaItem', { currentAgendaItemId })).toEqual({ ok: true });
+        };
+        return { meeting, chair, pages, shown, conclude, received };
+      }
+
+      it('is shown only to the chairs and whoever raised it', async () => {
+        const { meeting, pages, shown, conclude, received } = await openWithPages();
+        await conclude();
+        const { pointOfOrderId: id } = await raise(pages.raiser.socket);
+        expect(await shown()).toEqual({ chair: ['Point of order'], raiser: ['Point of order'], reader: undefined });
+
+        await pages.raiser.socket.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'Item 1 did advance' });
+        expect(await shown()).toEqual({
+          chair: ['Item 1 did advance'],
+          raiser: ['Item 1 did advance'],
+          reader: undefined,
+        });
+        expect(await send(pages.chair.socket, 'pointOfOrder:support', { id: id!, supported: true })).toBeNull();
+        await shown();
+        expect(pages.raiser.surrogate.state!.pointsOfOrder![0].supporters).toEqual([userKey(anotherChair)]);
+
+        // A page opened since has no more than one that was open already.
+        const late = await joinWithSurrogate(meeting.id, bystander);
+        expect(late.surrogate.state).not.toHaveProperty('pointsOfOrder');
+
+        expect(await send(pages.chair.socket, 'pointOfOrder:remove', { id: id! })).toBeNull();
+        expect(await shown()).toEqual({ chair: undefined, raiser: undefined, reader: undefined });
+
+        // Not only are they not shown it: their page was never told.
+        expect(JSON.stringify(received)).not.toContain(id!);
+        expect(JSON.stringify(received)).not.toContain('Item 1 did advance');
+      });
+
+      it('keeps every other page in step, down to when the meeting last changed', async () => {
+        const { meeting, pages, shown, conclude } = await openWithPages();
+        await conclude();
+        await shown();
+        const before = pages.reader.surrogate.state!.operational.lastActivityTime;
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        await raise(pages.raiser.socket, 'Item 1 did advance');
+        await shown();
+
+        // The Log gives the day that the meeting will be deleted, which this puts off.
+        const { operational } = pages.reader.surrogate.state!;
+        expect(operational.lastActivityTime).not.toBe(before);
+        expect(operational.lastActivityTime).toBe(meeting.operational.lastActivityTime);
+        expect(pages.reader.surrogate.resyncRequestCount).toBe(0);
+      });
+
+      it('goes from everybody else’s page as the meeting concludes, and returns if it resumes', async () => {
+        const { chair, pages, shown, conclude } = await openWithPages();
+        await raise(pages.raiser.socket, 'No sound');
+        const toAll = { chair: ['No sound'], raiser: ['No sound'], reader: ['No sound'] };
+        expect(await shown()).toEqual(toAll);
+
+        // Never in a concluded meeting on the reader's page, which would say
+        // that only the chairs see it. Nor is the whole meeting sent again,
+        // which would take away the results of a poll that closed with it.
+        const { events } = pages.reader.surrogate;
+        let seen = events.length;
+        await conclude();
+        expect(await shown()).toEqual({ ...toAll, reader: undefined });
+        expect(events.slice(seen).map(({ event }) => event)).toEqual(['pointsOfOrder:visible', 'agenda:advanced']);
+
+        seen = events.length;
+        await chair.emitWithAck('agenda:add', { name: 'One more thing', presenters: [] });
+        expect(await shown()).toEqual(toAll);
+        expect(events.slice(seen).map(({ event }) => event)).toEqual(['agenda:added', 'pointsOfOrder:visible']);
+      });
+
+      it('sends nothing more as the meeting concludes with none up', async () => {
+        const { meeting, pages, shown, conclude } = await openWithPages();
+        await shown();
+        const { version } = meeting.operational;
+        await conclude();
+        await shown();
+        expect(meeting.operational.version).toBe(version + 1);
+        expect(pages.reader.surrogate.state).not.toHaveProperty('pointsOfOrder');
+      });
+
+      it('is shown to whoever becomes a chair, until they stop being one', async () => {
+        const { chair, pages, conclude } = await openWithPages();
+        await conclude();
+        await raise(pages.raiser.socket, 'Item 1 did advance');
+        const { provider, accountId, handle = '' } = bystander;
+
+        let resent = waitForEvent<MeetingState>(pages.reader.socket, 'state');
+        chair.emit('meeting:addChair', { user: { handle } });
+        expect((await resent).pointsOfOrder?.map((point) => point.reason)).toEqual(['Item 1 did advance']);
+
+        resent = waitForEvent<MeetingState>(pages.reader.socket, 'state');
+        chair.emit('meeting:removeChair', { provider, accountId });
+        expect(await resent).not.toHaveProperty('pointsOfOrder');
+      });
+
+      it('is sent to nobody else with a broadcast of the whole meeting', async () => {
+        const { meeting, pages, shown, conclude } = await openWithPages();
+        await conclude();
+        await raise(pages.raiser.socket, 'Item 1 did advance');
+        await shown();
+
+        const toChair = waitForEvent<MeetingState>(pages.chair.socket, 'state');
+        const toReader = waitForEvent<MeetingState>(pages.reader.socket, 'state');
+        emitFullState(ctx.io, ctx.meetingManager, meeting.id, ctx.appSettings);
+        expect((await toChair).pointsOfOrder).toHaveLength(1);
+        expect(await toReader).not.toHaveProperty('pointsOfOrder');
+      });
+
+      it('can’t be +1’d by anyone who isn’t shown it', async () => {
+        const { meeting, pages, conclude } = await openWithPages();
+        const { pointOfOrderId: id } = await raise(pages.raiser.socket, 'No sound');
+        await conclude();
+        // As a press just as the meeting concludes would be.
+        expect(await send(pages.reader.socket, 'pointOfOrder:support', { id: id!, supported: true })).toMatch(
+          /no longer up/,
+        );
+        expect(meeting.pointsOfOrder![0]).not.toHaveProperty('supporters');
+      });
+
+      it('is marked for the chairs alone when its raiser’s connection goes', async () => {
+        const { meeting, pages, conclude } = await openWithPages();
+        await conclude();
+        await raise(pages.raiser.socket);
+        pages.raiser.socket.disconnect();
+        await vi.waitFor(() =>
+          expect(pages.chair.surrogate.state!.pointsOfOrder).toMatchObject([{ pending: true, disconnected: true }]),
+        );
+        await pages.reader.surrogate.waitForVersion(meeting.operational.version);
+        expect(pages.reader.surrogate.state).not.toHaveProperty('pointsOfOrder');
       });
     });
   });

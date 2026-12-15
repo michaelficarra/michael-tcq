@@ -311,7 +311,8 @@ interface NoticeLayout {
 /**
  * In place of the other buttons while no agenda item is current: that until
  * the meeting starts or resumes, only a Point of Order can be raised, or that
- * one still can be once the meeting has concluded.
+ * one still can be once the meeting has concluded, though only the chairs will
+ * see it.
  */
 function IdleLine({ current, compact, mayWrap }: NoticeLayout & { current: CurrentContext }) {
   return (
@@ -323,6 +324,7 @@ function IdleLine({ current, compact, mayWrap }: NoticeLayout & { current: Curre
         ? 'You can still raise '
         : `Until the meeting ${current.paused ? 'resumes' : 'starts'}, you can only raise `}
       a Point&nbsp;of&nbsp;Order.
+      {meetingConcluded(current) && ' Only the chairs will see it.'}
     </p>
   );
 }

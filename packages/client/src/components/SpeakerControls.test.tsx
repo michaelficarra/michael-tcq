@@ -317,7 +317,7 @@ describe('SpeakerControls', () => {
   it('says what can still be added once the meeting has concluded', () => {
     // Past-final: `startedAt` set, no agenda item current.
     renderControls(buildMeeting({ current: { topicSpeakers: [], startedAt: '2026-01-01T00:00:00.000Z' } }));
-    expectIdle('You can still raise a Point of Order.');
+    expectIdle('You can still raise a Point of Order. Only the chairs will see it.');
   });
 });
 

@@ -707,7 +707,9 @@ export interface MeetingState {
    * Points of order that have yet to be dealt with, oldest first. Absent (never
    * an empty array) when there are none, like `pollRequests`. Unlike those, they
    * outlast the agenda item that they were raised in, and can be raised before
-   * the meeting starts, while it is paused, and after it concludes.
+   * the meeting starts, while it is paused, and after it concludes. Once it has
+   * concluded, a client has only those that its user may see: all of them for a
+   * chair, and otherwise their own.
    */
   pointsOfOrder?: PointOfOrder[];
   /** Operational plumbing (advancement attribution, last-connection tracking). */
