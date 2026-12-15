@@ -25,6 +25,7 @@ import type {
   TopicSpeaker,
 } from '@tcq/shared';
 import { QUEUE_ENTRY_DEFAULT_TOPICS, conclusionVersions, isSession } from '@tcq/shared';
+import { isSameDay } from './timeFormat.js';
 
 /** A topic group, a poll, or an undone Next Speaker, as a section lists them. */
 export type SectionEvent =
@@ -284,6 +285,20 @@ export function sectionStartTime(section: LogSection): string {
   }
   // A section with neither is a gap, opened by its first event.
   return section.events[0].startTime;
+}
+
+/**
+ * Whether `sections`, given oldest first, have times on more than 1 day in the
+ * viewer's time zone, so that a time needs its date to say when it was. A
+ * meeting held on 1 day can still run past midnight for somebody far away.
+ *
+ * A section that hasn't finished counts as of its start, so a running item
+ * doesn't bring in a new day until it ends.
+ */
+export function spansDays(sections: readonly LogSection[]): boolean {
+  const last = sections.at(-1);
+  if (!last) return false;
+  return !isSameDay(sectionStartTime(sections[0]), last.finished?.timestamp ?? sectionStartTime(last));
 }
 
 /**

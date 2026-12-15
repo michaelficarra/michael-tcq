@@ -14,6 +14,7 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useReturnFocus } from '../hooks/useReturnFocus.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { CONCLUSION_CHANGE_LABELS, conclusionHistory } from '../lib/logSections.js';
+import { isSameDay } from '../lib/timeFormat.js';
 import { nameIn } from '../lib/userNames.js';
 import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';
@@ -103,7 +104,13 @@ export function LogConclusion({ versions, users, canEdit, presenting, headingId,
               {CONCLUSION_CHANGE_LABELS[change]} {nameIn(users, latest.authorId)}
             </span>
           )}
-          <EarlierVersions versions={earlier} users={users} headingId={headingId}>
+          <EarlierVersions
+            versions={earlier}
+            // The first version is the one recorded as the item finished.
+            itemEnd={versions[0].timestamp}
+            users={users}
+            headingId={headingId}
+          >
             {editButton && <span className={`text-xs ${inCallout ? 'ml-auto' : ''}`}>{editButton}</span>}
           </EarlierVersions>
         </div>
@@ -149,6 +156,8 @@ function EditButton({ ref, label, headingId, autoFocus, onClick }: EditButtonPro
 
 interface EarlierVersionsProps {
   versions: readonly ConclusionVersion[];
+  /** ISO timestamp when the item finished. A version written on another day has its date. */
+  itemEnd: string;
   users: Record<UserKey, User>;
   headingId: string;
   /** What follows the button, ahead of the list that it opens. */
@@ -156,7 +165,7 @@ interface EarlierVersionsProps {
 }
 
 /** A button that shows and hides the conclusion's earlier versions, if it has any, and their list while it is open. */
-function EarlierVersions({ versions, users, headingId, children }: EarlierVersionsProps) {
+function EarlierVersions({ versions, itemEnd, users, headingId, children }: EarlierVersionsProps) {
   const listId = useId();
   const [open, setOpen] = useState(false);
   const what = versions.length === 1 ? 'original' : 'earlier versions';
@@ -188,7 +197,8 @@ function EarlierVersions({ versions, users, headingId, children }: EarlierVersio
                 <InlineMarkdown>{version.text ?? ''}</InlineMarkdown>
               </p>
               <p className={MUTED}>
-                {nameIn(users, version.authorId)}, <ClockTime iso={version.timestamp} />
+                {nameIn(users, version.authorId)},{' '}
+                <ClockTime iso={version.timestamp} withDate={!isSameDay(version.timestamp, itemEnd)} />
               </p>
             </li>
           ))}

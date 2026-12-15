@@ -204,6 +204,11 @@ function localDayDiff(from: Date, to: Date): number {
   return Math.round((t.getTime() - f.getTime()) / 86_400_000);
 }
 
+/** Whether 2 instants are on the same calendar day in the viewer's time zone. */
+export function isSameDay(isoA: string, isoB: string): boolean {
+  return localDayDiff(new Date(isoA), new Date(isoB)) === 0;
+}
+
 /** Compute a relative time string like "5 min ago". */
 export function relativeTime(iso: string, now: number): string {
   const diff = now - new Date(iso).getTime();

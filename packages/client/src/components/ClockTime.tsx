@@ -1,11 +1,17 @@
 import { useCoarseNow } from '../lib/clock.js';
-import { formatClockTime, formatFullTimestamp, formatTimeAndDay } from '../lib/timeFormat.js';
+import { formatClockTime, formatFullTimestamp, formatLocalDateTime, formatTimeAndDay } from '../lib/timeFormat.js';
+
+interface ClockTimeProps {
+  iso: string;
+  /** Whether to put the date before the time: "Thu, Jan 28, 01:29 PM". */
+  withDate?: boolean;
+}
 
 /** An instant's wall-clock time, kept on 1 line, with the full date and time on hover. */
-export function ClockTime({ iso }: { iso: string }) {
+export function ClockTime({ iso, withDate = false }: ClockTimeProps) {
   return (
     <time dateTime={iso} title={formatFullTimestamp(iso)} className="whitespace-nowrap">
-      {formatClockTime(iso)}
+      {withDate ? formatLocalDateTime(Date.parse(iso), { hasSeconds: false }) : formatClockTime(iso)}
     </time>
   );
 }
