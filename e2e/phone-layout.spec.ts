@@ -1206,6 +1206,8 @@ test.describe('Phone layout', () => {
 
     // The list lies over all of the button drawn for it, within its border, so a tap anywhere there opens it.
     await expect(dialog).toContainText('Change…');
+    // Measured once the dialog has finished opening, as it grows until then.
+    await dialog.evaluate((d) => Promise.all(d.getAnimations().map((animation) => animation.finished)));
     const [taps, button] = [await box(list), await box(list.locator('..'))];
     expect(taps.width).toBeCloseTo(button.width - 2, 0);
     expect(taps.height).toBeCloseTo(button.height - 2, 0);
