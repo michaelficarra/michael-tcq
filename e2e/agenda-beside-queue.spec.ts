@@ -47,6 +47,58 @@ async function advanceTo(page: Page, from: number, to: number) {
 
 const scrollTop = (locator: Locator) => locator.evaluate((el) => Math.round(el.scrollTop));
 
+/**
+ * Start recording what scrolls `locator`: each change to where it is scrolled
+ * to, with how far it could scroll then, and what had the focus, and each call
+ * from a script that could scroll it, with where the call came from. Resolves to
+ * a function that gives the record as text, for the message of a failure.
+ */
+async function recordScrolls(locator: Locator): Promise<() => Promise<string>> {
+  await locator.evaluate((scroller) => {
+    const start = performance.now();
+    const record: string[] = [];
+    const describe = (el: Element | null) => el?.getAttribute('aria-label') ?? el?.tagName ?? 'nothing';
+    const note = (what: string) => record.push(`${Math.round(performance.now() - start)} ms: ${what}`);
+    scroller.addEventListener('scroll', () => {
+      const end = scroller.scrollHeight - scroller.clientHeight;
+      note(`at ${Math.round(scroller.scrollTop)} of ${end}, with the focus on ${describe(document.activeElement)}`);
+    });
+
+    // Where a call came from: its stack, less this function and the wrapper
+    // that called it. Stacks differ between engines, but each puts a frame to a
+    // line.
+    const callers = () =>
+      (new Error().stack ?? '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== '' && line !== 'Error')
+        .slice(2, 5)
+        .join(' < ');
+    const watch = (proto: object, name: string) => {
+      const original = Reflect.get(proto, name) as (this: Element, ...args: unknown[]) => unknown;
+      Reflect.set(proto, name, function (this: Element, ...args: unknown[]) {
+        if (scroller.contains(this)) note(`${name}(${JSON.stringify(args)}) on ${describe(this)} from ${callers()}`);
+        return original.apply(this, args);
+      });
+    };
+    for (const name of ['scrollTo', 'scrollBy', 'scrollIntoView']) watch(Element.prototype, name);
+    watch(HTMLElement.prototype, 'focus');
+    const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!;
+    Object.defineProperty(Element.prototype, 'scrollTop', {
+      ...scrollTop,
+      set(this: Element, value: number) {
+        if (this === scroller) note(`scrollTop = ${value} from ${callers()}`);
+        scrollTop.set!.call(this, value);
+      },
+    });
+    Reflect.set(window, 'scrollRecord', record);
+  });
+  return async () => {
+    const record = await locator.page().evaluate(() => Reflect.get(window, 'scrollRecord') as string[]);
+    return `What scrolled it:\n${record.join('\n') || 'nothing'}`;
+  };
+}
+
 /** Whether `inner` lies within `outer`, to the nearest pixel. */
 async function expectWithin(inner: Locator, outer: Locator) {
   await expect(async () => {
@@ -364,10 +416,14 @@ test.describe('The agenda beside the queue', () => {
       for (const topic of ['First', 'Second', 'Third']) await addQueueEntry(page, 'New Topic', topic);
       const queue = page.locator('#panel-queue [data-tab-scroller]');
       await queue.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      expect(await scrollTop(queue)).toBeGreaterThan(0);
+      // WebKit in CI has twice found the queue back at the top, which no
+      // browser here does, so a failure says what moved it.
+      const scrolls = await recordScrolls(queue);
       await hide(page).focus();
       await page.keyboard.press('Enter');
       await expect(show(page)).toBeFocused();
-      expect(await scrollTop(queue)).toBeGreaterThan(0);
+      expect(await scrollTop(queue), await scrolls()).toBeGreaterThan(0);
     });
   });
 });
