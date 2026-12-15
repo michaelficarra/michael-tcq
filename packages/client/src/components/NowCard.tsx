@@ -276,7 +276,8 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
               <h2 id="topic-heading" className={`shrink-0 ${LABEL_CLASSES}`}>
                 Topic
               </h2>
-              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              {/* On phones, the +1s go below the topic where they would leave it too narrow. */}
+              <span className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-1 max-sm:flex-wrap">
                 <UserAvatar user={users[topic.userId]} size={spacing(4.5)} />
                 {/* On phones the avatar stands in for the name, which stays
                   available to screen readers. */}
@@ -289,7 +290,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                 <span aria-hidden="true" className="hidden text-stone-400 sm:inline dark:text-stone-500">
                   ·
                 </span>
-                <span className="min-w-0 truncate" title={plainDisplayText(topic.topic)}>
+                <span className="max-w-max min-w-0 flex-1 basis-24 truncate" title={plainDisplayText(topic.topic)}>
                   {topic.eom && <EomPill className="mr-1.5" />}
                   <InlineMarkdown>{topic.topic}</InlineMarkdown>
                 </span>

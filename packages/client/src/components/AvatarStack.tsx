@@ -14,7 +14,7 @@ interface AvatarStackProps {
   ariaLabel: string;
   /** Avatar size. */
   size: ImageSize;
-  /** The most avatars drawn; the rest are summarised as "+N". */
+  /** The most avatars drawn; the rest are summarised as "and N more". */
   maxVisible: number;
 }
 
@@ -27,8 +27,9 @@ interface AvatarStackProps {
  * text carries the name followed by the identifier a badge shows on hover,
  * and its alternative text carries the name. The viewer's own avatar leads
  * and is ringed in teal, matching how their own queue entries are marked.
- * Past `maxVisible`, the rest are summarised as "+N", naming them on hover
- * and to screen readers.
+ * Past `maxVisible`, the rest are summarised as "and N more", naming them on
+ * hover and to screen readers. It is in words because a bare "+N", beside the
+ * 👍 of a +1, reads as how many people there are in all.
  */
 export function AvatarStack({ userKeys, users, viewerKey, ariaLabel, size, maxVisible }: AvatarStackProps) {
   const ordered =
@@ -59,12 +60,10 @@ export function AvatarStack({ userKeys, users, viewerKey, ariaLabel, size, maxVi
       {hidden.length > 0 && (
         <span
           title={hidden.map(hoverTextOf).join(', ')}
-          className="ml-1 text-xs text-stone-500 dark:text-stone-400 tabular-nums"
+          className="ml-1 text-xs whitespace-nowrap text-stone-500 dark:text-stone-400 tabular-nums"
         >
-          <span aria-hidden="true">+{hidden.length}</span>
-          <span className="sr-only">
-            and {hidden.length} more: {hidden.map(nameOf).join(', ')}
-          </span>
+          and {hidden.length} more
+          <span className="sr-only">: {hidden.map(nameOf).join(', ')}</span>
         </span>
       )}
     </span>

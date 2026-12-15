@@ -6,7 +6,7 @@ import { ActionButton } from './ActionButton.js';
 import { AvatarStack } from './AvatarStack.js';
 import type { ImageSize } from './UserBadge.js';
 
-/** The most supporters drawn as avatars; the rest are summarised as "+N". */
+/** The most supporters drawn as avatars; the rest are summarised as "and N more". */
 const MAX_VISIBLE_SUPPORTERS = 4;
 
 /** Why a +1 can't be given while the meeting holds as many as it can. */
