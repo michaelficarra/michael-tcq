@@ -23,7 +23,7 @@ import { EditorForm } from './EditorForm.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 
 /** The callout that a conclusion is in, and its editor. */
-const CALLOUT = 'mt-2 rounded-r-control border-l-4 border-teal-600 bg-tint px-3 py-2 dark:border-teal-400';
+const CALLOUT = 'mt-2 rounded-control bg-tint px-3 py-2';
 
 /** Muted text on the callout's tint, for who wrote what. */
 const MUTED = 'text-xs text-body';
@@ -92,7 +92,7 @@ export function LogConclusion({ versions, users, canEdit, presenting, headingId,
         >
           {latest.text && (
             <p className={`min-w-0 text-sm text-title ${change ? 'basis-full' : ''}`}>
-              <span className="sr-only">Conclusion: </span>
+              <span className="text-body">Conclusion: </span>
               <InlineMarkdown>{latest.text}</InlineMarkdown>
             </p>
           )}

@@ -29,6 +29,7 @@ All but the last are in `packages/client/src/components/ui/`, where a comment on
 
 - Colours are opaque. A translucent one is another colour on each surface, and has to be checked on every one of them, so a tint is named in `index.css` and has 1 value in each theme. Only what is meant to be seen through is translucent: a shadow, the page behind an open dialog, and what is on its way in or out.
 - A whole control or row is faded, with `opacity-50` or the like, if it can't be used or is past, as that reaches the pictures and emoji in it too. Text that is fainter than the rest has a fainter colour instead.
+- A coloured bar along the left of something says whose it is, or that it can’t wait: teal for what is the reader’s own, and red for a Point of Order. Anything else has a label, or an outline. Every bar is a `left-edge-*`.
 - Nothing is told apart by its colour alone. The high contrast themes have few colours, and Windows' contrast themes replace them all.
 
 ## Leaving a dialog

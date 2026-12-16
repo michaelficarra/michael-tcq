@@ -82,9 +82,7 @@ function StripContent({ className = '', children }: { className?: string; childr
   return (
     <div
       data-own-turn={isOwnTurn || undefined}
-      className={`flex flex-1 flex-col justify-center gap-0.5 px-page ${
-        isOwnTurn ? `${ownTurn} pl-[calc(var(--spacing-page)-3px)]` : ''
-      } ${className}`}
+      className={`flex flex-1 flex-col justify-center gap-0.5 px-page ${isOwnTurn ? ownTurn : ''} ${className}`}
     >
       {children}
     </div>
