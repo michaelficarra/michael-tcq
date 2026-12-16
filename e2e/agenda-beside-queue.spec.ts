@@ -311,6 +311,43 @@ test.describe('The agenda beside the queue', () => {
       }
     });
 
+    test('keeps what is being read where it is as a chair moves another item in view', async ({ browser, page }) => {
+      const meetingId = await createMeeting(page);
+      await importAgenda(page, importedItems(50));
+      await startMeeting(page);
+      const { page: other, context } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+      try {
+        await goToQueueTab(other);
+        await goToAgendaTab(page);
+        const item = (number: number) =>
+          rows(other).filter({ has: other.getByText(`Item ${number}`, { exact: true }) });
+        const top = async (number: number) => (await item(number).boundingBox())!.y;
+        // The row that the browser holds on to isn't always the first in view, so
+        // the first moves, then the second of those then in view, and so on. The
+        // rows below one that goes close up, so what stays is the first that is left.
+        for (const [first, moved, read] of [
+          [8, 8, 9],
+          [12, 13, 12],
+          [16, 18, 16],
+          [20, 23, 20],
+        ]) {
+          await item(first).evaluate((row) => {
+            const list = row.closest('[role=group]')!;
+            list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - 2;
+          });
+          await drawn(other);
+          const place = await top(read);
+
+          await chooseMenuAction(page, `Actions for Item ${moved}`, 'To the top of the agenda');
+          await expect(rows(other).first()).toContainText(`Item ${moved}`);
+          await drawn(other);
+          expect(Math.abs((await top(read)) - place), `as Item ${moved} moves`).toBeLessThanOrEqual(1);
+        }
+      } finally {
+        await context.close();
+      }
+    });
+
     test('opens at the current item when that is out of view from the top', async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 480 });
       await createMeeting(page);
