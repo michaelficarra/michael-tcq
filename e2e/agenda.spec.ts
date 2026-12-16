@@ -503,14 +503,14 @@ test.describe('Agenda tab', () => {
       await expect(current).toContainText('of 10m');
       await expect(current).toContainText('10m remaining');
       await expect(current).not.toContainText('over');
-      await expect(page.getByLabel('Overflow')).toHaveCount(0);
+      await expect(page.getByLabel('Over capacity')).toHaveCount(0);
 
       await page.clock.fastForward(45 * 60_000);
       await expect(current).toContainText('35m over');
       // 45m and 30m in an hour, which leaves the second without room.
       await expect(session).toContainText('15m over 1h');
-      await expect(page.getByLabel('Overflow')).toBeVisible();
-      await expect(page.getByLabel("Estimate: 30m, past the session's capacity")).toBeVisible();
+      await expect(page.getByLabel('Over capacity')).toBeVisible();
+      await expect(page.getByLabel('Estimate: 30m, over the session’s capacity')).toBeVisible();
     });
 
     test('draws the whole run of a session that is over, marking where its capacity ends', async ({ page }) => {

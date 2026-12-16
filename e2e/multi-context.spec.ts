@@ -194,7 +194,7 @@ test.describe('reading along while others make changes', () => {
       await goToAgendaTab(second.page);
       // The heading over the items that don't fit is the first row in view, and
       // moves up past 2 of them as the added item takes their time.
-      const overflow = second.page.getByRole('listitem', { name: 'Overflow' });
+      const overflow = second.page.getByRole('listitem', { name: 'Over capacity' });
       await readFrom(overflow);
       const next = second.page.getByRole('listitem').filter({ hasText: 'Item 26' });
       const place = await placeOf(next);

@@ -102,17 +102,17 @@ describe('RateLimiter', () => {
 
 describe('formatRetryAfter', () => {
   it.each([
-    [1, '1 second'],
-    [1_000, '1 second'],
-    [1_001, '2 seconds'],
-    [59_000, '59 seconds'],
-    [59_001, '1 minute'],
-    [60_000, '1 minute'],
-    [60_001, '2 minutes'],
-    [59 * 60_000, '59 minutes'],
-    [59 * 60_000 + 1, '1 hour'],
-    [61 * 60_000, '2 hours'],
-    [23 * 3_600_000, '23 hours'],
+    [1, '1s'],
+    [1_000, '1s'],
+    [1_001, '2s'],
+    [59_000, '59s'],
+    [59_001, '1m'],
+    [60_000, '1m'],
+    [60_001, '2m'],
+    [59 * 60_000, '59m'],
+    [59 * 60_000 + 1, '1h'],
+    [61 * 60_000, '2h'],
+    [23 * 3_600_000, '23h'],
   ])('%i ms → %s', (ms, text) => {
     expect(formatRetryAfter(ms)).toBe(text);
   });
@@ -163,7 +163,7 @@ describe('allowRequest', () => {
     expect(allowRequest(res, limiter, 'k', (t) => `Try again in ${t}.`)).toBe(false);
     expect(sent.status).toBe(429);
     expect(sent.headers['Retry-After']).toBe('30');
-    expect(sent.json).toEqual({ error: 'Try again in 30 seconds.' });
+    expect(sent.json).toEqual({ error: 'Try again in 30s.' });
   });
 
   it('can reply in plain text, for routes reached by top-level navigation', () => {
@@ -171,7 +171,7 @@ describe('allowRequest', () => {
     const { res, sent } = fakeResponse();
     expect(allowRequest(res, limiter, 'k', (t) => `Try again in ${t}.`, { plainText: true })).toBe(false);
     expect(sent.status).toBe(429);
-    expect(sent.text).toBe('Try again in 1 minute.');
+    expect(sent.text).toBe('Try again in 1m.');
     expect(sent.json).toBeUndefined();
   });
 });

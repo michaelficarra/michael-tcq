@@ -148,7 +148,7 @@ describe('Auth routes', () => {
       const retryAfter = Number(refused.headers.get('retry-after'));
       expect(retryAfter).toBeGreaterThan(14 * 60);
       expect(retryAfter).toBeLessThanOrEqual(15 * 60);
-      expect(await refused.text()).toBe('Too many attempts to sign in. Try again in 15 minutes.');
+      expect(await refused.text()).toBe('Too many attempts to sign in. Try again in 15m.');
     });
 
     it('does not count requests for an unknown provider', async () => {

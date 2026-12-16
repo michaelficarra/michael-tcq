@@ -11,10 +11,10 @@ describe('StaleVersionBanner', () => {
   it('counts down the seconds until the page reloads', () => {
     render(<StaleVersionBanner />);
     const banner = screen.getByRole('alert');
-    expect(banner).toHaveTextContent('Reloading in 10 seconds');
+    expect(banner).toHaveTextContent('Reloading in 10s');
     act(() => void vi.advanceTimersByTime(1000));
-    expect(banner).toHaveTextContent('Reloading in 9 seconds');
+    expect(banner).toHaveTextContent('Reloading in 9s');
     act(() => void vi.advanceTimersByTime(8000));
-    expect(banner).toHaveTextContent('Reloading in 1 second…');
+    expect(banner).toHaveTextContent('Reloading in 1s…');
   });
 });

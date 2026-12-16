@@ -702,7 +702,7 @@ describe('useMeetingNotifications', () => {
     expect(advanceCalls).toHaveLength(0);
   });
 
-  it('fires "Time limit reached" when the current agenda item crosses its estimate', () => {
+  it('fires "Over its estimate" when the current agenda item crosses its estimate', () => {
     vi.useFakeTimers();
     try {
       seedPreferences({ enabled: true, prefs: { onAgendaItemOverrun: true } });
@@ -734,8 +734,8 @@ describe('useMeetingNotifications', () => {
       // Advance 5 minutes + a tick. The timer should fire.
       vi.advanceTimersByTime(5 * 60_000 + 1);
 
-      expect(notificationCtor).toHaveBeenCalledWith('Time limit reached', {
-        body: '“Opening” has passed its 5-minute estimate.',
+      expect(notificationCtor).toHaveBeenCalledWith('Over its estimate', {
+        body: '“Opening” is over its 5m estimate.',
         tag: 'm:overrun:a:2026-04-19T10:00:00.000Z',
         data: MEETING_DATA,
       });
@@ -744,7 +744,7 @@ describe('useMeetingNotifications', () => {
     }
   });
 
-  it('fires "Time limit reached" at an exact sub-minute deadline and names the rounded estimate', () => {
+  it('fires "Over its estimate" at an exact sub-minute deadline and names the rounded estimate', () => {
     vi.useFakeTimers();
     try {
       seedPreferences({ enabled: true, prefs: { onAgendaItemOverrun: true } });
@@ -772,15 +772,15 @@ describe('useMeetingNotifications', () => {
 
       vi.advanceTimersByTime(1);
       expect(notificationCtor).toHaveBeenCalledWith(
-        'Time limit reached',
-        expect.objectContaining({ body: '“Opening” has passed its 5-minute estimate.' }),
+        'Over its estimate',
+        expect.objectContaining({ body: '“Opening” is over its 5m estimate.' }),
       );
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('does not fire "Time limit reached" retroactively when the item was already overrun at load', () => {
+  it('does not fire "Over its estimate" retroactively when the item was already overrun at load', () => {
     vi.useFakeTimers();
     try {
       seedPreferences({ enabled: true, prefs: { onAgendaItemOverrun: true } });
@@ -810,14 +810,14 @@ describe('useMeetingNotifications', () => {
       // Advance a full hour — nothing should fire because the overrun had
       // already happened before the page loaded.
       vi.advanceTimersByTime(60 * 60_000);
-      const overrunCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Time limit reached');
+      const overrunCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Over its estimate');
       expect(overrunCalls).toHaveLength(0);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('does not fire "Time limit reached" when the onAgendaItemOverrun pref is off', () => {
+  it('does not fire "Over its estimate" when the onAgendaItemOverrun pref is off', () => {
     vi.useFakeTimers();
     try {
       seedPreferences({ enabled: true }); // default: onAgendaItemOverrun false
@@ -844,7 +844,7 @@ describe('useMeetingNotifications', () => {
       render(<Scene meeting={meeting} />);
       vi.advanceTimersByTime(5 * 60_000 + 1);
 
-      const overrunCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Time limit reached');
+      const overrunCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Over its estimate');
       expect(overrunCalls).toHaveLength(0);
     } finally {
       vi.useRealTimers();

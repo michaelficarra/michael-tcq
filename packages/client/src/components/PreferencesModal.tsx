@@ -63,7 +63,7 @@ const NOTIFICATION_OPTIONS: { key: keyof NotificationPrefs; label: string }[] = 
   { key: 'onPointOfOrder', label: 'When a point of order is raised' },
   { key: 'onPollRequested', label: 'When a poll is requested (chairs only)' },
 
-  { key: 'onAgendaItemOverrun', label: 'When the current agenda item exceeds its time estimate' },
+  { key: 'onAgendaItemOverrun', label: 'When the current agenda item goes over its estimate' },
 ];
 
 export function PreferencesModal() {

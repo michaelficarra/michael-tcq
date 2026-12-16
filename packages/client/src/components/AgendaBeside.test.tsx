@@ -107,7 +107,7 @@ describe('AgendaBeside', () => {
     // Its bar covers all 95 minutes, and marks where the hour ends.
     expect(parseFloat(within(row('Day 2')).getByTitle('Capacity · 1h').style.left)).toBeCloseTo((60 / 95) * 100);
     expect(row('Day 3')).toHaveTextContent('2h free of 2h');
-    expect(within(row('Item d')).getByLabelText("Estimate: 45m, past the session's capacity")).toBeInTheDocument();
+    expect(within(row('Item d')).getByLabelText('Estimate: 45m, over the session’s capacity')).toBeInTheDocument();
   });
 
   it('counts the time the current item has run over its estimate in its session', () => {

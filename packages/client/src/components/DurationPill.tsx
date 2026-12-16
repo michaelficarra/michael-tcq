@@ -35,7 +35,7 @@ export function DurationPill({
   className = '',
 }: DurationPillProps) {
   const kind = isPast ? 'Duration' : 'Estimate';
-  const suffix = pastCapacity ? ", past the session's capacity" : '';
+  const suffix = pastCapacity ? ', over the session’s capacity' : '';
   const duration = formatShortDuration(roundToMinutes(durationMs));
   const colours = pastCapacity
     ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'

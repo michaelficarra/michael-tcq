@@ -1646,7 +1646,7 @@ describe('Meeting REST routes', () => {
       expect(refused.status).toBe(429);
       expect(refused.headers.get('Retry-After')).toBe(String(24 * 60 * 60));
       expect(await refused.json()).toEqual({
-        error: `You can create at most ${limit} meetings a day. Try again in 24 hours.`,
+        error: `You can create at most ${limit} meetings a day. Try again in 24h.`,
       });
       expect(manager.listAll()).toHaveLength(limit);
 
@@ -1708,7 +1708,7 @@ describe('Meeting REST routes', () => {
       for (let i = 0; i < RATE_LIMITS.autocomplete.limit; i++) expect((await search()).status).toBe(200);
       const refused = await search();
       expect(refused.status).toBe(429);
-      expect((await refused.json()).error).toMatch(/^Too many searches\. Try again in (\d+ seconds?|1 minute)\.$/);
+      expect((await refused.json()).error).toMatch(/^Too many searches\. Try again in (\d+s|1m)\.$/);
     });
   });
 

@@ -1467,7 +1467,7 @@ describe('AgendaPanel', () => {
       expect(screen.queryByText('Hidden')).toBeNull();
       // Over its capacity, which no longer matters.
       expect(screen.getByText('15m used')).toBeInTheDocument();
-      expect(screen.queryByText(/overflow/i)).toBeNull();
+      expect(screen.queryByText(/over capacity/i)).toBeNull();
       expect(screen.getByText('45m free')).toBeInTheDocument();
     });
 
@@ -2091,7 +2091,7 @@ describe('AgendaPanel', () => {
       const { container } = renderAgenda(meeting);
 
       expect(screen.queryByText(/over/i)).not.toBeInTheDocument();
-      expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
+      expect(container.querySelector('[aria-label="Over capacity"]')).toBeNull();
       for (const name of ['First', 'Second', 'Third']) {
         expect(screen.getByTitle(`${name} · 10m`)).not.toHaveAttribute('data-fill', 'over');
       }
@@ -2120,7 +2120,7 @@ describe('AgendaPanel', () => {
       const header = screen.getByText('Block').closest('li');
       expect(header).toHaveTextContent('2m over 30m');
       // Only the third item runs past the capacity.
-      expect(screen.getByLabelText("Duration: 11m, past the session's capacity")).toBeInTheDocument();
+      expect(screen.getByLabelText('Duration: 11m, over the session’s capacity')).toBeInTheDocument();
       expect(screen.getAllByLabelText('Duration: 11m')).toHaveLength(2);
     });
   });
@@ -2270,7 +2270,7 @@ describe('AgendaPanel', () => {
       // The first two items fill the 30m capacity exactly; the third runs 10m over.
       expect(screen.getByText('Tight').closest('li')).toHaveTextContent('10m over 30m');
       expect(screen.getByText('Tight').closest('li')).not.toHaveTextContent('free');
-      expect(screen.getByLabelText("Estimate: 10m, past the session's capacity")).toBeInTheDocument();
+      expect(screen.getByLabelText('Estimate: 10m, over the session’s capacity')).toBeInTheDocument();
       expect(screen.getAllByLabelText('Estimate: 15m')).toHaveLength(2);
       // As in the bar, where all of the third is past the capacity.
       expect(screen.getByTitle('Second · 15m')).not.toHaveAttribute('data-fill', 'over');
@@ -2320,7 +2320,7 @@ describe('AgendaPanel', () => {
       expect(screen.queryByTitle(/^Capacity/)).not.toBeInTheDocument();
     });
 
-    it('renders an "overflow" subsection divider before the first overflowing item', () => {
+    it('renders an "over capacity" subsection divider before the first overflowing item', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
@@ -2332,21 +2332,21 @@ describe('AgendaPanel', () => {
       });
       const { container } = renderAgenda(meeting);
 
-      const overflowHeader = container.querySelector('[aria-label="Overflow"]');
+      const overflowHeader = container.querySelector('[aria-label="Over capacity"]');
       expect(overflowHeader).not.toBeNull();
       // The overflow header must sit between the last contained item ("Second")
       // and the first overflowing item ("Third"), inside the agenda list.
       const list = container.querySelector('ol[aria-label="Agenda items"]');
       expect(list).not.toBeNull();
       const children = Array.from(list!.children);
-      const overflowIndex = children.findIndex((el) => el.getAttribute('aria-label') === 'Overflow');
+      const overflowIndex = children.findIndex((el) => el.getAttribute('aria-label') === 'Over capacity');
       const secondIndex = children.findIndex((el) => (el.textContent ?? '').includes('Second'));
       const thirdIndex = children.findIndex((el) => (el.textContent ?? '').includes('Third'));
       expect(overflowIndex).toBeGreaterThan(secondIndex);
       expect(overflowIndex).toBeLessThan(thirdIndex);
     });
 
-    it('does not render an "overflow" subsection divider when the run fits', () => {
+    it('does not render an "over capacity" subsection divider when the run fits', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
@@ -2357,7 +2357,7 @@ describe('AgendaPanel', () => {
       });
       const { container } = renderAgenda(meeting);
 
-      expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
+      expect(container.querySelector('[aria-label="Over capacity"]')).toBeNull();
     });
 
     it('hides the overflow indicators for a concluded (past-final) session, whose header gives only the time it took', () => {
@@ -2384,8 +2384,8 @@ describe('AgendaPanel', () => {
       // the header's text was found above not to have.
       expect(screen.getByTitle('Capacity · 30m')).toBeInTheDocument();
       // The auto-inserted divider and the red duration are gone too.
-      expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
-      expect(screen.queryByLabelText(/past the session's capacity/)).toBeNull();
+      expect(container.querySelector('[aria-label="Over capacity"]')).toBeNull();
+      expect(screen.queryByLabelText(/over the session’s capacity/)).toBeNull();
     });
 
     it('hides the overflow indicators once the meeting advances past the session run', () => {
@@ -2408,8 +2408,8 @@ describe('AgendaPanel', () => {
       expect(screen.getByText('Tight').closest('li')).not.toHaveTextContent('over');
       // The session it's in now is current, so it still counts down.
       expect(screen.getByText('Later').closest('li')).toHaveTextContent('55m free of 1h');
-      expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
-      expect(screen.queryByLabelText(/past the session's capacity/)).toBeNull();
+      expect(container.querySelector('[aria-label="Over capacity"]')).toBeNull();
+      expect(screen.queryByLabelText(/over the session’s capacity/)).toBeNull();
     });
 
     it('keeps the in-list overflow indicators while the session is current', () => {
@@ -2426,8 +2426,8 @@ describe('AgendaPanel', () => {
       });
       const { container } = renderAgenda(meeting);
 
-      expect(container.querySelector('[aria-label="Overflow"]')).not.toBeNull();
-      expect(screen.getByLabelText("Estimate: 10m, past the session's capacity")).toBeInTheDocument();
+      expect(container.querySelector('[aria-label="Over capacity"]')).not.toBeNull();
+      expect(screen.getByLabelText('Estimate: 10m, over the session’s capacity')).toBeInTheDocument();
     });
 
     describe("the current item's overrun", () => {
@@ -2465,7 +2465,7 @@ describe('AgendaPanel', () => {
       /** The names of the items, with the overflow divider where it comes among them. */
       const order = () =>
         within(screen.getByRole('list', { name: 'Agenda items' }))
-          .getAllByText(/^(First|Second|Third|Fourth|overflow)$/)
+          .getAllByText(/^(First|Second|Third|Fourth|over capacity)$/)
           .map((el) => el.textContent?.replace(/[↓]/g, ''));
 
       it('is counted in its session as it happens, and drawn after its estimate in the bar', () => {
@@ -2510,11 +2510,11 @@ describe('AgendaPanel', () => {
         // The first 3 items take 119 minutes once the second has had 55.
         setMinutesIn(55);
         renderAgenda(meetingAt('b', 30));
-        expect(order()).toEqual(['First', 'Second', 'Third', 'overflow', 'Fourth']);
+        expect(order()).toEqual(['First', 'Second', 'Third', 'over capacity', 'Fourth']);
 
         act(() => vi.advanceTimersByTime(2 * MS_PER_MINUTE));
-        expect(order()).toEqual(['First', 'Second', 'overflow', 'Third', 'Fourth']);
-        expect(screen.getByLabelText("Estimate: 45m, past the session's capacity")).toBeInTheDocument();
+        expect(order()).toEqual(['First', 'Second', 'over capacity', 'Third', 'Fourth']);
+        expect(screen.getByLabelText('Estimate: 45m, over the session’s capacity')).toBeInTheDocument();
       });
 
       it("leaves the session's total where it was when the chair moves on", () => {
@@ -2668,7 +2668,7 @@ describe('AgendaPanel', () => {
 
   describe('agenda URL import', () => {
     it('offers to slot items into sessions only while the agenda has a session', () => {
-      const slot = 'Slot into sessions with available capacity';
+      const slot = 'Slot into sessions with time free';
       const { unmount } = renderAgenda(chairedMeeting(), chairUser);
       fireEvent.click(screen.getByRole('button', { name: 'Import from URL' }));
       expect(screen.queryByLabelText(slot)).not.toBeInTheDocument();
@@ -2705,7 +2705,7 @@ describe('AgendaPanel', () => {
       renderAgenda(chairedMeeting([{ kind: 'session', id: 's1', name: 'Morning', capacity: 60 }]), chairUser);
       chooseAddAction('Import from URL…');
       expect(screen.getByLabelText('Agenda markdown URL')).toHaveFocus();
-      if (slot) fireEvent.click(screen.getByLabelText('Slot into sessions with available capacity'));
+      if (slot) fireEvent.click(screen.getByLabelText('Slot into sessions with time free'));
       await submitUrl();
       await add('Add 1 item');
 
@@ -2721,7 +2721,7 @@ describe('AgendaPanel', () => {
       const fetchMock = stubFetch(async () => Response.json({ entries: found }));
       renderAgenda(chairedMeeting([{ kind: 'session', id: 's1', name: 'Morning', capacity: 60 }]), chairUser);
       chooseAddAction('Import from URL…');
-      fireEvent.click(screen.getByLabelText('Slot into sessions with available capacity'));
+      fireEvent.click(screen.getByLabelText('Slot into sessions with time free'));
       await chooseFile(found);
       await add('Add 1 item');
       expect(requests(fetchMock).at(-1)![1]).toEqual({ entries: found, slotIntoSessions: false });
