@@ -327,10 +327,16 @@ export function agendaRows(page: Page): Locator {
 /**
  * The colour of the edge at the left of a row, which marks it as the viewer's
  * own, or `null` if it has none. The `left-edge-*` styles in index.css draw it
- * as a gradient of 1 colour on the row's `::before`.
+ * as a gradient of 1 colour on the `::before` of the row, or of something in it.
  */
 export function leftEdge(row: Locator): Promise<string | null> {
-  return row.evaluate((el) => /[a-z]+\([^()]*\)/.exec(getComputedStyle(el, '::before').backgroundImage)?.[0] ?? null);
+  return row.evaluate((el) => {
+    for (const part of [el, ...el.querySelectorAll('*')]) {
+      const colour = /[a-z]+\([^()]*\)/.exec(getComputedStyle(part, '::before').backgroundImage)?.[0];
+      if (colour) return colour;
+    }
+    return null;
+  });
 }
 
 /**
