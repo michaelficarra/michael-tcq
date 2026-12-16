@@ -489,7 +489,7 @@ describe('LogPanel', () => {
     ]);
 
     expect(screen.getByText('Should we advance?')).toBeTruthy();
-    expect(screen.getByText('5 voters')).toBeTruthy();
+    expect(screen.getByText('5 voted')).toBeTruthy();
     const yes = screen.getByText('Yes').closest('li')!;
     expect(within(yes).getByText('4')).toBeTruthy();
     const no = screen.getByText('No').closest('li')!;
@@ -566,31 +566,23 @@ describe('LogPanel', () => {
     expect(screen.getByText('Bob')).toBeTruthy();
   });
 
-  it('uses singular "voter" for a single voter', () => {
-    renderLog(makeMeeting(), [
-      started(at(0), 'Proposal A'),
-      pollRan(at(1), { totalVoters: 1, results: [{ emoji: '👍', label: 'Yes', count: 1 }] }),
-    ]);
-    expect(screen.getByText('1 voter')).toBeTruthy();
-  });
-
-  // Polls logged before this was recorded, which the tests above cover, give only the number of voters.
+  // Polls logged before this was recorded, which the tests above cover, give only how many voted.
   it.each([
     [true, 'choose any that apply'],
     [false, 'choose 1'],
   ])('says how many options each voter could choose (several: %s), as the export does', (multiSelect, words) => {
     renderLog(makeMeeting(), [started(at(0), 'Proposal A'), pollRan(at(1), { multiSelect })]);
-    expect(screen.getByText(`5 voters · ${words}`)).toBeVisible();
+    expect(screen.getByText(`5 voted · ${words}`)).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
     const markdown = vi.mocked(downloadFile).mock.calls.at(-1)![0];
-    expect(markdown).toContain(`**Poll** (1 min, 5 voters, ${words}) — @alice`);
+    expect(markdown).toContain(`**Poll** (1 min, 5 voted, ${words}) — @alice`);
   });
 
   it('exports a poll logged without how many options each voter could choose', () => {
     renderLog(makeMeeting(), [started(at(0), 'Proposal A'), pollRan(at(1))]);
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
-    expect(vi.mocked(downloadFile).mock.calls.at(-1)![0]).toContain('**Poll** (1 min, 5 voters) — @alice');
+    expect(vi.mocked(downloadFile).mock.calls.at(-1)![0]).toContain('**Poll** (1 min, 5 voted) — @alice');
   });
 
   it('puts events from before the first item under a heading of their own', () => {

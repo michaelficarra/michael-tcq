@@ -53,7 +53,7 @@ function linesOverQueue(page: Page): Locator {
 async function fillQueue(page: Page, count: number) {
   await chooseFromQueueMenu(page, 'Restore queue');
   const lines = Array.from({ length: count }, (_, i) => `New Topic: Point number ${i + 1}`);
-  await page.getByLabel(/Paste queue items/).fill(lines.join('\n'));
+  await page.getByLabel(/Queue entries/).fill(lines.join('\n'));
   await page.getByRole('button', { name: 'Restore queue' }).click();
   await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(count);
 }
@@ -400,7 +400,7 @@ test.describe('Points of order', () => {
     const row = dialog.getByRole('list', { name: 'Saved topics' }).getByRole('listitem').first();
     await row.getByRole('textbox').fill('The notes are locked');
     await row.getByRole('textbox').press('Enter');
-    await row.getByLabel('Saved topic priority').selectOption('point-of-order');
+    await row.getByLabel('Saved topic type').selectOption('point-of-order');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 

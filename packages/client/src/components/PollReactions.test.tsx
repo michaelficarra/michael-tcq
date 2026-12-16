@@ -274,11 +274,11 @@ describe('PollReactions', () => {
     expect(onHide).toHaveBeenCalledTimes(1);
   });
 
-  it('puts the chair’s Copy results and Stop poll last, after every option', () => {
+  it('puts the chair’s Copy results and Close poll last, after every option', () => {
     renderPoll(makeMeeting({ poll: makePoll(), chairIds: [userKey(alice)] }));
     const names = screen.getAllByRole('button').map((button) => button.textContent);
     expect(names.at(0)).toBe('Hide');
-    expect(names.slice(-2)).toEqual(['Copy results', 'Stop poll']);
+    expect(names.slice(-2)).toEqual(['Copy results', 'Close poll']);
   });
 
   describe('once it has closed', () => {
@@ -327,10 +327,10 @@ describe('PollReactions', () => {
       expect(screen.queryByText(/choose/)).not.toBeInTheDocument();
     });
 
-    it('leaves a chair Copy results, in place of Stop poll', () => {
+    it('leaves a chair Copy results, in place of Close poll', () => {
       renderClosedPoll(makePoll({ reactions: votes }), { users, chairIds: [userKey(alice)] });
       expect(screen.getByRole('button', { name: 'Copy results' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Stop poll' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Close poll' })).not.toBeInTheDocument();
     });
   });
 

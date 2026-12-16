@@ -386,12 +386,12 @@ describe('PollSetup', () => {
         'approve',
         {
           initial: pendingRequest,
-          submitDisabledReason: 'Stop the running poll before approving another.',
+          submitDisabledReason: 'Close the running poll before approving another.',
         },
       );
       const submit = screen.getByRole('button', { name: 'Approve and create poll' });
-      expectUnavailable(submit, 'Stop the running poll before approving another.');
-      expect(screen.getByText('Stop the running poll before approving another.')).toBeInTheDocument();
+      expectUnavailable(submit, 'Close the running poll before approving another.');
+      expect(screen.getByText('Close the running poll before approving another.')).toBeInTheDocument();
     });
 
     it('renders the secondary action (Dismiss request)', () => {

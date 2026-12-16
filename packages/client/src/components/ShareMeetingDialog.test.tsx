@@ -21,7 +21,7 @@ const meetingLink = () => `${window.location.origin}/meeting/${MEETING_ID}`;
 describe('ShareMeetingDialog', () => {
   it('offers the meeting link', () => {
     renderDialog();
-    expect(screen.getByRole('dialog', { name: 'Invite people' })).toHaveAttribute('open');
+    expect(screen.getByRole('dialog', { name: 'Invite participants' })).toHaveAttribute('open');
     expect(screen.getByLabelText('Meeting link')).toHaveValue(meetingLink());
   });
 
@@ -48,6 +48,6 @@ describe('ShareMeetingDialog', () => {
 
   it('names the meeting in its heading', () => {
     renderDialog({ title: 'TC39 plenary' });
-    expect(screen.getByRole('heading')).toHaveTextContent('Invite people to TC39 plenary');
+    expect(screen.getByRole('heading')).toHaveTextContent('Invite participants to TC39 plenary');
   });
 });

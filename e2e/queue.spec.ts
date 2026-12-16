@@ -955,7 +955,7 @@ test.describe('Copy and Restore Queue', () => {
   test('"Restore queue" opens a focused textarea for pasting entries, which Cancel closes', async ({ page }) => {
     await chooseFromQueueMenu(page, 'Restore queue');
 
-    const textarea = page.getByLabel(/Paste queue items/);
+    const textarea = page.getByLabel(/Queue entries/);
     await expect(textarea).toBeFocused();
     await queueSection(page, 'Speaker queue').getByRole('button', { name: 'Cancel' }).click();
     await expect(textarea).not.toBeVisible();
@@ -964,7 +964,7 @@ test.describe('Copy and Restore Queue', () => {
   test('restoring queue entries from pasted text', async ({ page }) => {
     await chooseFromQueueMenu(page, 'Restore queue');
 
-    const textarea = page.getByLabel(/Paste queue items/);
+    const textarea = page.getByLabel(/Queue entries/);
     await textarea.fill('New Topic: Restored topic\nClarifying Question: Restored question');
     await page.getByRole('button', { name: 'Restore queue' }).click();
 
@@ -979,14 +979,14 @@ test.describe('Copy and Restore Queue', () => {
   test('restoring entries on behalf of their authors closes the paste once accepted', async ({ page }) => {
     await chooseFromQueueMenu(page, 'Restore queue');
 
-    await page.getByLabel(/Paste queue items/).fill('New Topic: Theirs (littledan)\nNew Topic: Mine');
+    await page.getByLabel(/Queue entries/).fill('New Topic: Theirs (littledan)\nNew Topic: Mine');
     await page.getByRole('button', { name: 'Restore queue' }).click();
 
     const queue = page.getByRole('list', { name: 'Queued speakers' });
     await expect(queue.getByRole('listitem')).toHaveCount(2);
     await expect(queue.getByRole('listitem').nth(0)).toContainText('Theirs');
     await expect(queue.getByRole('listitem').nth(0)).toContainText('Daniel Ehrenberg');
-    await expect(page.getByLabel(/Paste queue items/)).not.toBeVisible();
+    await expect(page.getByLabel(/Queue entries/)).not.toBeVisible();
   });
 });
 
@@ -1823,7 +1823,7 @@ test.describe('The footer on every tab', () => {
     await goToAgendaTab(page);
     await chooseFromQueueMenu(page, 'Restore queue');
     await expect(page).toHaveURL(/#queue$/);
-    await expect(page.getByLabel(/Paste queue items/)).toBeFocused();
+    await expect(page.getByLabel(/Queue entries/)).toBeFocused();
   });
 
   test('a participant sees why the queue can’t be joined on any tab', async ({ page }) => {
@@ -1960,7 +1960,7 @@ test.describe('Chair dock', () => {
   test('a long queue scrolls in one place, with one scrollbar', async ({ page }) => {
     await chooseFromQueueMenu(page, 'Restore queue');
     await page
-      .getByLabel(/Paste queue items/)
+      .getByLabel(/Queue entries/)
       .fill(Array.from({ length: 15 }, (_, i) => `New Topic: Long queue ${i + 1}`).join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(15);
@@ -1978,7 +1978,7 @@ test.describe('Chair dock', () => {
   }) => {
     await chooseFromQueueMenu(page, 'Restore queue');
     await page
-      .getByLabel(/Paste queue items/)
+      .getByLabel(/Queue entries/)
       .fill(Array.from({ length: 15 }, (_, i) => `New Topic: Long queue ${i + 1}`).join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');

@@ -130,7 +130,7 @@ async function fillQueue(page: Page, count: number) {
   const menu = await openChairActions(page);
   await menu.getByRole('menuitem', { name: 'Restore queue' }).click();
   const lines = Array.from({ length: count }, (_, i) => `New Topic: Point number ${i + 1}`);
-  await page.getByLabel(/Paste queue items/).fill(lines.join('\n'));
+  await page.getByLabel(/Queue entries/).fill(lines.join('\n'));
   await page.getByRole('button', { name: 'Restore queue' }).click();
   await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(count);
 }
@@ -186,7 +186,7 @@ test.describe('Phone layout', () => {
       const menu = page.getByRole('menu', { name: 'More' });
       // As it is drawn, which on a phone is without Present's keycap.
       await expect(menu.getByRole('menuitem')).toHaveText(
-        ['Help', 'Share', 'Present', 'Preferences', 'Report an issue', 'Log out'],
+        ['Help', 'Share', 'Present', 'Preferences', 'Report an issue', 'Sign out'],
         { useInnerText: true },
       );
       const menuBox = await box(menu);
@@ -199,7 +199,7 @@ test.describe('Phone layout', () => {
 
       await more.click();
       await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Share' }).click();
-      await expect(page.getByRole('dialog', { name: 'Invite people' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Invite participants' })).toBeVisible();
     });
 
     test('a participant’s entry buttons share one row, directly above the tab bar', async ({ page }) => {
@@ -558,7 +558,7 @@ test.describe('Phone layout', () => {
       // before anything is sent, leaving the chair on the Queue tab.
       const menu = await openChairActions(page);
       await menu.getByRole('menuitem', { name: 'Restore queue' }).click();
-      await page.getByLabel(/Paste queue items/).fill(`New Topic: ${'a'.repeat(70_000)}`);
+      await page.getByLabel(/Queue entries/).fill(`New Topic: ${'a'.repeat(70_000)}`);
       await page.getByRole('button', { name: 'Restore queue' }).click();
 
       const toast = page.getByRole('alert').filter({ hasText: 'There is too much to restore at once' });

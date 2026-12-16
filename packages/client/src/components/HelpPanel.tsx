@@ -175,8 +175,8 @@ const PARTS: GuidePart[] = [
           <>
             <p className={PARAGRAPH}>
               A meeting works through its agenda item by item. When an item starts, its presenter, if it has one, has
-              the floor to introduce it. Anyone who wants to speak joins the queue, and a chair calls people from the
-              front of it in turn.
+              the floor to introduce it. Anyone who wants to speak joins the queue, and a chair calls participants from
+              the front of it in turn.
             </p>
             <p className={PARAGRAPH}>
               The queue isn't first come, first served. Each entry has a type, and the more urgent types go first: a
@@ -204,11 +204,11 @@ const PARTS: GuidePart[] = [
               home page and click <strong>Join</strong>. The home page also lists the meetings you've taken part in, so
               that you can rejoin them, under <strong>In progress</strong>, <strong>Coming up</strong>, and{' '}
               <strong>Concluded</strong>. It tags those you chair or present in, and says which are{' '}
-              <strong>Live</strong>, with people connected to them now.
+              <strong>Live</strong>, with participants connected to them now.
             </p>
             <p className={PARAGRAPH}>
               To invite others, choose <strong>Share</strong> from the menu (☰), or from <strong>More</strong> on a
-              phone. It gives the meeting's link, with a button to copy it, a QR code that people in the room can scan
+              phone. It gives the meeting's link, with a button to copy it, a QR code that anyone in the room can scan
               with their phones, and the meeting's ID. Anyone with the link can see the meeting's title, and whether it
               is live, before they sign in.
             </p>
@@ -354,8 +354,8 @@ const PARTS: GuidePart[] = [
         body: (
           <>
             <p className={PARAGRAPH}>
-              The queue is grouped by type, in the order the chairs will call people, and your own entries are marked
-              with a teal border on their left.
+              The queue's entries are grouped by type, in the order the chairs will call them, and your own entries are
+              marked with a teal border on their left.
             </p>
             <p className={PARAGRAPH}>
               Open the <strong>⋯</strong> button at the end of one of your entries to edit, move, or delete it. You can
@@ -373,8 +373,8 @@ const PARTS: GuidePart[] = [
               Topics can use basic markdown: <strong>**bold**</strong>, <em>*italic*</em>,{' '}
               <Code>~~strikethrough~~</Code>, <Code>`code`</Code>, and <Code>[links](url)</Code>. A date and time
               written with its time zone, such as <Code>2026-12-08T10:00[America/New_York]</Code> or{' '}
-              <Code>2026-12-08T15:00Z</Code>, appears in each reader's own time zone, wherever TCQ shows what people
-              have written.
+              <Code>2026-12-08T15:00Z</Code>, appears in each reader's own time zone, wherever TCQ shows what
+              participants have written.
             </p>
           </>
         ),
@@ -385,7 +385,7 @@ const PARTS: GuidePart[] = [
         body: (
           <>
             <p className={PARAGRAPH}>
-              If there's a problem with the meeting itself that needs attention now, such as "remote attendees can't
+              If there's a problem with the meeting itself that needs attention now, such as "remote participants can't
               hear the presenter" or "the notes document isn't working", press{' '}
               <strong className="text-red-700 dark:text-red-400">Point of Order</strong>. You can at any time, even when
               you can't join the queue. It interrupts everyone, so use it sparingly.
@@ -415,8 +415,9 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               When a chair starts a poll, it opens for everyone in the corner of the page, whichever tab they're on.
               Click an option to choose it, and click it again to take your choice back. The poll says whether to choose
-              just 1 option or any that apply. Each option shows how many people chose it, and hovering over it shows
-              who. You can't vote for the first 2 seconds, in case the poll opens just as you click something under it.
+              just 1 option or any that apply. Each option shows how many participants chose it, and hovering over it
+              shows who. You can't vote for the first 2 seconds, in case the poll opens just as you click something
+              under it.
             </p>
             <p className={PARAGRAPH}>
               You can carry on with the rest of the meeting while the poll is open: follow the speaker, join the queue,
@@ -451,7 +452,7 @@ const PARTS: GuidePart[] = [
             corrected, you can see who did it, and what it said before. A list beside the minutes takes you straight to
             any item. In a narrow window, such as a phone's, <strong>Contents</strong> opens it. To keep a copy of the
             minutes, print this tab, or save it as a PDF, from your browser. <strong>Export</strong> downloads the whole
-            log as a Markdown file instead, ending with how long each person spoke.
+            log as a Markdown file instead, ending with how long each participant spoke.
           </p>
         ),
       },
@@ -597,14 +598,14 @@ const PARTS: GuidePart[] = [
                 for everyone. Once you do, the item is current, and its first presenter, if it has one, is the speaker.
               </li>
               <li>
-                <strong>Next speaker</strong>, or <Kbd>s</Kbd>, calls the person at the front of the queue, whom the
-                dock names beside it. Once nobody is queued, it ends the turn of the last person called, handing the
-                floor back to the presenters, and while they have it, it has nothing to do. It's unavailable for a
-                moment after each use, and a little longer whenever someone different comes to the front of the queue,
-                someone joins the queue just as it would hand the floor back, or another chair calls someone, so that
-                you always see whom you're calling. If you call someone by mistake, click <strong>Undo</strong> in the
-                message that appears, or press <Kbd>u</Kbd>, which works until the next advance. The last speaker gets
-                the floor back, with their timer still running, and the person called returns to the queue.
+                <strong>Next speaker</strong>, or <Kbd>s</Kbd>, calls the participant at the front of the queue, whom
+                the dock names beside it. Once nobody is queued, it ends the turn of the last participant called,
+                handing the floor back to the presenters, and while they have it, it has nothing to do. It's unavailable
+                for a moment after each use, and a little longer whenever someone different comes to the front of the
+                queue, someone joins the queue just as it would hand the floor back, or another chair calls someone, so
+                that you always see whom you're calling. If you call someone by mistake, click <strong>Undo</strong> in
+                the message that appears, or press <Kbd>u</Kbd>, which works until the next advance. The last speaker
+                gets the floor back, with their timer still running, and the participant called returns to the queue.
               </li>
               <li>
                 When the discussion of an item is over, <strong>Next agenda item</strong> names the item ending and the
@@ -621,10 +622,10 @@ const PARTS: GuidePart[] = [
                 item ending.
               </li>
               <li>
-                When an item is out of time, or people are still in its queue, you can come back to it later: click{' '}
-                <strong>Add continuation…</strong> in the same dialog, then choose a session that has the time, and say
-                how long to allow. Advancing from there ends the item, and adds its continuation to the end of that
-                session. Its queue is saved with it, and comes back when the meeting gets there.
+                When an item is out of time, or participants are still in its queue, you can come back to it later:
+                click <strong>Add continuation…</strong> in the same dialog, then choose a session that has the time,
+                and say how long to allow. Advancing from there ends the item, and adds its continuation to the end of
+                that session. Its queue is saved with it, and comes back when the meeting gets there.
               </li>
               <li>
                 On the last item of a session, the button reads <strong>Conclude session</strong>. It ends the item the
@@ -697,18 +698,18 @@ const PARTS: GuidePart[] = [
               Click <strong>Create poll</strong> in the dock, and give the poll a question if you like. Its options
               start as a range from strong support to strong opposition, followed by a few non-committal ones: remove
               those that don't fit the question, and edit or add others, each with an emoji and a label. Choose whether
-              people may pick several options or just 1, then click <strong>Create poll</strong> again.
+              participants may pick several options or just 1, then click <strong>Create poll</strong> again.
             </p>
             <p className={PARAGRAPH}>
               You can carry on calling speakers while a poll runs, and hide it, as anyone can (see{' '}
               <SectionRef to="polls" />
-              ). <strong>Copy results</strong> copies the counts, and <strong>Stop poll</strong> ends the poll and
+              ). <strong>Copy results</strong> copies the counts, and <strong>Close poll</strong> ends the poll and
               records its results in the log, as moving on to the next agenda item does.
             </p>
             <p className={PARAGRAPH}>
               Participants' poll requests are listed below the card at the top of the Queue tab. <strong>Review</strong>{' '}
               opens one in the poll's setup form, where you can change anything before starting it, and{' '}
-              <strong>Dismiss</strong> drops it. A running poll must be stopped before another can start.
+              <strong>Dismiss</strong> drops it. Close a running poll before you start another.
             </p>
           </>
         ),

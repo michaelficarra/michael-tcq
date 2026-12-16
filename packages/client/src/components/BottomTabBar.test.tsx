@@ -49,8 +49,8 @@ describe('BottomTabBar', () => {
         .getAllByRole('menuitem')
         // Without its key, which CSS leaves out on a phone.
         .map((item) => item.textContent.replace(/F$/, '')),
-    ).toEqual(['Help', 'Share', 'Present', 'Preferences', 'Report an issue', 'Log out']);
-    expect(within(menu).getByRole('menuitem', { name: 'Log out' })).toHaveAttribute('href', '/auth/logout');
+    ).toEqual(['Help', 'Share', 'Present', 'Preferences', 'Report an issue', 'Sign out']);
+    expect(within(menu).getByRole('menuitem', { name: 'Sign out' })).toHaveAttribute('href', '/auth/logout');
   });
 
   it('stows away as a tab scrolls down, staying in the tab order, and comes back on a switch of tab', () => {

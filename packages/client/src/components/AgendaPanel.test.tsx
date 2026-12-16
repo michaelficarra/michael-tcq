@@ -367,7 +367,7 @@ describe('AgendaPanel', () => {
       });
 
     const MENU = 'Actions for Up later';
-    const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Queue entries, one per line' });
+    const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Queue entries, 1 per line' });
     const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     /** Render `meeting` for Alice and open its saved queue, with a way to change the meeting. */
@@ -1818,7 +1818,7 @@ describe('AgendaPanel', () => {
       expect(within(dialog).getByText('Remove Bob as a chair?')).toBeInTheDocument();
       expect(emit).not.toHaveBeenCalled();
 
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Keep' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
       expect(within(dialog).queryByText('Remove Bob as a chair?')).not.toBeInTheDocument();
       expect(emit).not.toHaveBeenCalled();
     });

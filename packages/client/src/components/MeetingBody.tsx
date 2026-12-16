@@ -69,7 +69,7 @@ import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import type { AddableType } from '../lib/addable.js';
 import { finishedItemIds } from '../lib/logSections.js';
 import { focusPanel, type Tab } from '../lib/meetingTabs.js';
-import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
+import { CLOSE_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { Dialog } from './ui/Dialog.js';
 import { AgendaPanel } from './AgendaPanel.js';
 import { FormSheetProvider } from './FormSheet.js';
@@ -184,7 +184,7 @@ function MeetingBodyContents({
   // or pauses or concludes the meeting, or the queue closes. The server would
   // then refuse it, so its submit button says why instead.
   const startBlockReason = meeting?.poll
-    ? STOP_RUNNING_POLL_REASON
+    ? CLOSE_RUNNING_POLL_REASON
     : meeting
       ? meetingNotRunningReason(meeting.current)
       : undefined;

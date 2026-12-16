@@ -338,7 +338,7 @@ function PollResults({ entry, users }: { entry: PollRanLog; users: Record<string
           )}
         </p>
         <span className={`shrink-0 text-xs ${MUTED}`}>
-          {entry.totalVoters} voter{entry.totalVoters !== 1 ? 's' : ''}
+          {entry.totalVoters} voted
           {entry.multiSelect !== undefined && ` · ${choicesAllowed(entry.multiSelect)}`}
         </span>
       </div>

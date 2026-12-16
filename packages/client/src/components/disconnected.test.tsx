@@ -212,7 +212,7 @@ const controls: [scene: string, Scene, Control[]][] = [
     { meeting: polling },
     [
       ['an option', () => button('Yes: 0'), VOTE],
-      ['Stop poll', () => button('Stop poll')],
+      ['Close poll', () => button('Close poll')],
     ],
   ],
   [

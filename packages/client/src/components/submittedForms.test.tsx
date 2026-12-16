@@ -229,7 +229,7 @@ const editorForms: Form[] = [
     name: 'a saved queue',
     tab: 'agenda',
     open: () => chooseAction('Actions for Second', 'Add saved queue…'),
-    field: 'Queue entries, one per line',
+    field: 'Queue entries, 1 per line',
     submit: 'Save',
     sends: ['agenda:setSavedQueue', { id: 'item-2', entries: [{ type: 'reply', topic: 'What I typed' }] }],
   },

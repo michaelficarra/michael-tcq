@@ -58,16 +58,16 @@ describe('UserMenu (dev user-switcher)', () => {
 });
 
 describe('UserMenu (logout hamburger dropdown)', () => {
-  it('does not show the Log out link until the hamburger is clicked', () => {
+  it('does not show the Sign out link until the hamburger is clicked', () => {
     renderWithPrefs(<UserMenu />);
-    expect(screen.queryByRole('menuitem', { name: 'Log out' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Sign out' })).not.toBeInTheDocument();
   });
 
-  it('clicking the hamburger reveals the Log out link with the correct href', () => {
+  it('clicking the hamburger reveals the Sign out link with the correct href', () => {
     renderWithPrefs(<UserMenu />);
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
-    const logOut = screen.getByRole('menuitem', { name: 'Log out' });
-    expect(logOut).toHaveAttribute('href', '/auth/logout');
+    const signOut = screen.getByRole('menuitem', { name: 'Sign out' });
+    expect(signOut).toHaveAttribute('href', '/auth/logout');
   });
 
   it('the hamburger button reflects the open state via aria-expanded', () => {
@@ -82,11 +82,11 @@ describe('UserMenu (logout hamburger dropdown)', () => {
     renderWithPrefs(<UserMenu />);
     const button = screen.getByRole('button', { name: 'Open menu' });
     fireEvent.click(button);
-    expect(screen.getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument();
 
     fireEvent.click(button);
 
-    expect(screen.queryByRole('menuitem', { name: 'Log out' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Sign out' })).not.toBeInTheDocument();
     expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 
@@ -106,11 +106,11 @@ describe('UserMenu (logout hamburger dropdown)', () => {
   // Playwright e2e suite (auth-and-home.spec.ts) where a real browser drives
   // the platform light dismiss.
 
-  it('shows Preferences, Report an issue, and Log out in order when the hamburger is opened', () => {
+  it('shows Preferences, Report an issue, and Sign out in order when the hamburger is opened', () => {
     renderWithPrefs(<UserMenu />);
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
     const items = screen.getAllByRole('menuitem');
-    expect(items.map((el) => el.textContent?.trim())).toEqual(['Preferences', 'Report an issue', 'Log out']);
+    expect(items.map((el) => el.textContent?.trim())).toEqual(['Preferences', 'Report an issue', 'Sign out']);
   });
 
   it('Report an issue links to the GitHub repo and opens in a new tab', () => {
@@ -132,7 +132,7 @@ describe('UserMenu (logout hamburger dropdown)', () => {
 
     // The dropdown closes (both menuitems gone)...
     expect(screen.queryByRole('menuitem', { name: 'Preferences' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Log out' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Sign out' })).not.toBeInTheDocument();
     // ...and the preferences modal is not rendered by UserMenu itself — it's
     // mounted at App level. We only assert the dropdown closed here; the
     // modal's own tests cover its open behaviour.
@@ -142,7 +142,7 @@ describe('UserMenu (logout hamburger dropdown)', () => {
     renderWithPrefs(<UserMenu onShare={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
     const items = screen.getAllByRole('menuitem');
-    expect(items.map((el) => el.textContent?.trim())).toEqual(['Share', 'Preferences', 'Report an issue', 'Log out']);
+    expect(items.map((el) => el.textContent?.trim())).toEqual(['Share', 'Preferences', 'Report an issue', 'Sign out']);
   });
 
   it('clicking Share closes the dropdown, focuses the hamburger, and calls onShare', () => {

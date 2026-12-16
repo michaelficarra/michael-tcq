@@ -408,7 +408,7 @@ describe('Presentation mode', () => {
       );
 
       expect(screen.getByText('Copy results')).toBeInTheDocument();
-      expect(screen.getByText('Stop poll')).toBeInTheDocument();
+      expect(screen.getByText('Close poll')).toBeInTheDocument();
     });
   });
 });

@@ -206,8 +206,7 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
         Saved topics
       </h3>
       <p className="mt-0.5 mb-3 text-xs text-stone-500 dark:text-stone-400">
-        Pre-written queue topics you can post with one click. The dropdown beside each sets the priority it joins the
-        queue as.
+        Pre-written topics to add with 1 press. Choose the type of each beside it.
       </p>
       <DndContext
         sensors={sensors}
@@ -348,12 +347,12 @@ function SortableSavedTopicRow({
         maxLength={MAX_QUEUE_TOPIC_LENGTH}
         className={`${textField} ${fieldSize} min-w-0 flex-1`}
       />
-      {/* Priority selector. Shows the entry-type emoji only to stay compact;
+      {/* Type selector. Shows the entry-type emoji only to stay compact;
           the human label rides along as each option's accessible name/title. */}
       <select
         value={topic.type}
         onChange={(e) => onTypeChange(e.target.value as AddableType)}
-        aria-label="Saved topic priority"
+        aria-label="Saved topic type"
         title={ADDABLE_LABELS[topic.type]}
         className={`${textField} ${selectSize} shrink-0 cursor-pointer`}
       >

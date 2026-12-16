@@ -128,7 +128,7 @@ test.describe('Joining a Meeting', () => {
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
     await expect.poll(() => nav.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await nav.getByRole('button', { name: 'Open menu' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Log out' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
     // The name is hidden, but screen readers still get it.
     await expect(nav.getByRole('button', { name: userName })).toHaveCount(1);
   });

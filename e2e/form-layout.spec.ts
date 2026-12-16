@@ -150,7 +150,7 @@ const DIALOGS: Record<string, { like?: string[]; unlike?: Record<string, string>
   'PreferencesModal.tsx': { like: ['Preferences'] },
   'RenameMeetingDialog.tsx': { like: ['Rename meeting'] },
   'SavedQueueDialog.tsx': { like: ['Add saved queue'] },
-  'ShareMeetingDialog.tsx': { like: ['Invite people'] },
+  'ShareMeetingDialog.tsx': { like: ['Invite participants'] },
   'StartMeetingDialog.tsx': { like: ['Start meeting'] },
   // What asks before anything is deleted or overwritten, wherever it is.
   'ui/ConfirmDialog.tsx': { like: ['Delete queue entry'] },
@@ -226,7 +226,7 @@ test.describe('At a computer', () => {
     const menu = page.getByRole('button', { name: 'Open menu' });
     for (const [item, name] of [
       ['Preferences', 'Preferences'],
-      ['Share', 'Invite people'],
+      ['Share', 'Invite participants'],
     ]) {
       await menu.click();
       await page.getByRole('menuitem', { name: item }).click();
@@ -255,7 +255,7 @@ test.describe('At a computer', () => {
       wayOut: 'Cancel',
       check: () =>
         expectFields(dialog('Add saved queue'), [
-          { name: 'Queue entries, one per line', label: true, hint: true, tall: true },
+          { name: 'Queue entries, 1 per line', label: true, hint: true, tall: true },
         ]),
     });
 
@@ -298,9 +298,9 @@ test.describe('At a computer', () => {
     await page.keyboard.press('Escape');
 
     await chooseFromQueueMenu(page, 'Restore queue');
-    const restore = page.getByRole('textbox', { name: /^Paste queue items/ });
+    const restore = page.getByRole('textbox', { name: /^Queue entries/ });
     await expectFields(page.getByRole('tabpanel', { name: 'Queue' }), [
-      { name: 'Paste queue items (one per line: "Type: topic")', label: true, tall: true },
+      { name: 'Queue entries, 1 per line', label: true, hint: true, tall: true },
     ]);
     await expect(restore).toBeFocused();
 

@@ -129,11 +129,11 @@ test.describe('Poll Configuration', () => {
       // Another chair starts one, while this chair is still typing.
       await startDefaultPoll(second.page);
       await expect(setup.getByRole('button', { name: 'Create poll' })).toBeDisabled();
-      await expect(setup.getByText('Stop the running poll first')).toBeVisible();
+      await expect(setup.getByText('Close the running poll first')).toBeVisible();
       await expect(topic).toBeFocused();
       await page.keyboard.type('poll');
 
-      await activePoll(second.page).getByRole('button', { name: 'Stop poll' }).click();
+      await activePoll(second.page).getByRole('button', { name: 'Close poll' }).click();
       await expect(topic).toHaveValue('The second poll');
       await setup.getByRole('button', { name: 'Create poll' }).click();
       await expect(activePoll(page).getByRole('heading', { name: 'The second poll' })).toBeVisible();
@@ -218,10 +218,10 @@ test.describe('Reactions', () => {
     const choices = poll.getByText('choose any that apply');
     await expect(choices).toBeVisible();
     expect(await choices.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBe(0);
-    await poll.getByRole('button', { name: 'Stop poll' }).click();
+    await poll.getByRole('button', { name: 'Close poll' }).click();
     await goToLogTab(page);
     await expect(
-      page.getByRole('tabpanel', { name: 'Log' }).getByText('1 voter · choose any that apply'),
+      page.getByRole('tabpanel', { name: 'Log' }).getByText('1 voted · choose any that apply'),
     ).toBeVisible();
   });
 
@@ -317,7 +317,7 @@ test.describe('Termination', () => {
     await startDefaultPoll(page);
   });
 
-  test('"Stop poll" closes the poll, leaving everyone its final counts for a while', async ({ browser, page }) => {
+  test('"Close poll" closes the poll, leaving everyone its final counts for a while', async ({ browser, page }) => {
     const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
     try {
       await activePoll(second.page)
@@ -327,7 +327,7 @@ test.describe('Termination', () => {
       await poll.getByRole('button', { name: 'Support: 1', exact: true }).waitFor();
       // Before the countdown begins, so that it is one that the test controls.
       for (const viewer of [page, second.page]) await stopClock(viewer);
-      await poll.getByRole('button', { name: 'Stop poll' }).click();
+      await poll.getByRole('button', { name: 'Close poll' }).click();
       await expect(poll).not.toBeVisible();
       // Another poll can be started straight away.
       await expect(page.getByRole('button', { name: 'Create poll' })).toBeVisible();
@@ -369,9 +369,9 @@ test.describe('Termination', () => {
     await log.click();
     await expect(closedPoll(page)).not.toBeVisible();
     const section = (item: string) => page.getByRole('region', { name: item });
-    await expect(section('Item 1').getByText('1 voter')).toBeVisible();
+    await expect(section('Item 1').getByText('1 voted')).toBeVisible();
     await expect(section('Item 2')).toBeVisible();
-    await expect(section('Item 2').getByText('1 voter')).toHaveCount(0);
+    await expect(section('Item 2').getByText('1 voted')).toHaveCount(0);
   });
 });
 
@@ -459,13 +459,13 @@ test.describe('The running poll’s layout', () => {
     };
 
     expect(await bottom(poll.getByRole('button', { name: 'Hide' }))).toBeLessThan(await top(options));
-    for (const name of ['Copy results', 'Stop poll']) {
+    for (const name of ['Copy results', 'Close poll']) {
       expect(await top(poll.getByRole('button', { name }))).toBeGreaterThan(await bottom(options));
     }
     // The outlined button and the filled one line up. They are measured
     // together, as the poll may still be sliding into place.
     const [copy, stop] = await poll.evaluate((el) =>
-      ['Copy results', 'Stop poll'].map((label) => {
+      ['Copy results', 'Close poll'].map((label) => {
         const button = [...el.querySelectorAll('button')].find(({ textContent }) => textContent === label)!;
         const { top, bottom } = button.getBoundingClientRect();
         return { top, bottom };
@@ -505,7 +505,7 @@ test.describe('The running poll’s layout', () => {
           poll.getByRole('button', { name: 'Hide' }),
           poll.getByText('0 voted'),
           poll.getByRole('button', { name: 'Copy results' }),
-          poll.getByRole('button', { name: 'Stop poll' }),
+          poll.getByRole('button', { name: 'Close poll' }),
         ];
 
         await expect(lastOption).not.toBeInViewport();
@@ -526,7 +526,7 @@ test.describe('The running poll’s layout', () => {
         await startLongPoll(page, question);
         const poll = activePoll(page);
         await expect(poll.getByRole('button', { name: /^Strongly support:/ })).toBeInViewport({ ratio: 1 });
-        for (const name of ['Hide', 'Stop poll']) {
+        for (const name of ['Hide', 'Close poll']) {
           await expect(poll.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
         }
 
@@ -569,7 +569,7 @@ test.describe('Reloading during a poll', () => {
     await expect(support).toHaveAttribute('aria-pressed', 'false');
 
     // The meeting is where it was behind the poll.
-    await poll.getByRole('button', { name: 'Stop poll' }).click();
+    await poll.getByRole('button', { name: 'Close poll' }).click();
     await expect(page.getByRole('region', { name: 'Agenda item' })).toContainText('Item 1');
   });
 });
@@ -649,7 +649,7 @@ test.describe('Carrying on while a poll is open', () => {
   }) => {
     await chooseFromQueueMenu(page, 'Restore queue');
     await page
-      .getByLabel(/Paste queue items/)
+      .getByLabel(/Queue entries/)
       .fill(Array.from({ length: 15 }, (_, i) => `New Topic: Long queue ${i + 1}`).join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     await expect(queued(page)).toHaveCount(15);
@@ -677,7 +677,7 @@ test.describe('Carrying on while a poll is open', () => {
     // The page stays put as the poll goes, with the space that it needed still
     // below the editor, until that has been scrolled out of sight.
     const before = await topOf(editor(page));
-    await activePoll(page).getByRole('button', { name: 'Stop poll' }).click();
+    await activePoll(page).getByRole('button', { name: 'Close poll' }).click();
     await closedPoll(page).getByRole('button', { name: 'Close' }).click();
     await expect(closedPoll(page)).toHaveCount(0);
     await drawn(page);
@@ -775,7 +775,7 @@ test.describe('Hiding the poll', () => {
 
   test('the bar is below every tab, and names the question the poll asks', async ({ page }) => {
     const poll = activePoll(page);
-    await poll.getByRole('button', { name: 'Stop poll' }).click();
+    await poll.getByRole('button', { name: 'Close poll' }).click();
     await chooseChairAction(page, 'Create poll');
     const setup = page.getByRole('dialog', { name: 'Create poll' });
     await setup.getByLabel('Poll topic').fill('Advance to **Stage 4**?');
@@ -812,7 +812,7 @@ test.describe('Hiding the poll', () => {
     try {
       const secondPoll = activePoll(second.page);
       await expect(secondPoll).toBeVisible();
-      await activePoll(page).getByRole('button', { name: 'Stop poll' }).click();
+      await activePoll(page).getByRole('button', { name: 'Close poll' }).click();
       await expect(secondPoll).not.toBeVisible();
       await goToLogTab(second.page);
 
@@ -839,7 +839,7 @@ test.describe('Hiding the poll', () => {
       await expect(secondPoll).toBeVisible();
 
       // Another chair stops the poll and starts the next.
-      await secondPoll.getByRole('button', { name: 'Stop poll' }).click();
+      await secondPoll.getByRole('button', { name: 'Close poll' }).click();
       await expect(barVote(page)).not.toBeVisible();
       await startDefaultPoll(second.page);
       await expect(activePoll(page)).toBeVisible();
@@ -891,7 +891,7 @@ test.describe('Polls on phones', () => {
     browser,
     page,
   }) => {
-    await activePoll(page).getByRole('button', { name: 'Stop poll' }).click();
+    await activePoll(page).getByRole('button', { name: 'Close poll' }).click();
     await expect(activePoll(page)).toBeHidden();
     const second = await openSecondContext(browser, meetingIdOf(page));
     try {
@@ -1042,9 +1042,9 @@ test.describe('Poll setup option editing', () => {
 
     // The poll says so, and so does the log once it has closed.
     await expect(active.getByText('choose 1', { exact: true })).toBeVisible();
-    await active.getByRole('button', { name: 'Stop poll' }).click();
+    await active.getByRole('button', { name: 'Close poll' }).click();
     await goToLogTab(page);
-    await expect(page.getByRole('tabpanel', { name: 'Log' }).getByText('1 voter · choose 1')).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: 'Log' }).getByText('1 voted · choose 1')).toBeVisible();
   });
 });
 
@@ -1219,7 +1219,7 @@ test.describe('Copy results', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Log — the poll's results surface after Stop poll
+// Log — the poll's results surface after Close poll
 // ---------------------------------------------------------------------------
 
 test.describe('Poll log entry', () => {
@@ -1237,7 +1237,7 @@ test.describe('Poll log entry', () => {
     // Cast one reaction so the log records a non-zero voter count.
     await active.getByRole('button', { name: /^Strongly support:/ }).click();
 
-    await active.getByRole('button', { name: 'Stop poll' }).click();
+    await active.getByRole('button', { name: 'Close poll' }).click();
     await expect(active).not.toBeVisible();
 
     await goToLogTab(page);
@@ -1246,7 +1246,7 @@ test.describe('Poll log entry', () => {
     // The log includes a poll card with the topic, voter count, and
     // each option's count.
     await expect(logPanel.getByText(/Poll: Approve this proposal\?/)).toBeVisible();
-    await expect(logPanel.getByText(/1 voter/)).toBeVisible();
+    await expect(logPanel.getByText(/1 voted/)).toBeVisible();
     await expect(logPanel.getByText(/Strongly support\s*1 vote\b/)).toBeVisible();
   });
 });
@@ -1365,7 +1365,7 @@ test.describe('Poll requests', () => {
       await expect(second.page.getByRole('region', { name: 'Poll requests' })).toHaveCount(0);
 
       // Stopping it logs the poll with the requester attribution.
-      await chairPoll.getByRole('button', { name: 'Stop poll' }).click();
+      await chairPoll.getByRole('button', { name: 'Close poll' }).click();
       await expect(chairPoll).not.toBeVisible();
       await goToLogTab(page);
       const logPanel = page.getByRole('tabpanel', { name: 'Log' });
@@ -1635,10 +1635,10 @@ test.describe('Poll requests', () => {
       await reviewButton.click();
       const pending = page.getByRole('dialog', { name: 'Review poll request' });
       await expect(pending.getByRole('button', { name: 'Approve and create poll' })).toBeDisabled();
-      await expect(pending.getByText('Stop the running poll first')).toBeVisible();
+      await expect(pending.getByText('Close the running poll first')).toBeVisible();
       await pending.getByRole('button', { name: 'Cancel' }).click();
       await barVote(page).click();
-      await active.getByRole('button', { name: 'Stop poll' }).click();
+      await active.getByRole('button', { name: 'Close poll' }).click();
       await closedPoll(page).getByRole('button', { name: 'Close' }).click();
 
       // Still listed; review and approve now works.

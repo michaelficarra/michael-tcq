@@ -1,6 +1,6 @@
 /**
  * The Queue tab's form for restoring a copied queue (Restore queue): a
- * textarea for pasting entries, one per line, which the server adds on
+ * textarea for pasting entries, 1 per line, which the server adds on
  * behalf of their original authors.
  */
 
@@ -8,7 +8,7 @@ import type { Ref } from 'react';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { QUEUE_BEING_RESTORED, useRestoreQueue } from '../hooks/useRestoreQueue.js';
 import { fieldSize, textField } from './ui/inputStyles.js';
-import { parseRestoreText, QUEUE_TEXT_EXAMPLE } from '../lib/queueText.js';
+import { parseRestoreText, QUEUE_TEXT_EXAMPLE, QUEUE_TEXT_HINT, QUEUE_TEXT_LABEL } from '../lib/queueText.js';
 import { ActionButton } from './ui/ActionButton.js';
 import { Field } from './ui/Field.js';
 
@@ -43,7 +43,7 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
 
   return (
     <div className="mb-3 border border-stone-200 dark:border-stone-700 rounded-card p-3 bg-white dark:bg-stone-900">
-      <Field label={'Paste queue items (one per line: "Type: topic")'} className="mb-3">
+      <Field label={QUEUE_TEXT_LABEL} hint={QUEUE_TEXT_HINT} className="mb-3">
         {(field) => (
           <textarea
             {...field}

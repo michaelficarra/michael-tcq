@@ -18,7 +18,14 @@ import { useSubmission } from '../hooks/useSubmission.js';
 import { submitOnModifiedEnter } from '../lib/inlineForm.js';
 import { fieldSize, inputValidation, textField } from './ui/inputStyles.js';
 import { fitsInOneMessage } from '../lib/messageSize.js';
-import { parseSavedQueue, QUEUE_TEXT_EXAMPLE, savedQueueAsText, type InvalidLine } from '../lib/queueText.js';
+import {
+  parseSavedQueue,
+  QUEUE_TEXT_EXAMPLE,
+  QUEUE_TEXT_HINT,
+  QUEUE_TEXT_LABEL,
+  savedQueueAsText,
+  type InvalidLine,
+} from '../lib/queueText.js';
 import { ActionButton } from './ui/ActionButton.js';
 import { Dialog } from './ui/Dialog.js';
 import { DialogError } from './ui/DialogError.js';
@@ -127,10 +134,7 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
           This becomes the queue when{' '}
           <InlineMarkdown className="font-semibold text-title">{shown?.name ?? ''}</InlineMarkdown> starts.
         </p>
-        <Field
-          label="Queue entries, one per line"
-          hint="Write each as “Type: topic (author)”. An entry without an author is yours."
-        >
+        <Field label={QUEUE_TEXT_LABEL} hint={QUEUE_TEXT_HINT}>
           {(field) => (
             <textarea
               {...field}

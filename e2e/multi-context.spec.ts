@@ -286,7 +286,7 @@ test.describe('reading along while others make changes', () => {
     const meetingId = await createStartedMeeting(page);
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
     await chooseFromQueueMenu(page, 'Restore queue');
-    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByLabel(/Queue entries/).fill(topics.join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
@@ -314,7 +314,7 @@ test.describe('reading along while others make changes', () => {
     const meetingId = await createStartedMeeting(page);
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
     await chooseFromQueueMenu(page, 'Restore queue');
-    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByLabel(/Queue entries/).fill(topics.join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
@@ -351,7 +351,7 @@ test.describe('reading along while others make changes', () => {
     const meetingId = await createStartedMeeting(page);
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
     await chooseFromQueueMenu(page, 'Restore queue');
-    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByLabel(/Queue entries/).fill(topics.join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
@@ -391,7 +391,7 @@ test.describe('reading along while others make changes', () => {
     const meetingId = await createStartedMeeting(page);
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
     await chooseFromQueueMenu(page, 'Restore queue');
-    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByLabel(/Queue entries/).fill(topics.join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     await raisePointOfOrder(page, 'No sound');
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
@@ -426,7 +426,7 @@ test.describe('reading along while others make changes', () => {
     const long = 'A topic that takes up more than a line of the now card. '.repeat(6).trim();
     const topics = [long, ...Array.from({ length: 24 }, (_, i) => `Queued ${i + 1}`)];
     await chooseFromQueueMenu(page, 'Restore queue');
-    await page.getByLabel(/Paste queue items/).fill(topics.map((topic) => `New Topic: ${topic}`).join('\n'));
+    await page.getByLabel(/Queue entries/).fill(topics.map((topic) => `New Topic: ${topic}`).join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
@@ -448,7 +448,7 @@ test.describe('reading along while others make changes', () => {
     const meetingId = await createStartedMeeting(page);
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
     await chooseFromQueueMenu(page, 'Restore queue');
-    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByLabel(/Queue entries/).fill(topics.join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {

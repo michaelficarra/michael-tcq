@@ -1972,7 +1972,7 @@ export function registerSocketHandlers(
     // Minimum 2 options required; each must have emoji and label.
     socket.on('poll:start', (payload, ack?) => {
       const { accept, refuse } = answerTo(socket, ack);
-      const meetingId = chairedMeeting('start a poll', refuse);
+      const meetingId = chairedMeeting('create a poll', refuse);
       if (!meetingId) return;
 
       const parsed = parsePayload(PollStartPayloadSchema, payload, refuse);
@@ -1986,7 +1986,7 @@ export function registerSocketHandlers(
         return;
       }
       if (meeting.poll) {
-        refuse('A poll is already running — stop it before starting another');
+        refuse('A poll is already running — close it before creating another');
         return;
       }
 
@@ -2007,7 +2007,7 @@ export function registerSocketHandlers(
     // --- poll:stop ---
     // Chair stops the poll. Clears all reactions and appends a poll-ran log entry.
     socket.on('poll:stop', () => {
-      const meetingId = chairedMeeting('stop a poll', sendError);
+      const meetingId = chairedMeeting('close a poll', sendError);
       if (!meetingId) return;
 
       const meeting = meetingManager.get(meetingId);
@@ -2110,7 +2110,7 @@ export function registerSocketHandlers(
         return;
       }
       if (meeting.poll) {
-        refuse('A poll is already running — stop it before approving another');
+        refuse('A poll is already running — close it before approving another');
         return;
       }
 

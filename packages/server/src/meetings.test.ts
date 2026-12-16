@@ -3215,7 +3215,7 @@ describe('MeetingManager limits', () => {
       expect(manager.capacityError(meetingId, { users: [testUser] })).toBeNull();
       // …but anyone new does.
       expect(manager.capacityError(meetingId, { users: [testUser, githubUser({ id: 9, login: 'newcomer' })] })).toBe(
-        `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} people`,
+        `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} participants`,
       );
     });
   });

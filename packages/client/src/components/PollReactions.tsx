@@ -379,7 +379,7 @@ export function PollReactions({
             </a>
           ) : (
             <ActionButton onClick={() => socket?.emit('poll:stop')} unavailable={disconnected} look="danger">
-              Stop poll
+              Close poll
             </ActionButton>
           )}
         </div>

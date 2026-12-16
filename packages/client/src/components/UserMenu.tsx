@@ -95,7 +95,7 @@ interface AppMenuItemsProps {
 /**
  * The items of the app's menu, in the ≡ menu at the end of the top bar and,
  * on a phone, under More in the bottom tab bar: Help (in More only), Share
- * and Present (inside a meeting), Preferences, Report an issue, and Log out.
+ * and Present (inside a meeting), Preferences, Report an issue, and Sign out.
  */
 export function AppMenuItems({ onHelp, onShare, onPresent, close }: AppMenuItemsProps) {
   const { openPreferences } = usePreferences();
@@ -123,7 +123,7 @@ export function AppMenuItems({ onHelp, onShare, onPresent, close }: AppMenuItems
             which follows the label only within it, as the item is a flex box. */}
         <span className="external-link">Report an issue</span>
       </MenuItem>
-      <MenuItem href="/auth/logout">Log out</MenuItem>
+      <MenuItem href="/auth/logout">Sign out</MenuItem>
     </>
   );
 }
@@ -133,7 +133,7 @@ export function AppMenuItems({ onHelp, onShare, onPresent, close }: AppMenuItems
 /**
  * Renders a hamburger icon button that opens a small dropdown anchored
  * beneath it, holding Share and Present (on the meeting page), Preferences,
- * Report an issue, and Log out.
+ * Report an issue, and Sign out.
  */
 function HamburgerMenu({ onShare, onPresent }: Pick<UserMenuProps, 'onShare' | 'onPresent'>) {
   // Dev (mock-auth) and production (real OAuth) get different icons: a playful
