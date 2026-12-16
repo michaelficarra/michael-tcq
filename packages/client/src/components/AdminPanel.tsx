@@ -6,6 +6,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { MEETING_EXPIRY_DAYS } from '@tcq/shared';
 import { useToast } from '../contexts/ToastContext.js';
 import { usePolled } from '../hooks/usePolled.js';
 import { sectionHeading } from './ui/headingStyles.js';
@@ -158,9 +159,8 @@ export function AdminPanel() {
         title="Delete meeting"
         body={
           <>
-            Are you sure you want to delete meeting <strong>{deleteId}</strong>? This will disconnect all participants
-            and hide it from their meeting lists. You can restore it from this panel until the meeting eventually ages
-            out via the standard retention policy.
+            Delete the meeting <strong>{deleteId}</strong>? This disconnects its participants, and hides it from their
+            meetings. You can restore it here until {MEETING_EXPIRY_DAYS} days after its last change.
           </>
         }
         confirmLabel="Delete"

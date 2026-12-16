@@ -1520,7 +1520,7 @@ describe('LogPanel conclusions', () => {
     update(logged(JUNE, edited(12, JULY)));
     expect(field()).toHaveValue('The draft freezes in August');
     expect(screen.getByRole('alert')).toHaveTextContent(
-      `Bob has changed this conclusion since you started. Saving will replace their version: ${JULY}`,
+      `Bob has changed this conclusion since you started. Saving replaces their version: ${JULY}`,
     );
 
     fireEvent.click(button('Save'));
@@ -1532,7 +1532,7 @@ describe('LogPanel conclusions', () => {
     openEditor();
     update(logged(JUNE, edited(12)));
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Bob has removed this conclusion since you started. Saving will put yours in its place.',
+      'Bob has removed this conclusion since you started. Saving puts yours in its place.',
     );
   });
 

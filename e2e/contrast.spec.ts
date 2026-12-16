@@ -388,7 +388,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await other.getByRole('button', { name: 'Add an agenda prologue' }).click();
       await other.getByRole('textbox', { name: /agenda prologue/i }).fill('Welcome');
       await other.getByRole('button', { name: 'Save', exact: true }).click();
-      const warning = page.getByRole('status').filter({ hasText: 'Another chair has updated the prologue' });
+      const warning = page.getByRole('status').filter({ hasText: 'Another chair has changed the prologue' });
       await expectReadable(warning.getByText('Another chair'));
       await expectVisible(warning.getByRole('button', { name: 'Dismiss notification' }), 'text');
       await expectOpaque(warning);

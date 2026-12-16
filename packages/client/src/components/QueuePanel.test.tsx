@@ -301,7 +301,7 @@ describe('QueuePanel', () => {
       const dialog = openStartDialog();
       expect(starting(dialog)).toHaveTextContent('1 · Opening');
       expect(starting(dialog)).toHaveTextContent('Alice, Bob');
-      expect(dialog).toHaveAccessibleDescription(/Opening.*You’ll start it for everyone now\./);
+      expect(dialog).toHaveAccessibleDescription(/Opening.*This starts the meeting for everyone/);
       // So that pressing Enter or Space twice doesn't start the meeting.
       expect(within(dialog).getByRole('heading', { name: 'Start meeting' })).toHaveFocus();
       expect(emit).not.toHaveBeenCalled();
@@ -430,7 +430,7 @@ describe('QueuePanel', () => {
     const next = within(dialog).getByRole('group', { name: 'Next' });
     expect(within(next).getByText('End of session', { ignore: 'select *' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Conclude session' })).toHaveAccessibleDescription(
-      'The meeting will pause until you resume it.',
+      'This pauses the meeting until you resume it.',
     );
 
     fireEvent.change(within(dialog).getByLabelText(/conclusion/i), { target: { value: 'agreed' } });
@@ -441,7 +441,7 @@ describe('QueuePanel', () => {
     rerender(queueTree(twoSessions(pausedAfter('1')), chairUser, answeringSocket(emit)));
     expect(dialog).not.toHaveAttribute('open');
     expect(terms()).toEqual(['Ending', 'Next']);
-    expect(dialog).toHaveTextContent('The meeting will pause until you resume it.');
+    expect(dialog).toHaveTextContent('This pauses the meeting until you resume it.');
   });
 
   it('says so as soon as another chair’s change to the agenda makes it the last item, and no longer', () => {
@@ -453,11 +453,11 @@ describe('QueuePanel', () => {
 
     rerender(queueTree({ ...last, agenda: [morning, first, another, ...rest] }, chairUser));
     expect(within(dialog).getByRole('button', { name: 'Advance' })).toBeInTheDocument();
-    expect(dialog).not.toHaveTextContent('The meeting will pause');
+    expect(dialog).not.toHaveTextContent('This pauses the meeting');
 
     rerender(queueTree(last, chairUser));
     expect(within(dialog).getByRole('button', { name: 'Conclude session' })).toBeInTheDocument();
-    expect(dialog).toHaveTextContent('The meeting will pause until you resume it.');
+    expect(dialog).toHaveTextContent('This pauses the meeting until you resume it.');
   });
 
   it('resumes a paused meeting without a dialog', () => {
@@ -547,7 +547,7 @@ describe('QueuePanel', () => {
     renderQueue(meeting, chairUser);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next agenda item' }));
-    expect(screen.queryByText(/will be cleared/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/This clears/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy queue' })).not.toBeInTheDocument();
   });
 
@@ -565,7 +565,7 @@ describe('QueuePanel', () => {
     renderQueue(meeting, chairUser);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next agenda item' }));
-    expect(screen.getByText('1 entry will be cleared from the queue')).toBeInTheDocument();
+    expect(screen.getByText('This clears 1 entry from the queue.')).toBeInTheDocument();
   });
 
   it('auto-focuses the conclusion textarea when the dialog opens', () => {
@@ -1005,9 +1005,9 @@ describe('QueuePanel', () => {
       renderQueue(queuedMeeting(), chairUser);
 
       const dialog = openAdvanceDialog();
-      expect(within(dialog).getByText('2 entries will be cleared from the queue')).toBeInTheDocument();
+      expect(within(dialog).getByText('This clears 2 entries from the queue.')).toBeInTheDocument();
       expect(within(dialog).getByRole('button', { name: 'Advance' })).toHaveAccessibleDescription(
-        '2 entries will be cleared from the queue',
+        'This clears 2 entries from the queue.',
       );
     });
 
@@ -3961,7 +3961,7 @@ describe('QueuePanel deleting entries', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
     const dialog = screen.getByRole('dialog', { name: 'Delete queue entry' });
     expect(dialog).toHaveTextContent(question);
-    expect(dialog).toHaveTextContent('This removes it from the queue for everyone, and can’t be undone.');
+    expect(dialog).toHaveTextContent('This removes it from the queue for everyone. You can’t undo it.');
     // A link would be where the first Tab goes, in place of Cancel.
     expect(within(dialog).queryByRole('link')).not.toBeInTheDocument();
   });

@@ -130,12 +130,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
         <ConfirmDialog
           open={deleteConfirm}
           title={`Delete ${kind}`}
-          body={
-            <>
-              Delete the {kind}? This clears it for everyone. You can re-add it later, but the current content will be
-              lost.
-            </>
-          }
+          body={`Delete the ${kind}? This removes it from the agenda for everyone. You can’t undo it.`}
           confirmLabel="Delete"
           confirmLook="danger"
           unavailable={disconnected}
@@ -213,7 +208,7 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
   // Mirror the `conflict` flag onto a persistent warning toast, for as long as
   // the editor is open in place. A manual close of the toast clears `conflict`
   // too (via onDismiss), so a subsequent Save no longer warns.
-  const warning = `Another chair has updated the ${kind} while you were editing. Saving will overwrite their changes.`;
+  const warning = `Another chair has changed the ${kind} since you started. Saving replaces their version with yours.`;
   const warnsInToast = conflict && !inSheet;
   useEffect(() => {
     if (!warnsInToast) return;
@@ -281,11 +276,7 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
       <ConfirmDialog
         open={overwriteConfirm}
         title={`Overwrite ${kind}`}
-        body={
-          <>
-            Another chair has updated the {kind} while you were editing. Saving will overwrite their changes with yours.
-          </>
-        }
+        body={`Another chair has changed the ${kind} since you started. This replaces their version with yours.`}
         confirmLabel="Save anyway"
         confirmLook="overwrite"
         unavailable={disconnected}

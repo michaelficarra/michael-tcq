@@ -153,7 +153,7 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
         </Field>
         {overtaken && (
           <p role="alert" className="mb-4 text-sm text-amber-900 dark:text-amber-200">
-            This queue has changed since you opened it. Saving will replace the new one.
+            This queue has changed since you started. Saving replaces it with yours.
           </p>
         )}
         <DialogError error={problem ?? error} />

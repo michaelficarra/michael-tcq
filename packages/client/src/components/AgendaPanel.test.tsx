@@ -530,7 +530,7 @@ describe('AgendaPanel', () => {
 
       update(savedAs({ type: 'reply', topic: 'Theirs', userId: 'github:alice' }));
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'This queue has changed since you opened it. Saving will replace the new one.',
+        'This queue has changed since you started. Saving replaces it with yours.',
       );
       expect(field()).toHaveValue('Reply: Mine (alice)');
 
@@ -640,7 +640,7 @@ describe('AgendaPanel', () => {
       renderStarted(startedMeeting({ agenda: [CURRENT, { ...ITEM, name: 'See [`flat`](https://example.com)' }] }));
       const dialog = openDelete('Actions for See flat');
       expect(dialog).toHaveTextContent(
-        'Delete “See flat”? This removes it from the agenda for everyone, and can’t be undone.',
+        'Delete “See flat”? This removes it from the agenda for everyone. You can’t undo it.',
       );
       // A link would be where the first Tab goes, in place of Cancel.
       expect(within(dialog).queryByRole('link')).not.toBeInTheDocument();
@@ -649,8 +649,8 @@ describe('AgendaPanel', () => {
     it('names the session, and says that its items stay', () => {
       renderStarted(startedMeeting());
       expect(openDelete(SESSION_MENU)).toHaveTextContent(
-        'Delete the session “Morning”? This removes it from the agenda for everyone, and can’t be undone. ' +
-          'Any items in it stay on the agenda.',
+        'Delete the session “Morning”? This removes it from the agenda for everyone, but not the items in it. ' +
+          'You can’t undo it.',
       );
     });
 
@@ -3293,10 +3293,10 @@ describe('AgendaPanel', () => {
 
       // The save took effect, but the connection dropped before the answer.
       rerender(panel(makeChairMeeting({ prologue: 'mine' })));
-      expect(screen.queryByText(/another chair has updated/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/another chair has changed/i)).not.toBeInTheDocument();
 
       rerender(panel(makeChairMeeting({ prologue: 'theirs' })));
-      expect(screen.getByText(/another chair has updated/i)).toBeInTheDocument();
+      expect(screen.getByText(/another chair has changed/i)).toBeInTheDocument();
     });
 
     it.each([
@@ -3402,7 +3402,7 @@ describe('AgendaPanel', () => {
           </SocketContext>
         </TestMeetingProvider>,
       );
-      expect(screen.getByText(/another chair has updated the prologue/i)).toBeInTheDocument();
+      expect(screen.getByText(/another chair has changed the prologue/i)).toBeInTheDocument();
 
       // Click Save — this should open the overwrite dialogue, not emit yet.
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -3519,7 +3519,7 @@ describe('AgendaPanel', () => {
 
       // Open the editor on the populated section.
       chooseMenuAction('Prologue actions', 'Edit');
-      expect(screen.queryByText(/another chair has updated the prologue/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/another chair has changed the prologue/i)).not.toBeInTheDocument();
 
       // Simulate another chair's update arriving — rerender with new state.
       const updated = makeChairMeeting({ prologue: 'updated by someone else' });
@@ -3531,12 +3531,12 @@ describe('AgendaPanel', () => {
         </TestMeetingProvider>,
       );
 
-      expect(screen.getByText(/another chair has updated the prologue/i)).toBeInTheDocument();
+      expect(screen.getByText(/another chair has changed the prologue/i)).toBeInTheDocument();
 
       // The toast is sticky: it outlasts any other, and a further update
       // doesn't dismiss it or raise a second one — exactly one stays.
       act(() => vi.advanceTimersByTime(60_000));
-      expect(screen.getByText(/another chair has updated the prologue/i)).toBeInTheDocument();
+      expect(screen.getByText(/another chair has changed the prologue/i)).toBeInTheDocument();
       const updatedAgain = makeChairMeeting({ prologue: 'another remote change' });
       rerender(
         <TestMeetingProvider meeting={updatedAgain} user={chairUser}>
@@ -3545,7 +3545,7 @@ describe('AgendaPanel', () => {
           </SocketContext>
         </TestMeetingProvider>,
       );
-      expect(screen.getAllByText(/another chair has updated the prologue/i)).toHaveLength(1);
+      expect(screen.getAllByText(/another chair has changed the prologue/i)).toHaveLength(1);
 
       // Closing the toast clears the conflict without exiting the editor.
       // (The close button hides the popover via popovertargetaction in a real
@@ -3553,7 +3553,7 @@ describe('AgendaPanel', () => {
       // — it fires the same `toggle` the close button would.)
       const toast = screen.getByRole('status');
       act(() => toast.hidePopover());
-      expect(screen.queryByText(/another chair has updated the prologue/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/another chair has changed the prologue/i)).not.toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: /agenda prologue/i })).toBeInTheDocument();
     });
   });

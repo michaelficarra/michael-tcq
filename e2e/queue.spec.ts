@@ -676,7 +676,7 @@ test.describe('Queue Display', () => {
       // The dialog it opens shows the queue as it stands.
       await step.click();
       const dialog = page.getByRole('dialog', { name: 'Confirm agenda advancement' });
-      await expect(dialog).toContainText('2 entries will be cleared');
+      await expect(dialog).toContainText('This clears 2 entries');
       await expect(dialog.getByRole('button', { name: 'Conclude meeting' })).toBeEnabled();
     } finally {
       await second.context.close();

@@ -1091,7 +1091,7 @@ test.describe('Phone layout', () => {
       await raiseKeyboard(page);
       await expectRisen(sheet, KEYBOARD_TOP);
       const theirs = sheet.getByRole('alert');
-      await expect(theirs).toContainText('Saving will replace their version');
+      await expect(theirs).toContainText('Saving replaces their version');
       for (const part of [field(page), theirs, sheet.getByRole('button', { name: 'Save' })]) {
         await expectAboveKeyboard(part);
       }
@@ -1138,7 +1138,7 @@ test.describe('Phone layout', () => {
       // A focused field would bring up the keyboard.
       await expect(dialog.getByRole('heading', { name: 'Conclude meeting' })).toBeFocused();
       await expect(dialog.getByRole('textbox')).toHaveCount(0);
-      for (const part of [dialog.getByText('2 entries will be cleared from the queue'), confirm]) {
+      for (const part of [dialog.getByText('This clears 2 entries from the queue.'), confirm]) {
         await expect(part).toBeInViewport({ ratio: 1 });
       }
       const add = conclusionButton(page, 'Add a conclusion');

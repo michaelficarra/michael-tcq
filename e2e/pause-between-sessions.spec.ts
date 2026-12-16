@@ -68,7 +68,7 @@ test('concluding a session pauses the meeting for everyone, until a chair resume
     await expect(dialog.getByRole('heading', { name: 'Conclude session' })).toBeVisible();
     await expect(dialog.getByRole('term')).toHaveText(['Ending', 'Next']);
     await expect(nextNamed(dialog, 'End of session')).toBeVisible();
-    await expect(dialog).toContainText('The meeting will pause until you resume it.');
+    await expect(dialog).toContainText('This pauses the meeting until you resume it.');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).not.toBeVisible();
     await advanceAgenda(page, 'Agreed');
@@ -109,7 +109,7 @@ test('a chair can prolong a session that was about to end with a later item', as
   await expect(dialog.getByRole('heading', { name: 'Next agenda item' })).toBeVisible();
   await expect(dialog.getByRole('term')).toHaveText(['Ending', 'Starting']);
   await expect(nextNamed(dialog, 'Charlie')).toBeVisible();
-  await expect(dialog).not.toContainText('The meeting will pause');
+  await expect(dialog).not.toContainText('This pauses the meeting');
 
   // It can still end instead.
   await list.selectOption({ label: 'End of session' });

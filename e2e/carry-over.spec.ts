@@ -63,10 +63,10 @@ test('an item carried over a pause comes back with its queue', async ({ browser,
     // The last item of its session can only go on in a later one.
     await chairDock(page).getByRole('button', { name: 'Conclude session' }).click();
     const dialog = advanceDialog(page);
-    await expect(dialog).toContainText('2 entries will be cleared from the queue');
+    await expect(dialog).toContainText('This clears 2 entries from the queue.');
     await addContinuation(dialog);
-    await expect(dialog).toContainText('Its 2 queue entries will be saved and restored later.');
-    await expect(dialog).not.toContainText('will be cleared');
+    await expect(dialog).toContainText('with its 2 queue entries.');
+    await expect(dialog).not.toContainText('This clears');
     const afternoon = dialog.getByRole('radio', { name: 'Afternoon 1h free of 1h After Bravo' });
     await expect(dialog.getByRole('radio')).toHaveCount(1);
     await expect(afternoon).toBeChecked();

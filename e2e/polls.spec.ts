@@ -358,7 +358,7 @@ test.describe('Termination', () => {
       .click();
     await page.getByRole('button', { name: 'Next agenda item' }).click();
     const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
-    await expect(dialog.getByText('The running poll will close, and be kept with Item 1')).toBeVisible();
+    await expect(dialog.getByText('This closes the running poll. The Log keeps its results.')).toBeVisible();
     await expect(dialog.getByText('👍 1')).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(activePoll(page)).toBeVisible();

@@ -12,6 +12,9 @@ export function agendaStepLabel(next: AgendaItem | undefined, pauses: boolean): 
   return pauses ? 'Conclude session' : 'Next agenda item';
 }
 
+/** What the dialog says of a step that pauses the meeting. */
+export const STEP_PAUSES = 'This pauses the meeting until you resume it.';
+
 /** What the button that confirms the step is called, in the dialog that it opens, which is titled as above. */
 export function agendaStepConfirmLabel(next: AgendaItem | undefined, pauses: boolean): string {
   return next && !pauses ? 'Advance' : agendaStepLabel(next, pauses);

@@ -46,8 +46,7 @@ export function DeleteAgendaEntryDialog({ entry, onConfirm, onCancel }: DeleteAg
  */
 function question(entry: AgendaEntry): string {
   const name = `“${plainDisplayText(entry.name)}”`;
-  const consequence = 'This removes it from the agenda for everyone, and can’t be undone.';
   return isSession(entry)
-    ? `Delete the session ${name}? ${consequence} Any items in it stay on the agenda.`
-    : `Delete ${name}? ${consequence}`;
+    ? `Delete the session ${name}? This removes it from the agenda for everyone, but not the items in it. You can’t undo it.`
+    : `Delete ${name}? This removes it from the agenda for everyone. You can’t undo it.`;
 }

@@ -187,7 +187,7 @@ describe('AdminPanel', () => {
     fireEvent.click(deleteButtons[0]);
 
     // Confirmation dialog should appear
-    expect(screen.getByText(/are you sure/i)).toBeInTheDocument();
+    expect(screen.getByText(/This disconnects its participants/)).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Delete meeting' })).toBeInTheDocument();
   });
 
