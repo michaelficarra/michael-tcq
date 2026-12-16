@@ -258,7 +258,7 @@ test.describe('Agenda tab', () => {
       const startOptions = page.getByRole('region', { name: 'Start the agenda' });
       await expect(startOptions.getByRole('button', { name: 'Import from URL' })).toBeVisible();
       await expect(startOptions.getByRole('button', { name: 'Choose file' })).toBeVisible();
-      await expect(page.getByText('No agenda items yet.')).not.toBeVisible();
+      await expect(page.getByText('The agenda is empty.', { exact: true })).not.toBeVisible();
       await expect(page.getByRole('button', { name: 'More ways to add' })).toHaveCount(0);
 
       await addAgendaItem(page, 'First item');

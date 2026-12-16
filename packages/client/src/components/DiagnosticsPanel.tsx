@@ -8,6 +8,7 @@
 import { formatDuration } from '@tcq/shared';
 import { usePolled } from '../hooks/usePolled.js';
 import { sectionHeading, subheading } from './ui/headingStyles.js';
+import { emptyText } from './ui/textStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 
 interface ProcessInfo {
@@ -227,7 +228,7 @@ function ErrorsSection({ totalSinceStart, recent }: { totalSinceStart: number; r
         <span className="font-normal normal-case tracking-normal text-body">({totalSinceStart} since start)</span>
       </h3>
       {recent.length === 0 ? (
-        <p className="text-sm text-body italic">No errors recorded.</p>
+        <p className={emptyText}>There are no errors.</p>
       ) : (
         <div className="max-h-48 overflow-y-auto border border-stone-200 dark:border-stone-700 rounded-control text-xs">
           <ul className="divide-y divide-stone-100 dark:divide-stone-700">

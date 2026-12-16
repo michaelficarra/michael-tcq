@@ -84,6 +84,7 @@ import { ClockTime } from './ClockTime.js';
 import { CONTENTS_MEDIA_QUERY, ContentsGroup, ContentsLink, ContentsList, ContentsNow } from './ContentsList.js';
 import { ContentsSheet } from './ContentsSheet.js';
 import { CopyButton } from './ui/CopyButton.js';
+import { emptyText } from './ui/textStyles.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
@@ -638,7 +639,7 @@ interface LogPanelProps {
 const NO_LOG: Record<LogStatus, string> = {
   loading: 'Loading…',
   failed: 'Couldn’t load the Log. Trying again…',
-  loaded: 'No events yet. The log will populate as the meeting progresses.',
+  loaded: 'The Log is empty. It fills in as the meeting goes on.',
 };
 
 /** The Log tab's contents, in its panel (see MeetingBody). */
@@ -794,7 +795,7 @@ function Minutes({
   }, [hidden, hasSections]);
 
   if (!hasSections && !meetingStarted) {
-    return <p className="text-stone-500 dark:text-stone-400 text-sm">{NO_LOG[status]}</p>;
+    return <p className={emptyText}>{NO_LOG[status]}</p>;
   }
 
   return (

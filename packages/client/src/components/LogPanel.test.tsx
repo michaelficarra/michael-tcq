@@ -168,7 +168,7 @@ function itemSection(name: RegExp): HTMLElement {
 describe('LogPanel', () => {
   it('shows empty state message when there are no log entries', () => {
     renderLog(makeMeeting());
-    expect(screen.getByText(/no events yet/i)).toBeTruthy();
+    expect(screen.getByText(/the log is empty/i)).toBeTruthy();
   });
 
   it("heads each item with its agenda number, name, and clock times, but not its chair's badge", () => {
@@ -1749,6 +1749,6 @@ describe('LogPanel without a log', () => {
     expect(container.textContent).toBe('Couldn’t load the Log. Trying again…');
 
     rerender(panel('loaded'));
-    expect(container.textContent).toMatch(/^No events yet/);
+    expect(container.textContent).toMatch(/^The Log is empty/);
   });
 });

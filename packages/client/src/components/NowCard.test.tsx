@@ -292,7 +292,7 @@ describe('NowCard', () => {
 
   it('says when the queue is empty', () => {
     renderCard(runningMeeting());
-    expect(within(region('Up next')).getByText('Nobody in the queue')).toBeInTheDocument();
+    expect(within(region('Up next')).getByText('Nobody is in the queue.')).toBeInTheDocument();
   });
 
   it('shows Up next to chairs as well as participants', () => {
@@ -343,7 +343,7 @@ describe('NowCard', () => {
 
   it('invites people into the queue while nobody holds the floor', () => {
     renderCard(runningMeeting(), bob);
-    expect(within(region('Speaking')).getByText(/nobody speaking yet/i)).toBeInTheDocument();
+    expect(within(region('Speaking')).getByText(/nobody is speaking/i)).toBeInTheDocument();
   });
 
   // -- While no agenda item is current --
@@ -351,7 +351,7 @@ describe('NowCard', () => {
   /** Expect the card to say nothing of a queue that nobody is in. */
   function expectNothingOfTheQueue() {
     expect(screen.queryByRole('region', { name: 'Speaking' })).toBeNull();
-    expect(screen.queryByText(/nobody speaking yet/i)).toBeNull();
+    expect(screen.queryByText(/nobody is speaking/i)).toBeNull();
     expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull();
   }
 

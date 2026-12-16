@@ -357,7 +357,7 @@ test.describe('Entering the Queue', () => {
         // The chair ends the turn too early, and gives it back.
         await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
         await nextSpeaker.click();
-        await expect(queueSection(page, 'Speaking')).toContainText('Nobody speaking yet');
+        await expect(queueSection(page, 'Speaking')).toContainText('Nobody is speaking');
         await drawn(author);
         await page.getByRole('button', { name: 'Undo' }).click();
         await expect(queueSection(page, 'Speaking')).toContainText('alice');
@@ -1031,14 +1031,14 @@ test.describe('Current Speaker and Topic', () => {
     await createStartedMeeting(page);
   });
 
-  test('shows "Nobody speaking yet" when current speaker is cleared', async ({ page }) => {
+  test('shows "Nobody is speaking" when current speaker is cleared', async ({ page }) => {
     // Call someone, then end their turn with nobody left to call.
     await addQueueEntry(page, 'New Topic', 'The only topic');
     await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('The only topic');
     await page.getByRole('button', { name: 'Next speaker' }).click();
 
-    await expect(page.getByText('Nobody speaking yet')).toBeVisible();
+    await expect(page.getByText('Nobody is speaking')).toBeVisible();
   });
 
   test('current topic is shown in a dedicated section when a reply is speaking', async ({ page }) => {
@@ -1100,7 +1100,7 @@ test.describe('Current Speaker and Topic', () => {
 
   test('Up next names the head of the queue and follows it as speakers advance', async ({ page }) => {
     const upNext = queueSection(page, 'Up next');
-    await expect(upNext).toContainText('Nobody in the queue');
+    await expect(upNext).toContainText('Nobody is in the queue.');
 
     await addQueueEntry(page, 'New Topic', 'Later topic');
     await expect(upNext).toContainText('New Topic');
@@ -1113,7 +1113,7 @@ test.describe('Current Speaker and Topic', () => {
     await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(upNext).toContainText('New Topic');
     await page.getByRole('button', { name: 'Next speaker' }).click();
-    await expect(upNext).toContainText('Nobody in the queue');
+    await expect(upNext).toContainText('Nobody is in the queue.');
   });
 });
 

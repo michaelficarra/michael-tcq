@@ -53,7 +53,7 @@ describe('PremiumUsersPanel', () => {
     mockListResponse([]);
     renderPanel();
     await waitFor(() => {
-      expect(screen.getByText('No premium users yet.')).toBeInTheDocument();
+      expect(screen.getByText('There are no premium users.')).toBeInTheDocument();
     });
   });
 
@@ -61,7 +61,7 @@ describe('PremiumUsersPanel', () => {
     mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     renderPanel();
     expect(await screen.findByText(/couldn’t load the premium users/i)).toBeInTheDocument();
-    expect(screen.queryByText('No premium users yet.')).not.toBeInTheDocument();
+    expect(screen.queryByText('There are no premium users.')).not.toBeInTheDocument();
   });
 
   it('renders one pill per persisted username', async () => {
@@ -83,7 +83,7 @@ describe('PremiumUsersPanel', () => {
     renderPanel();
 
     await waitFor(() => {
-      expect(screen.getByText('No premium users yet.')).toBeInTheDocument();
+      expect(screen.getByText('There are no premium users.')).toBeInTheDocument();
     });
 
     const input = screen.getByLabelText('Add premium user');
@@ -109,7 +109,7 @@ describe('PremiumUsersPanel', () => {
     renderPanel();
 
     await waitFor(() => {
-      expect(screen.getByText('No premium users yet.')).toBeInTheDocument();
+      expect(screen.getByText('There are no premium users.')).toBeInTheDocument();
     });
 
     const input = screen.getByLabelText('Add premium user');
@@ -120,7 +120,7 @@ describe('PremiumUsersPanel', () => {
       // Error surfaced inline …
       expect(screen.getByRole('alert')).toHaveTextContent('Invalid GitHub username');
       // … and the optimistic pill is gone (empty-state copy is back).
-      expect(screen.getByText('No premium users yet.')).toBeInTheDocument();
+      expect(screen.getByText('There are no premium users.')).toBeInTheDocument();
     });
   });
 

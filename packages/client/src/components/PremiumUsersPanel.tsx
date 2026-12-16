@@ -23,6 +23,7 @@ import { usePolled } from '../hooks/usePolled.js';
 import { sectionHeading } from './ui/headingStyles.js';
 import { fieldSize, textField } from './ui/inputStyles.js';
 import { RemoveButton } from './ui/RemoveButton.js';
+import { emptyText } from './ui/textStyles.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
 
@@ -134,9 +135,9 @@ export function PremiumUsersPanel() {
         />
 
         {entries.length === 0 ? (
-          <p className="text-sm text-body italic">
+          <p className={emptyText}>
             {status === 'loaded'
-              ? 'No premium users yet.'
+              ? 'There are no premium users.'
               : 'Couldn’t load the premium users. Trying again every few seconds…'}
           </p>
         ) : (

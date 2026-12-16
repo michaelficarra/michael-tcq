@@ -75,14 +75,14 @@ describe('DiagnosticsPanel', () => {
     });
   });
 
-  it('shows "No errors recorded." when the buffer is empty', async () => {
+  it('shows "There are no errors." when the buffer is empty', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve({ ...sample, errors: { totalSinceStart: 0, recent: [] } }),
     });
     render(<DiagnosticsPanel />);
     await waitFor(() => {
-      expect(screen.getByText(/no errors recorded/i)).toBeInTheDocument();
+      expect(screen.getByText(/there are no errors/i)).toBeInTheDocument();
     });
   });
 

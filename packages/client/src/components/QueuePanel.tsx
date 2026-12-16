@@ -41,6 +41,7 @@ import { AgendaBeside } from './AgendaBeside.js';
 import { NowCard } from './NowCard.js';
 import { NOW_STRIP_HEIGHT_PX, NowStrip } from './NowStrip.js';
 import { PageContent } from './ui/PageFrame.js';
+import { emptyText } from './ui/textStyles.js';
 import { PointOfOrderOverlay, pointOfOrderLinesHeight, PointsOfOrderCard } from './PointsOfOrder.js';
 import { PollRequests } from './PollRequests.js';
 import { RestoreQueueForm } from './RestoreQueueForm.js';
@@ -203,7 +204,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: 
               )}
 
               {queuedSpeakers.length === 0 && !restoreOpen ? (
-                <p className="text-body italic text-sm">The queue is empty.</p>
+                <p className={emptyText}>The queue is empty.</p>
               ) : (
                 <SpeakerQueueList entries={queuedSpeakers} reorderable={reorderable} />
               )}

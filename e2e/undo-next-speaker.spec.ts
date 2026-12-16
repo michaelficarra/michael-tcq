@@ -106,7 +106,7 @@ test.describe('Undoing Next Speaker', () => {
     const button = chairDock(page).getByRole('button', { name: 'Next speaker' });
     await expect(button).toBeEnabled({ timeout: 5_000 });
     await button.click();
-    await expect(page.getByText('Nobody speaking yet')).toBeVisible();
+    await expect(page.getByText('Nobody is speaking')).toBeVisible();
 
     const toast = page.getByRole('status').filter({ hasText: "Admin's turn ended" });
     await toast.getByRole('button', { name: 'Undo' }).click();
@@ -144,7 +144,7 @@ test.describe('Undoing Next Speaker', () => {
     await expect(speaking(page)).toContainText('Called by mistake');
     await expect(button).toBeEnabled({ timeout: 5_000 });
     await page.keyboard.press('Enter');
-    await expect(page.getByText('Nobody speaking yet')).toBeVisible();
+    await expect(page.getByText('Nobody is speaking')).toBeVisible();
     await expect(button).toBeDisabled();
     await expect(button).toBeFocused();
   });

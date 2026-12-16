@@ -38,6 +38,7 @@ import { requestImport, type AgendaReading } from '../lib/agendaImport.js';
 import { fieldSize, inputValidation, textField } from './ui/inputStyles.js';
 import { ActionButton } from './ui/ActionButton.js';
 import { DropdownMenu } from './ui/DropdownMenu.js';
+import { emptyText } from './ui/textStyles.js';
 import { ChevronDownIcon, DocumentTextIcon, LinkIcon, PlusIcon } from './icons.js';
 import { ImportAgendaDialog } from './ImportAgendaDialog.js';
 import { AGENDA_FULL } from '../lib/unavailable.js';
@@ -336,7 +337,7 @@ function StartOptions({
       <h2 id={headingId} className="font-semibold text-title">
         Start the agenda
       </h2>
-      <p className="text-sm text-body">No items yet. Begin with one, or bring in an agenda you already have.</p>
+      <p className={emptyText}>The agenda is empty. Begin with 1 item, or bring in an agenda you already have.</p>
       <ul className="mt-3 grid gap-3 sm:grid-cols-3">
         <StartOption
           icon={<PlusIcon />}

@@ -13,6 +13,7 @@ import { sectionHeading } from './ui/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { ConfirmDialog } from './ui/ConfirmDialog.js';
 import { ActionButton } from './ui/ActionButton.js';
+import { emptyText } from './ui/textStyles.js';
 
 interface MeetingInfo {
   id: string;
@@ -79,8 +80,10 @@ export function AdminPanel() {
       <h2 className={`mb-3 ${sectionHeading}`}>Active meetings</h2>
 
       {meetings.length === 0 ? (
-        <p className="text-sm text-body italic">
-          {status === 'loaded' ? 'No active meetings.' : 'Couldn’t load the meetings. Trying again every few seconds…'}
+        <p className={emptyText}>
+          {status === 'loaded'
+            ? 'There are no active meetings.'
+            : 'Couldn’t load the meetings. Trying again every few seconds…'}
         </p>
       ) : (
         <div className="bg-white dark:bg-stone-900 rounded-card shadow-sm dark:shadow-stone-950/50 border border-stone-200 dark:border-stone-700 overflow-hidden">

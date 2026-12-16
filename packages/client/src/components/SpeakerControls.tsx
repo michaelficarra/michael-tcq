@@ -68,6 +68,7 @@ import { ENTRY_TYPE_STYLES } from './entryTypes.js';
 import { ChartBarIcon, ChevronDownIcon, FlagIcon, LockClosedIcon, StarIcon } from './icons.js';
 import { KeyHint } from './ui/KeyHint.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './ui/Menu.js';
+import { emptyText } from './ui/textStyles.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
@@ -537,7 +538,7 @@ function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly }: Save
       {open && (
         <MenuPanel menuProps={menuProps} label="Saved topics" className="min-w-48 max-w-64">
           {topics.length === 0 ? (
-            <p className="px-3 py-1.5 text-xs italic text-stone-500 dark:text-stone-400">No saved topics yet.</p>
+            <p className={`px-3 py-1.5 ${emptyText}`}>You have no saved topics.</p>
           ) : (
             topics.map((r) => {
               // Posted as-is: the server recognises the marker and strips it.

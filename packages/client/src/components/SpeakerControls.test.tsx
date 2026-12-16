@@ -541,7 +541,7 @@ describe('SpeakerControls — saved topics dropdown', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
 
-    expect(screen.getByText(/No saved topics yet/)).toBeInTheDocument();
+    expect(screen.getByText(/You have no saved topics/)).toBeInTheDocument();
     // The Edit entry is still available so the user can recover.
     expect(screen.getByRole('menuitem', { name: /Edit saved topics/ })).toBeInTheDocument();
   });
