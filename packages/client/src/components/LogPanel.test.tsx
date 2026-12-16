@@ -432,13 +432,13 @@ describe('LogPanel', () => {
             agendaItemId: 'item-a',
             topicSpeakers: [
               { userId: 'github:alice', type: 'topic', topic: 'Raised by Alice', startTime: at(1), duration: 60_000 },
-              { userId: 'github:bob', type: 'question', topic: 'Clarifying question', startTime: at(2) },
+              { userId: 'github:bob', type: 'question', topic: 'Not yet written', startTime: at(2) },
             ],
             speaker: {
               id: 'turn',
               userId: 'github:bob',
               type: 'question',
-              topic: 'Clarifying question',
+              topic: 'Not yet written',
               pending: true,
               ...(disconnected ? { disconnected } : {}),
               source: 'queue',
@@ -454,7 +454,7 @@ describe('LogPanel', () => {
       renderUnwritten();
       const turn = screen.getByText('Clarifying Question').closest('li')!;
       expect(within(turn).getByRole('status', { name: 'Composing topic' })).toBeTruthy();
-      expect(within(turn).queryByText('Clarifying question')).toBeNull();
+      expect(within(turn).queryByText('Not yet written')).toBeNull();
       expect(screen.getByText('Raised by Alice')).toBeTruthy();
       expect(screen.getAllByRole('status', { name: 'Composing topic' })).toHaveLength(1);
       expect(screen.queryByText('Disconnected')).toBeNull();
@@ -1199,9 +1199,10 @@ describe('LogPanel topics that were never written', () => {
   });
   const log: LogFixture[] = [
     started(at(0), 'One', 'item-a'),
-    discussed([turn('topic', 'New topic'), turn('reply', 'Reply'), turn('question', 'Clarifying question')]),
+    // The last has the capitals that older logs have.
+    discussed([turn('topic', 'New Topic'), turn('reply', 'Reply'), turn('question', 'Clarifying question')]),
     // The author's own words, though another type's default.
-    discussed([turn('topic', 'Clarifying question')]),
+    discussed([turn('topic', 'Clarifying Question')]),
   ];
 
   it('says so, rather than repeating the type', () => {
@@ -1209,11 +1210,12 @@ describe('LogPanel topics that were never written', () => {
     const texts = within(itemSection(/One/))
       .getAllByText(/^(Topic|Reply|Clarifying Question):?$/)
       .map((label) => label.closest('p')!.textContent);
-    expect(texts).toEqual([
+    // The last is found by its type and by its topic.
+    expect([...new Set(texts)]).toEqual([
       'Topic: not written down',
       'Reply: not written down',
       'Clarifying Question: not written down',
-      'Topic: Clarifying question',
+      'Topic: Clarifying Question',
     ]);
   });
 
@@ -1225,7 +1227,7 @@ describe('LogPanel topics that were never written', () => {
       '- **New Topic:** _not written down_ (1 min) — @bob',
       '  - **Reply:** _not written down_ (1 min) — @bob',
       '  - **Clarifying Question:** _not written down_ (1 min) — @bob',
-      '- **New Topic:** Clarifying question (1 min) — @bob',
+      '- **New Topic:** Clarifying Question (1 min) — @bob',
     ]);
   });
 });
@@ -1744,7 +1746,7 @@ describe('LogPanel without a log', () => {
     expect(container.textContent).toBe('Loading…');
 
     rerender(panel('failed'));
-    expect(container.textContent).toBe('Couldn’t load the log. Trying again…');
+    expect(container.textContent).toBe('Couldn’t load the Log. Trying again…');
 
     rerender(panel('loaded'));
     expect(container.textContent).toMatch(/^No events yet/);

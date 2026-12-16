@@ -219,19 +219,19 @@ const controls: [scene: string, Scene, Control[]][] = [
     'points of order, to a chair',
     { meeting: outOfOrder },
     [
-      ['Edit on their own', () => button('Edit your point of order')],
-      ['Done on their own', () => button('Done with your point of order')],
-      ['Done on another', () => button('Done with Bob’s point of order')],
-      ['+1 on another', () => button('+1 point of order: No sound')],
+      ['Edit on their own', () => button('Edit your Point of Order')],
+      ['Done on their own', () => button('Done with your Point of Order')],
+      ['Done on another', () => button('Done with Bob’s Point of Order')],
+      ['+1 on another', () => button('+1 Point of Order: No sound')],
     ],
   ],
   [
     'points of order above another tab, to a participant',
     { tab: 'log', meeting: outOfOrder, user: participant },
     [
-      ['Edit on their own', () => button('Edit your point of order')],
-      ['Withdraw on their own', () => button('Withdraw your point of order')],
-      ['+1 on another', () => button('+1 point of order: No notes')],
+      ['Edit on their own', () => button('Edit your Point of Order')],
+      ['Withdraw on their own', () => button('Withdraw your Point of Order')],
+      ['+1 on another', () => button('+1 Point of Order: No notes')],
     ],
   ],
   [

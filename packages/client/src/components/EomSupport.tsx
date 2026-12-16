@@ -29,7 +29,7 @@ interface EomSupportProps {
   /** The topic, or the reason for a point of order, as plain text, for the button's accessible name. */
   topic?: string;
   /** What the +1s are on, as the button names it. */
-  noun?: 'entry' | 'point of order';
+  noun?: 'entry' | 'Point of Order';
   /** Whether the meeting holds as many +1s as it can, so none can be given (withdrawing still works). */
   atSupportLimit?: boolean;
   /** Why the button can't be used for the moment, whatever the limit. */

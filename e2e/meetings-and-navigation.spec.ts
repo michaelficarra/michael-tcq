@@ -181,7 +181,7 @@ test.describe('Meeting Flow', () => {
     await expect(page.getByRole('button', { name: 'Start meeting' })).toHaveCount(0);
 
     // The link takes the chair to the Agenda tab, from which they import one.
-    await page.getByRole('link', { name: 'Go to Agenda' }).click();
+    await page.getByRole('link', { name: 'Go to the Agenda' }).click();
     await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
     expect(new URL(page.url()).hash).toBe('#agenda');
     const dialog = await chooseAgendaFile(page, [{ type: 'topic', name: 'Imported topic', duration: 10 }]);
@@ -202,7 +202,7 @@ test.describe('Meeting Flow', () => {
 
     await expect(page.getByText('No agenda yet')).toBeVisible();
     await expect(page.getByText('The chairs are preparing the agenda.')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Go to Agenda' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Go to the Agenda' })).toHaveCount(0);
 
     await goToAgendaTab(page);
     await expect(page.getByText('No agenda items yet.')).toBeVisible();

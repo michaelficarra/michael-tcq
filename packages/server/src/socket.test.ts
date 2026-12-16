@@ -1703,7 +1703,7 @@ describe('Socket.IO integration', () => {
       expect(state.queue.orderedIds).toHaveLength(1);
       const entry = state.queue.entries[state.queue.orderedIds[0]];
       expect(entry.pending).toBe(true);
-      expect(entry.topic).toBe('New topic');
+      expect(entry.topic).toBe('New Topic');
     });
 
     it('uses the default-for-type topic appropriate to each type', async () => {
@@ -1717,7 +1717,7 @@ describe('Socket.IO integration', () => {
 
       const entry = state.queue.entries[state.queue.orderedIds[0]];
       expect(entry.type).toBe('question');
-      expect(entry.topic).toBe('Clarifying question');
+      expect(entry.topic).toBe('Clarifying Question');
       expect(entry.pending).toBe(true);
     });
 
@@ -1799,7 +1799,7 @@ describe('Socket.IO integration', () => {
       const edited = waitForEvent(client, 'speaker:edited');
       client.emit('queue:abandon', { id });
       await edited;
-      expect(meeting.current.speaker).toMatchObject({ id, topic: 'Clarifying question' });
+      expect(meeting.current.speaker).toMatchObject({ id, topic: 'Clarifying Question' });
       expect(meeting.current.speaker).not.toHaveProperty('pending');
       expect(errors).not.toHaveBeenCalled();
     });
@@ -2186,10 +2186,10 @@ describe('Socket.IO integration', () => {
       const client = await joinMeeting(meeting.id);
 
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:edit', { id: entry.id, topic: 'New topic' });
+      client.emit('queue:edit', { id: entry.id, topic: 'New Topic' });
       const state = await statePromise;
 
-      expect(state.queue.entries[state.queue.orderedIds[0]].topic).toBe('New topic');
+      expect(state.queue.entries[state.queue.orderedIds[0]].topic).toBe('New Topic');
     });
 
     it('rejects edit from non-owner non-chair', async () => {
@@ -2325,9 +2325,9 @@ describe('Socket.IO integration', () => {
     const author = githubUser({ id: 2, login: 'author', name: 'Author', organisation: '' });
     const TYPES: QueueEntryType[] = ['question', 'reply', 'topic'];
     const DEFAULT_TOPICS = {
-      question: 'Clarifying question',
+      question: 'Clarifying Question',
       reply: 'Reply',
-      topic: 'New topic',
+      topic: 'New Topic',
     };
 
     /** A meeting chaired by the test user, and the pages that the chair and the author have open. */
@@ -2659,7 +2659,7 @@ describe('Socket.IO integration', () => {
         const id = await compose(meeting.id, writer, 'question');
         await send(chair, 'queue:next', turnOf(meeting.id));
         await send(chair, 'queue:undoNext', turnOf(meeting.id));
-        expect(meeting.queue.entries[id]).toMatchObject({ topic: 'Clarifying question', pending: true });
+        expect(meeting.queue.entries[id]).toMatchObject({ topic: 'Clarifying Question', pending: true });
 
         expect(await send(writer, 'queue:edit', { id, topic: 'Finished in the queue' })).toEqual({ ok: true });
         expect(meeting.queue.entries[id]).toMatchObject({ topic: 'Finished in the queue' });
@@ -3201,7 +3201,7 @@ describe('Socket.IO integration', () => {
 
     it('brings an entry its author is still writing back as it was', async () => {
       const meeting = startMeeting();
-      ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'New topic', author, true);
+      ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'New Topic', author, true);
       const before = snapshot(meeting.id);
       const client = await joinMeeting(meeting.id);
       await send(client, 'queue:next', meeting.id);
@@ -3552,7 +3552,7 @@ describe('Socket.IO integration', () => {
       },
       'queue:remove': { payload: (manager) => ({ id: addTopic(manager, PARTICIPANT).id }) },
       'queue:abandon': {
-        payload: (manager) => ({ id: manager.addQueueEntry(meeting.id, 'topic', 'New topic', PARTICIPANT, true)!.id }),
+        payload: (manager) => ({ id: manager.addQueueEntry(meeting.id, 'topic', 'New Topic', PARTICIPANT, true)!.id }),
       },
       'queue:support': {
         adds: true,
@@ -3958,12 +3958,12 @@ describe('Socket.IO integration', () => {
       // The first write has started, so the advancement has reached the server.
       await vi.waitFor(() => expect(held).not.toHaveLength(0));
       const added = await new Promise<AdvanceResponse>((resolve) =>
-        second.emit('queue:add', { type: 'topic', topic: 'New topic' }, resolve),
+        second.emit('queue:add', { type: 'topic', topic: 'New Topic' }, resolve),
       );
       expect((await releaseUntil(advanced)).ok).toBe(true);
 
       expect(added.ok).toBe(true);
-      expect(Object.values(meeting.queue.entries).map((entry) => entry.topic)).toEqual(['New topic']);
+      expect(Object.values(meeting.queue.entries).map((entry) => entry.topic)).toEqual(['New Topic']);
     });
   });
 
@@ -4706,7 +4706,7 @@ describe('Socket.IO integration', () => {
         {
           id,
           userId: userKey(raiser),
-          reason: 'Point of order',
+          reason: 'Point of Order',
           raisedAt: expect.any(String),
           pending: true,
         },
@@ -4733,7 +4733,7 @@ describe('Socket.IO integration', () => {
         const { pointOfOrderId: id } = await raise(client, 'No sound');
         expect(await raise(client)).toEqual({
           ok: false,
-          error: 'You already have a point of order up. Edit that one instead.',
+          error: 'You already have a Point of Order up. Edit that one instead.',
         });
         expect(await send(client, 'pointOfOrder:remove', { id })).toBeNull();
         expect((await raise(client, 'No sound again')).ok).toBe(true);
@@ -4746,7 +4746,7 @@ describe('Socket.IO integration', () => {
       const { pointOfOrderId: id } = await raise(writer, 'No sound');
       expect(await chair.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'Hacked' })).toEqual({
         ok: false,
-        error: 'You can only edit your own point of order.',
+        error: 'You can only edit your own Point of Order.',
       });
       expect((await shown())![0].reason).toBe('No sound');
 
@@ -4754,7 +4754,7 @@ describe('Socket.IO integration', () => {
       ctx.meetingManager.removePointOfOrder(meeting.id, id!);
       expect(await writer.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'Too late' })).toEqual({
         ok: false,
-        error: 'Couldn’t do that, as the point of order is no longer up.',
+        error: 'Couldn’t do that, as the Point of Order is no longer up.',
       });
     });
 
@@ -4800,7 +4800,7 @@ describe('Socket.IO integration', () => {
       const { chair, writer, watcher, shown } = await openMeeting();
       const tooOften = {
         ok: false,
-        error: expect.stringMatching(/^You’re raising points of order too often\. Try again in \d+[ms]\.$/),
+        error: expect.stringMatching(/^You’re raising Points of Order too often\. Try again in \d+[ms]\.$/),
       };
       const raiseAndFinish = async () => {
         const { ok, pointOfOrderId } = await raise(writer);
@@ -4830,7 +4830,7 @@ describe('Socket.IO integration', () => {
       const { writer, watcher, shown } = await openMeeting();
       const tooOften = {
         ok: false,
-        error: expect.stringMatching(/^You’re editing your point of order too often\. Try again in \d+[ms]\.$/),
+        error: expect.stringMatching(/^You’re editing your Point of Order too often\. Try again in \d+[ms]\.$/),
       };
       const reword = (client: TypedClientSocket, id: string, reason: string) =>
         client.emitWithAck('pointOfOrder:edit', { id, reason });
@@ -4956,7 +4956,7 @@ describe('Socket.IO integration', () => {
       it('is up to nobody else, chairs included', async () => {
         const { chair, writer, shown } = await openMeeting();
         const { pointOfOrderId: id } = await raise(writer);
-        expect(await send(chair, 'pointOfOrder:abandon', { id })).toBe('You can only cancel your own point of order.');
+        expect(await send(chair, 'pointOfOrder:abandon', { id })).toBe('You can only cancel your own Point of Order.');
         expect(await shown()).toMatchObject([{ id, pending: true }]);
       });
     });
@@ -5045,7 +5045,7 @@ describe('Socket.IO integration', () => {
         const { meeting, pages, shown, conclude, received } = await openWithPages();
         await conclude();
         const { pointOfOrderId: id } = await raise(pages.raiser.socket);
-        expect(await shown()).toEqual({ chair: ['Point of order'], raiser: ['Point of order'], reader: undefined });
+        expect(await shown()).toEqual({ chair: ['Point of Order'], raiser: ['Point of Order'], reader: undefined });
 
         await pages.raiser.socket.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'Item 1 did advance' });
         expect(await shown()).toEqual({

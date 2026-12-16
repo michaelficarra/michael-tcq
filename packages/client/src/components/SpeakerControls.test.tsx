@@ -199,7 +199,7 @@ describe('SpeakerControls', () => {
   });
 
   it('doesn’t take the placeholder of a topic that is still being written for what Reply replies to', () => {
-    const turn = { userId: 'github:alice' as const, topic: 'New topic', startTime: '2026-01-01T00:00:00.000Z' };
+    const turn = { userId: 'github:alice' as const, topic: 'New Topic', startTime: '2026-01-01T00:00:00.000Z' };
     renderControls(
       makeMeeting({
         current: {
@@ -515,7 +515,7 @@ describe('SpeakerControls — saved topics dropdown', () => {
     const point = { id: 'p1', userId: userKey(testUser), reason: 'A', raisedAt: '2026-01-01T00:00:00.000Z' };
     rerender(controlsWithAuth(makeMeeting({ pointsOfOrder: [point] })));
     fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
-    expectUnavailable(item(), 'You already have a point of order up. Edit that one instead.');
+    expectUnavailable(item(), 'You already have a Point of Order up. Edit that one instead.');
   });
 
   it('closes the open menu when the queue closes, as its button goes', async () => {

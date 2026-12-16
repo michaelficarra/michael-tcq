@@ -178,7 +178,7 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
     // entries still require non-empty.
     required: !isPending,
     maxLength: MAX_QUEUE_TOPIC_LENGTH,
-    'aria-label': isPointOfOrder ? 'Reason for your point of order' : 'Topic description',
+    'aria-label': isPointOfOrder ? 'Reason for your Point of Order' : 'Topic description',
     'aria-describedby': describedBy,
     'data-follows-tabs': isPointOfOrder || undefined,
     ref: fieldRef,

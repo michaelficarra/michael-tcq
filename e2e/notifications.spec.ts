@@ -231,7 +231,7 @@ test.describe('Notifications — events', () => {
     await page.locator('body').press(',');
     const prefs = page.getByRole('dialog', { name: 'Preferences' });
     await prefs.getByLabel('Notifications', { exact: true }).check();
-    await prefs.getByLabel('When a point of order is raised').check();
+    await prefs.getByLabel('When a Point of Order is raised').check();
     await page.locator('body').press('Escape');
 
     // Bob joins from his own context, with the notification mock installed
@@ -264,7 +264,7 @@ test.describe('Notifications — events', () => {
       // Admin (the chair who started it) does not: the first that Admin hears
       // of is something that happens later.
       await raisePointOfOrder(bobPage, 'What are we voting on?');
-      await expect.poll(async () => (await getNotifications(page)).map((n) => n.title)).toEqual(['Point of order']);
+      await expect.poll(async () => (await getNotifications(page)).map((n) => n.title)).toEqual(['Point of Order']);
     } finally {
       await bobContext.close();
     }
@@ -279,7 +279,7 @@ test.describe('Notifications — events', () => {
     await page.locator('body').press(',');
     const prefs = page.getByRole('dialog', { name: 'Preferences' });
     await prefs.getByLabel('Notifications', { exact: true }).check();
-    await expect(prefs.getByLabel('When a point of order is raised')).not.toBeChecked();
+    await expect(prefs.getByLabel('When a Point of Order is raised')).not.toBeChecked();
     await expect(prefs.getByLabel('When the current agenda item goes over its estimate')).not.toBeChecked();
   });
 
@@ -291,7 +291,7 @@ test.describe('Notifications — events', () => {
     await page.locator('body').press(',');
     const prefs = page.getByRole('dialog', { name: 'Preferences' });
     await prefs.getByLabel('Notifications', { exact: true }).check();
-    await prefs.getByLabel('When a point of order is raised').check();
+    await prefs.getByLabel('When a Point of Order is raised').check();
     await page.locator('body').press('Escape');
 
     // Bob (second context) raises a point of order. We don't need the
@@ -302,7 +302,7 @@ test.describe('Notifications — events', () => {
       await raisePointOfOrder(bobPage, 'Off topic');
 
       await expect
-        .poll(async () => (await getNotifications(page)).some((n) => n.title === 'Point of order'))
+        .poll(async () => (await getNotifications(page)).some((n) => n.title === 'Point of Order'))
         .toBeTruthy();
     } finally {
       await bobContext.close();

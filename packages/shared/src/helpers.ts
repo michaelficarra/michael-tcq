@@ -452,10 +452,10 @@ export function pointOfOrderBlockReason(
   key: UserKey,
 ): string | undefined {
   if (pointsOfOrder.some((point) => point.userId === key)) {
-    return 'You already have a point of order up. Edit that one instead.';
+    return 'You already have a Point of Order up. Edit that one instead.';
   }
   return pointsOfOrder.length >= MAX_POINTS_OF_ORDER
-    ? `A meeting can have at most ${MAX_POINTS_OF_ORDER} points of order at a time`
+    ? `A meeting can have at most ${MAX_POINTS_OF_ORDER} Points of Order at a time`
     : undefined;
 }
 

@@ -1380,7 +1380,7 @@ describe('QueuePanel', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser, 'github:bob': otherUser },
       chairIds: ['github:alice'],
-      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New topic', userId: 'github:bob', pending: true } }, [
+      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New Topic', userId: 'github:bob', pending: true } }, [
         'q1',
       ]),
     });
@@ -1400,7 +1400,7 @@ describe('QueuePanel', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser, 'github:bob': otherUser },
       chairIds: ['github:bob'],
-      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New topic', userId: 'github:alice', pending: true } }, [
+      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New Topic', userId: 'github:alice', pending: true } }, [
         'q1',
       ]),
     });
@@ -1408,7 +1408,7 @@ describe('QueuePanel', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     fireEvent.click(within(openEntryMenu('New Topic (still being written)')).getByRole('menuitem', { name: 'Edit' }));
     const field = screen.getByLabelText('Topic description');
-    expect(field).toHaveValue('New topic');
+    expect(field).toHaveValue('New Topic');
 
     fireEvent.change(field, { target: { value: 'Picked up again' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -1423,14 +1423,14 @@ describe('QueuePanel', () => {
 
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
-      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New topic', userId: 'github:alice', pending: true } }, [
+      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New Topic', userId: 'github:alice', pending: true } }, [
         'q1',
       ]),
     });
     renderQueue(meeting, chairUser, mockSocket);
 
     // The entry should be in edit mode with the placeholder text
-    expect(screen.getByLabelText('Topic description')).toHaveValue('New topic');
+    expect(screen.getByLabelText('Topic description')).toHaveValue('New Topic');
 
     // Click Cancel without modifying text — should delete the entry
     fireEvent.click(screen.getByText('Cancel'));
@@ -1443,7 +1443,7 @@ describe('QueuePanel', () => {
 
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
-      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New topic', userId: 'github:alice', pending: true } }, [
+      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New Topic', userId: 'github:alice', pending: true } }, [
         'q1',
       ]),
     });
@@ -1464,7 +1464,7 @@ describe('QueuePanel', () => {
 
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
-      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New topic', userId: 'github:alice', pending: true } }, [
+      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New Topic', userId: 'github:alice', pending: true } }, [
         'q1',
       ]),
     });
@@ -1483,7 +1483,7 @@ describe('QueuePanel', () => {
     const NEW_ENTRY: QueueEntry = {
       id: 'mine',
       type: 'question',
-      topic: 'Clarifying question',
+      topic: 'Clarifying Question',
       userId: 'github:alice',
       pending: true,
     };
@@ -1631,7 +1631,7 @@ describe('QueuePanel', () => {
     });
 
     it('comes back without taking the focus from another entry that the viewer has begun since', () => {
-      const other: QueueEntry = { ...NEW_ENTRY, id: 'other', topic: 'New topic', type: 'topic' };
+      const other: QueueEntry = { ...NEW_ENTRY, id: 'other', topic: 'New Topic', type: 'topic' };
       const withOther = (called: boolean) => {
         const meeting = meetingWith(NEW_ENTRY, { called });
         return { ...meeting, queue: queueOf({ other }, ['other']), ...(called ? {} : { current: RUNNING_CURRENT }) };
@@ -1649,15 +1649,15 @@ describe('QueuePanel', () => {
     it('opens ready to type over the default topic when the entry is called before its row is drawn', () => {
       const show = open(makeMeeting({ ...meetingWith(NEW_ENTRY), queue: queueOf({}, []) }));
       show(meetingWith(NEW_ENTRY, { called: true }));
-      expect(field()).toHaveValue('Clarifying question');
+      expect(field()).toHaveValue('Clarifying Question');
       expect(field()).toHaveFocus();
-      expect([field().selectionStart, field().selectionEnd]).toEqual([0, 'Clarifying question'.length]);
+      expect([field().selectionStart, field().selectionEnd]).toEqual([0, 'Clarifying Question'.length]);
     });
 
     it.each([
-      ['question', 'Finish your question here'],
-      ['reply', 'Finish your reply here'],
-      ['topic', 'Finish your topic here'],
+      ['question', 'Finish your Clarifying Question here'],
+      ['reply', 'Finish your Reply here'],
+      ['topic', 'Finish your New Topic here'],
     ] as const)('tells the author of a %s what to do', (type, hint) => {
       open(meetingWith({ ...NEW_ENTRY, type }, { called: true }));
       expect(speaking().getByText(`You’ve been called. ${hint}, or just start speaking.`)).toBeInTheDocument();
@@ -1673,9 +1673,10 @@ describe('QueuePanel', () => {
 
     // Nothing that anyone types is shown to others before it is saved.
     it('is typing dots to everyone else for a new entry, as in the queue', () => {
-      open(meetingWith(NEW_ENTRY, { called: true }), { user: otherUser });
+      const entry = { ...NEW_ENTRY, topic: 'Not yet written' };
+      open(meetingWith(entry, { called: true }), { user: otherUser });
       expect(speaking().getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
-      expect(speaking().queryByText(NEW_ENTRY.topic)).not.toBeInTheDocument();
+      expect(speaking().queryByText(entry.topic)).not.toBeInTheDocument();
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     });
 
@@ -1768,10 +1769,11 @@ describe('QueuePanel', () => {
       const show = open(meetingWith(NEW_ENTRY));
       show(meetingWith(NEW_ENTRY, { called: true }));
       expect(field()).toBeInTheDocument();
-      const { pending: _pending, ...finished } = NEW_ENTRY;
+      const { pending: _pending, ...rest } = NEW_ENTRY;
+      const finished = { ...rest, topic: 'Could we settle this?' };
       show(meetingWith(finished, { called: true }));
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-      expect(speaking().getByText(NEW_ENTRY.topic)).toBeInTheDocument();
+      expect(speaking().getByText(finished.topic)).toBeInTheDocument();
 
       // As when the call is undone.
       show(meetingWith(finished));
@@ -1810,7 +1812,7 @@ describe('QueuePanel', () => {
       expect(screen.getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
       fireEvent.click(button('Edit your topic'));
       expect(field()).toHaveFocus();
-      expect(field()).toHaveValue('Clarifying question');
+      expect(field()).toHaveValue('Clarifying Question');
       expect(screen.getByText(HINT)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Edit your topic' })).not.toBeInTheDocument();
 

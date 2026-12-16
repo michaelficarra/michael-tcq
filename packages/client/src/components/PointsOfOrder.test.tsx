@@ -45,7 +45,7 @@ const point = (id: string, by: User, reason: string, extra: Partial<PointOfOrder
 /** Alice's, which everyone can read. */
 const NO_SOUND = point('p1', alice, 'No sound');
 /** Alice's, as they write it. */
-const UNWRITTEN = point('p1', alice, 'Point of order', { pending: true });
+const UNWRITTEN = point('p1', alice, 'Point of Order', { pending: true });
 const NO_VIDEO = point('p2', bob, 'No video');
 
 /** A meeting under way with these points of order up, and somebody speaking. */
@@ -122,8 +122,8 @@ const buttonsIn = (row: HTMLElement = region()) =>
   within(row)
     .queryAllByRole('button')
     .map((b) => b.textContent);
-const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Reason for your point of order' });
-const queryField = () => screen.queryByRole('textbox', { name: 'Reason for your point of order' });
+const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Reason for your Point of Order' });
+const queryField = () => screen.queryByRole('textbox', { name: 'Reason for your Point of Order' });
 const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
 const follows = (earlier: Element, later: Element) =>
   Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -194,20 +194,20 @@ describe('where points of order are', () => {
     it('has the 3 oldest, then says how many more there are', () => {
       open(others, { tab: 'agenda' });
       expect(reasons()).toEqual(['Reason 0', 'Reason 1', 'Reason 2']);
-      expect(within(region()).getByRole('link', { name: '2 more points of order' })).toHaveAttribute('href', '#queue');
+      expect(within(region()).getByRole('link', { name: '2 more Points of Order' })).toHaveAttribute('href', '#queue');
     });
 
     it('has the viewer’s own in place of the last of those, if it would be left out', () => {
       open([...others, NO_SOUND], { tab: 'agenda', user: alice });
       expect(reasons()).toEqual(['Reason 0', 'Reason 1', 'No sound']);
-      expect(within(region()).getByRole('link', { name: '3 more points of order' })).toBeInTheDocument();
+      expect(within(region()).getByRole('link', { name: '3 more Points of Order' })).toBeInTheDocument();
     });
   });
 
   it('shows typing dots while a reason is being written', () => {
     open([UNWRITTEN]);
     expect(within(rows()[0]).getByRole('status', { name: 'Writing the reason' })).toBeInTheDocument();
-    expect(rows()[0]).not.toHaveTextContent('Point of order');
+    expect(rows()[0]).not.toHaveTextContent('Point of Order');
     expect(rows()[0]).toHaveTextContent('Alice');
   });
 });
@@ -218,7 +218,7 @@ describe('what can be done about a point of order', () => {
       const { emit } = open([NO_SOUND, NO_VIDEO], { tab, user: alice });
       expect(buttonsIn(rows()[0])).toEqual(['Edit', 'Withdraw']);
       expect(buttonsIn(rows()[1])).toEqual(['👍+1']);
-      fireEvent.click(button('Withdraw your point of order'));
+      fireEvent.click(button('Withdraw your Point of Order'));
       expect(emit).toHaveBeenCalledExactlyOnceWith('pointOfOrder:remove', { id: 'p1' });
     });
 
@@ -226,7 +226,7 @@ describe('what can be done about a point of order', () => {
       const { emit } = open([NO_SOUND, point('p3', chair, 'No notes')], { tab, user: chair });
       expect(buttonsIn(rows()[0])).toEqual(['👍+1', 'Done']);
       expect(buttonsIn(rows()[1])).toEqual(['Edit', 'Done']);
-      fireEvent.click(button('Done with Alice’s point of order'));
+      fireEvent.click(button('Done with Alice’s Point of Order'));
       expect(emit).toHaveBeenCalledExactlyOnceWith('pointOfOrder:remove', { id: 'p1' });
     });
 
@@ -237,14 +237,14 @@ describe('what can be done about a point of order', () => {
 
     it('lets anyone else +1 it, and withdraw that', () => {
       const { emit, show } = open([NO_SOUND], { tab });
-      expect(button('+1 point of order: No sound')).toHaveAttribute('aria-pressed', 'false');
-      fireEvent.click(button('+1 point of order: No sound'));
+      expect(button('+1 Point of Order: No sound')).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(button('+1 Point of Order: No sound'));
       expect(emit).toHaveBeenLastCalledWith('pointOfOrder:support', { id: 'p1', supported: true });
 
       show({ points: [{ ...NO_SOUND, supporters: [userKey(chair), userKey(bob)] }] });
-      expect(button('+1 point of order: No sound')).toHaveAttribute('aria-pressed', 'true');
+      expect(button('+1 Point of Order: No sound')).toHaveAttribute('aria-pressed', 'true');
       expect(within(region()).getByRole('group', { name: '+1s' })).toBeInTheDocument();
-      fireEvent.click(button('+1 point of order: No sound'));
+      fireEvent.click(button('+1 Point of Order: No sound'));
       expect(emit).toHaveBeenLastCalledWith('pointOfOrder:support', { id: 'p1', supported: false });
     });
   });
@@ -258,7 +258,7 @@ describe('what can be done about a point of order', () => {
   it('says why none can be +1’d once the meeting has as many as it can hold', () => {
     const supporters = Array.from({ length: MAX_SUPPORTERS }, (_, i) => asUserKey(`github:s${i}`));
     open([{ ...NO_SOUND, supporters }, NO_VIDEO], { user: chair });
-    expectUnavailable(button('+1 point of order: No video'), 'A meeting can hold at most 1,000 +1s at a time');
+    expectUnavailable(button('+1 Point of Order: No video'), 'A meeting can hold at most 1,000 +1s at a time');
   });
 });
 
@@ -266,12 +266,14 @@ describe('a point of order whose reason is still being written', () => {
   const dots = () => within(rows()[0]).getByRole('status', { name: 'Writing the reason' });
 
   it.each(EVERY_TAB)('says on the %s tab while its raiser is disconnected', (tab) => {
-    const { show } = open([UNWRITTEN], { tab });
+    // The line can have the heading in it, which is what a reason is until it's written.
+    const unwritten = { ...UNWRITTEN, reason: 'Not yet written' };
+    const { show } = open([unwritten], { tab });
     expect(dots()).toBeInTheDocument();
     expect(rows()[0]).not.toHaveTextContent('Disconnected');
-    expect(rows()[0]).not.toHaveTextContent('Point of order');
+    expect(rows()[0]).not.toHaveTextContent('Not yet written');
 
-    show({ points: [{ ...UNWRITTEN, disconnected: true }] });
+    show({ points: [{ ...unwritten, disconnected: true }] });
     expect(rows()[0]).toHaveTextContent('Disconnected');
     // A connection can come and go too often to announce.
     expect(dots()).not.toHaveTextContent('Disconnected');
@@ -298,20 +300,20 @@ describe('raising a point of order', () => {
 
   it('says why not while the viewer has one up already, or the meeting has as many as it can hold', () => {
     const { show } = open([NO_SOUND], { user: alice });
-    expectUnavailable(raiseButton(), 'You already have a point of order up. Edit that one instead.');
+    expectUnavailable(raiseButton(), 'You already have a Point of Order up. Edit that one instead.');
     show({ user: bob });
     expectAvailable(raiseButton());
     show({ points: Array.from({ length: MAX_POINTS_OF_ORDER }, (_, i) => point(`p${i}`, chair, 'A problem')) });
-    expectUnavailable(raiseButton(), 'A meeting can have at most 50 points of order at a time');
+    expectUnavailable(raiseButton(), 'A meeting can have at most 50 Points of Order at a time');
   });
 
   describe.each(['queue', 'agenda'] as const)('writing the reason on the %s tab', (tab) => {
     it('opens by itself in the window that raised it, with the default selected to type over', () => {
       const { emit, show } = open([], { tab, user: alice });
       show({ points: [UNWRITTEN] });
-      expect(field()).toHaveValue('Point of order');
+      expect(field()).toHaveValue('Point of Order');
       expect(field()).toHaveFocus();
-      expect([field().selectionStart, field().selectionEnd]).toEqual([0, 'Point of order'.length]);
+      expect([field().selectionStart, field().selectionEnd]).toEqual([0, 'Point of Order'.length]);
       expect(field()).toHaveAttribute('maxLength', String(MAX_QUEUE_TOPIC_LENGTH));
       expect(buttonsIn()).toEqual(['Save', 'Cancel']);
 
@@ -324,7 +326,7 @@ describe('raising a point of order', () => {
     it('will do as it is', () => {
       const { emit } = open([UNWRITTEN], { tab, user: alice });
       fireEvent.submit(field().form!);
-      expect(emit).toHaveBeenCalledExactlyOnceWith('pointOfOrder:edit', { id: 'p1', reason: 'Point of order' });
+      expect(emit).toHaveBeenCalledExactlyOnceWith('pointOfOrder:edit', { id: 'p1', reason: 'Point of Order' });
     });
 
     it('withdraws it if its raiser gives up before saving', () => {
@@ -338,7 +340,7 @@ describe('raising a point of order', () => {
 
     it('opens again on what was saved, and leaves that alone if its raiser gives up', () => {
       const { emit } = open([NO_SOUND], { tab, user: alice });
-      fireEvent.click(button('Edit your point of order'));
+      fireEvent.click(button('Edit your Point of Order'));
       expect(field()).toHaveValue('No sound');
       expect(field()).toHaveFocus();
       type('No sound at all');
@@ -353,8 +355,8 @@ describe('raising a point of order', () => {
     const { emit } = open([UNWRITTEN], { user: alice, addedHere: [] });
     expect(queryField()).not.toBeInTheDocument();
     expect(buttonsIn()).toEqual(['Edit', 'Withdraw']);
-    fireEvent.click(button('Edit your point of order'));
-    expect(field()).toHaveValue('Point of order');
+    fireEvent.click(button('Edit your Point of Order'));
+    expect(field()).toHaveValue('Point of Order');
     // It works as it does in the window that raised it.
     fireEvent.click(button('Cancel'));
     expect(emit).toHaveBeenCalledExactlyOnceWith('pointOfOrder:abandon', { id: 'p1' });
@@ -366,7 +368,7 @@ describe('raising a point of order', () => {
     field().setSelectionRange(2, 2);
     for (const tab of ['agenda', 'log', 'queue'] as const) {
       show({ tab });
-      expect(screen.getAllByRole('textbox', { name: 'Reason for your point of order' })).toHaveLength(1);
+      expect(screen.getAllByRole('textbox', { name: 'Reason for your Point of Order' })).toHaveLength(1);
       expect(field()).toHaveValue('No so');
       expect(field()).toHaveFocus();
       expect(field().selectionStart).toBe(2);
@@ -386,7 +388,7 @@ describe('raising a point of order', () => {
 
   it('closes if a chair deals with it first, and opens afresh on the next one', () => {
     const { show } = open([NO_SOUND], { user: alice });
-    fireEvent.click(button('Edit your point of order'));
+    fireEvent.click(button('Edit your Point of Order'));
     type('No sound at all');
     show({ points: [] });
     expect(queryField()).not.toBeInTheDocument();
@@ -396,7 +398,7 @@ describe('raising a point of order', () => {
     show({ points: [next] });
     expect(queryField()).not.toBeInTheDocument();
     show({ points: [{ ...UNWRITTEN, id: 'p10' }] });
-    expect(field()).toHaveValue('Point of order');
+    expect(field()).toHaveValue('Point of Order');
   });
 
   it('closes once it is written in another window, unless something has been typed here', () => {
@@ -436,12 +438,12 @@ describe('changes made by somebody else', () => {
     expect(locked()).toBe(true);
     fireEvent.click(addItem());
     expect(screen.queryByLabelText('Agenda item name')).not.toBeInTheDocument();
-    expectUnavailable(button('Done with Alice’s point of order'), POINTS_OF_ORDER_CHANGED);
+    expectUnavailable(button('Done with Alice’s Point of Order'), POINTS_OF_ORDER_CHANGED);
     expectAvailable(screen.getByRole('button', { name: 'Point of Order' }));
 
     act(() => vi.advanceTimersByTime(2000));
     expect(locked()).toBe(false);
-    expectAvailable(button('Done with Alice’s point of order'));
+    expectAvailable(button('Done with Alice’s Point of Order'));
 
     show({ points: [] });
     expect(locked()).toBe(true);
@@ -468,7 +470,7 @@ describe('changes made by somebody else', () => {
 
     show({ points: [NO_SOUND] });
     expect(locked()).toBe(false);
-    fireEvent.click(button('Withdraw your point of order'));
+    fireEvent.click(button('Withdraw your Point of Order'));
     show({ points: [] });
     expect(locked()).toBe(false);
 
@@ -517,12 +519,12 @@ describe('changes made by somebody else', () => {
 
   it('can’t put a second one under a double click on Done', () => {
     const { emit, show } = open([NO_SOUND, NO_VIDEO], { user: chair });
-    fireEvent.click(button('Done with Alice’s point of order'));
+    fireEvent.click(button('Done with Alice’s Point of Order'));
     show({ points: [NO_VIDEO] });
-    fireEvent.click(button('Done with Bob’s point of order'));
+    fireEvent.click(button('Done with Bob’s Point of Order'));
     expect(emit).toHaveBeenCalledOnce();
     act(() => vi.advanceTimersByTime(DEBOUNCE_MS));
-    fireEvent.click(button('Done with Bob’s point of order'));
+    fireEvent.click(button('Done with Bob’s Point of Order'));
     expect(emit).toHaveBeenCalledTimes(2);
   });
 });
@@ -535,12 +537,12 @@ describe('what screen readers are told', () => {
     expect(announcement()).toHaveAttribute('role', 'status');
     expect(announcement()).toBeEmptyDOMElement();
     show({ points: [UNWRITTEN] });
-    expect(announcement()).toHaveTextContent('Alice has raised a point of order');
+    expect(announcement()).toHaveTextContent('Alice has raised a Point of Order');
     show({ points: [NO_SOUND] });
-    expect(announcement()).toHaveTextContent('Point of order from Alice: No sound');
+    expect(announcement()).toHaveTextContent('Point of Order from Alice: No sound');
     // Neither a +1 nor a change of tab is news.
     show({ points: [{ ...NO_SOUND, supporters: [userKey(chair)] }], tab: 'agenda' });
-    expect(announcement()).toHaveTextContent('Point of order from Alice: No sound');
+    expect(announcement()).toHaveTextContent('Point of Order from Alice: No sound');
     show({ points: [] });
     expect(announcement()).toBeEmptyDOMElement();
   });
@@ -552,7 +554,7 @@ describe('what screen readers are told', () => {
     expect(announcement()).toBeEmptyDOMElement();
     const third = point('p3', chair, 'No notes');
     show({ points: [NO_SOUND, NO_VIDEO, third] });
-    expect(announcement()).toHaveTextContent('Point of order from Carol: No notes');
+    expect(announcement()).toHaveTextContent('Point of Order from Carol: No notes');
     show({ points: [NO_SOUND, NO_VIDEO] });
     expect(announcement()).toBeEmptyDOMElement();
   });
@@ -600,7 +602,7 @@ describe('while the meeting is presented', () => {
 
   it.each(['queue', 'log'] as const)('shows the +1s on one that the viewer was editing, on the %s tab', (tab) => {
     const { show } = open([{ ...NO_SOUND, supporters: [userKey(bob)] }], { user: alice });
-    fireEvent.click(button('Edit your point of order'));
+    fireEvent.click(button('Edit your Point of Order'));
     expect(field()).toBeInTheDocument();
     show({ tab, presenting: true });
     expect(within(region()).getByRole('group', { name: '+1s' })).toBeInTheDocument();
@@ -626,7 +628,7 @@ describe('while the meeting is presented', () => {
     expect(region()).toHaveAccessibleName('Points of Order · 5');
     expect(region()).toHaveTextContent('Reason 2');
     expect(region()).not.toHaveTextContent('Reason 3');
-    expect(region()).toHaveTextContent('2 more points of order');
+    expect(region()).toHaveTextContent('2 more Points of Order');
   });
 
   it('leaves the organisations out once it lists 3, which have 1 line each', () => {
@@ -671,15 +673,15 @@ describe('on phones', () => {
     expect(emit).toHaveBeenCalledExactlyOnceWith('pointOfOrder:abandon', { id: 'p1' });
 
     show({ points: [{ ...NO_SOUND, id: 'p9' }] });
-    fireEvent.click(button('Edit your point of order'));
+    fireEvent.click(button('Edit your Point of Order'));
     expect(field()).toHaveValue('No sound');
-    expect(field()).toHaveAccessibleDescription('Editing your point of order');
+    expect(field()).toHaveAccessibleDescription('Editing your Point of Order');
   });
 
   it('counts the +1s above the other tabs, in place of the faces', () => {
     const { emit } = open([{ ...NO_SOUND, supporters: [userKey(chair), userKey(alice)] }], { tab: 'agenda' });
     expect(within(region()).queryByRole('group', { name: '+1s' })).not.toBeInTheDocument();
-    const plusOne = button('+1 point of order: No sound (2 so far)');
+    const plusOne = button('+1 Point of Order: No sound (2 so far)');
     expect(plusOne).toHaveTextContent('👍 2');
     fireEvent.click(plusOne);
     expect(emit).toHaveBeenCalledExactlyOnceWith('pointOfOrder:support', { id: 'p1', supported: true });

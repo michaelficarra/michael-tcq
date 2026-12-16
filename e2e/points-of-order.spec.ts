@@ -195,7 +195,7 @@ test.describe('Points of order', () => {
     await raisePointOfOrder(page, 'No sound');
     // Nobody can have 2 up.
     await expect(raiseButton(page)).toBeDisabled();
-    await pointsOfOrder(page).getByRole('button', { name: 'Edit your point of order' }).click();
+    await pointsOfOrder(page).getByRole('button', { name: 'Edit your Point of Order' }).click();
     await reasonField(page).fill('Never mind');
     await page.keyboard.press('Escape');
     await expect(pointsOfOrder(page)).toContainText('No sound');
@@ -220,7 +220,7 @@ test.describe('Points of order', () => {
       await expect.poll(secondsSpoken).toBeGreaterThanOrEqual(2);
       const before = await secondsSpoken();
       await expect(pointsOfOrder(page)).toContainText('No sound');
-      await pointsOfOrder(page).getByRole('button', { name: 'Done with bob’s point of order' }).click();
+      await pointsOfOrder(page).getByRole('button', { name: 'Done with bob’s Point of Order' }).click();
       for (const at of [page, bob.page]) await expect(pointsOfOrder(at)).toHaveCount(0);
       await expect(speaking).toContainText('The topic');
       expect(await secondsSpoken()).toBeGreaterThanOrEqual(before);
@@ -241,13 +241,13 @@ test.describe('Points of order', () => {
     const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
       await raisePointOfOrder(bob.page, 'No sound');
-      const plusOne = page.getByRole('button', { name: '+1 point of order: No sound' });
+      const plusOne = page.getByRole('button', { name: '+1 Point of Order: No sound' });
       await plusOne.click();
       for (const at of [page, bob.page]) {
         await expect(pointsOfOrder(at).getByRole('group', { name: '+1s' })).toBeVisible();
       }
 
-      await bob.page.getByRole('button', { name: 'Edit your point of order' }).click();
+      await bob.page.getByRole('button', { name: 'Edit your Point of Order' }).click();
       await reasonField(bob.page).fill('No sound at all');
       await bob.page.keyboard.press('Enter');
       await expect(pointsOfOrder(page)).toContainText('No sound at all');
@@ -285,7 +285,7 @@ test.describe('Points of order', () => {
       expect((await card.boundingBox())!.height).toBe(height);
 
       for (const reason of [long, 'No sound at home']) {
-        await bob.page.getByRole('button', { name: 'Edit your point of order' }).click();
+        await bob.page.getByRole('button', { name: 'Edit your Point of Order' }).click();
         await rewordTo(reason);
         await expect(held).toHaveCount(1);
         await expect(held).toHaveCount(0);
@@ -320,7 +320,7 @@ test.describe('Points of order', () => {
     await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
     await stillUp();
 
-    await pointsOfOrder(page).getByRole('button', { name: 'Done with bob’s point of order' }).click();
+    await pointsOfOrder(page).getByRole('button', { name: 'Done with bob’s Point of Order' }).click();
     await expect(pointsOfOrder(page)).toHaveCount(0);
   });
 
@@ -344,7 +344,7 @@ test.describe('Points of order', () => {
       for (const at of [page, raiser.page]) await expect(pointsOfOrder(at)).toContainText(NOTE);
 
       // So it is for somebody who comes for the minutes, whatever is raised by then.
-      await raiser.page.getByRole('button', { name: 'Edit your point of order' }).click();
+      await raiser.page.getByRole('button', { name: 'Edit your Point of Order' }).click();
       await reasonField(raiser.page).fill('The conclusion is wrong');
       await raiser.page.keyboard.press('Enter');
       await expect(pointsOfOrder(page)).toContainText('The conclusion is wrong');
@@ -353,7 +353,7 @@ test.describe('Points of order', () => {
       await expect(pointsOfOrder(reader.page)).toHaveCount(0);
 
       await pointsOfOrder(page)
-        .getByRole('button', { name: `Done with ${username}’s point of order` })
+        .getByRole('button', { name: `Done with ${username}’s Point of Order` })
         .click();
       await expect(pointsOfOrder(raiser.page)).toHaveCount(0);
 
@@ -532,7 +532,7 @@ test.describe('Points of order', () => {
       await page.setViewportSize({ width, height });
       await page.locator('body').press('f');
       await expect(pointsOfOrder(page)).toHaveCount(count);
-      if (count > 3) await expect(pointsOfOrder(page).last()).toHaveText('1 more point of order');
+      if (count > 3) await expect(pointsOfOrder(page).last()).toHaveText('1 more Point of Order');
       for (const topic of ['Who is speaking', 'Who is next']) {
         // All of it, but for what WebKit loses by rounding.
         await expect(page.getByText(topic)).toBeInViewport({ ratio: 0.99 });
@@ -598,7 +598,7 @@ test.describe('Points of order on a phone', () => {
     await goToAgendaTab(page);
     await raiseButton(page).click();
     const sheet = page.getByRole('dialog', { name: 'Point of Order' });
-    await expect(sheet.getByLabel('Reason for your point of order')).toBeFocused();
+    await expect(sheet.getByLabel('Reason for your Point of Order')).toBeFocused();
     // Above it, the line shows what everyone else sees.
     await expect(writingDots(page)).toBeInViewport();
 

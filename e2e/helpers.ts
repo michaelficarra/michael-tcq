@@ -538,7 +538,7 @@ export function pointsOfOrder(page: Page): Locator {
 
 /** The field in which somebody writes the reason for their point of order. */
 export function reasonField(page: Page): Locator {
-  return page.getByLabel('Reason for your point of order');
+  return page.getByLabel('Reason for your Point of Order');
 }
 
 /** The chair dock, where every chair action lives, along the bottom of every tab. */

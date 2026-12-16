@@ -135,7 +135,7 @@ const SOCKET_IO_EVENTS: ReadonlySet<string> = new Set([
 const NOT_IN_MEETING_MESSAGE = 'Couldn’t do that, as you’re not in the meeting. Reload the page, and try again.';
 
 /** The answer to a message about a point of order that a chair has dealt with, or its raiser has withdrawn. */
-const POINT_OF_ORDER_GONE_MESSAGE = 'Couldn’t do that, as the point of order is no longer up.';
+const POINT_OF_ORDER_GONE_MESSAGE = 'Couldn’t do that, as the Point of Order is no longer up.';
 
 /**
  * Whether an inbound event adds content to the meeting. Advancing the agenda
@@ -1403,7 +1403,7 @@ export function registerSocketHandlers(
         if (noActiveTopic || preconditionMismatch) {
           const message = noActiveTopic
             ? 'You can’t reply until a topic starts.'
-            : 'Couldn’t add your reply, as the topic just changed. Try again.';
+            : 'Couldn’t add your Reply, as the topic just changed. Try again.';
           refuse(message);
           return;
         }
@@ -1827,7 +1827,7 @@ export function registerSocketHandlers(
       }
       const limit = consumeLimit(pointOfOrderLimiter, `${joinedMeetingId} ${userKey(user)}`, 'pointOfOrder:raise');
       if (!limit.allowed) {
-        refuse(`You’re raising points of order too often. Try again in ${formatRetryAfter(limit.retryAfterMs)}.`);
+        refuse(`You’re raising Points of Order too often. Try again in ${formatRetryAfter(limit.retryAfterMs)}.`);
         return;
       }
 
@@ -1861,14 +1861,14 @@ export function registerSocketHandlers(
         return;
       }
       if (existing.userId !== userKey(user)) {
-        refuse('You can only edit your own point of order.');
+        refuse('You can only edit your own Point of Order.');
         return;
       }
       // Writing its reason for the first time is part of raising it, which was counted.
       if (!existing.pending) {
         const limit = consumeLimit(pointOfOrderEditLimiter, `${joinedMeetingId} ${userKey(user)}`, 'pointOfOrder:edit');
         if (!limit.allowed) {
-          refuse(`You’re editing your point of order too often. Try again in ${formatRetryAfter(limit.retryAfterMs)}.`);
+          refuse(`You’re editing your Point of Order too often. Try again in ${formatRetryAfter(limit.retryAfterMs)}.`);
           return;
         }
       }
@@ -1898,11 +1898,11 @@ export function registerSocketHandlers(
         return;
       }
       if (point.userId === userKey(user)) {
-        sendError('You can’t +1 your own point of order.');
+        sendError('You can’t +1 your own Point of Order.');
         return;
       }
       if (point.pending) {
-        sendError('You can’t +1 a point of order until it’s written.');
+        sendError('You can’t +1 a Point of Order until it’s written.');
         return;
       }
       if (parsed.supported) {
@@ -1935,7 +1935,7 @@ export function registerSocketHandlers(
       const point = meetingManager.getPointOfOrder(joinedMeetingId, parsed.id);
       if (!point) return;
       if (point.userId !== userKey(user) && !meetingManager.isChair(joinedMeetingId, user)) {
-        sendError('Only chairs can take down somebody else’s point of order.');
+        sendError('Only chairs can take down somebody else’s Point of Order.');
         return;
       }
 
@@ -1958,7 +1958,7 @@ export function registerSocketHandlers(
       const point = meetingManager.getPointOfOrder(joinedMeetingId, parsed.id);
       if (!point?.pending) return;
       if (point.userId !== userKey(user)) {
-        sendError('You can only cancel your own point of order.');
+        sendError('You can only cancel your own Point of Order.');
         return;
       }
 

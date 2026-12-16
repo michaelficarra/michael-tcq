@@ -109,7 +109,7 @@ test.describe('Entering the Queue', () => {
     const input = page.getByLabel('Topic description');
     await expect(input).toBeVisible();
     await expect(input).toBeFocused();
-    await expect(input).toHaveValue('New topic');
+    await expect(input).toHaveValue('New Topic');
     // Selected, so that typing replaces it.
     await page.keyboard.type('Mine');
     await expect(input).toHaveValue('Mine');
@@ -311,14 +311,16 @@ test.describe('Entering the Queue', () => {
       const moved = queueSection(author, 'Speaking').getByLabel('Topic description');
       await expect(moved).toBeFocused();
       await expect(moved).toHaveValue('Could we settle that first, before a reply');
-      await expect(moved).toHaveAccessibleDescription(/^You’ve been called\. Finish your question here/);
+      await expect(moved).toHaveAccessibleDescription(/^You’ve been called\. Finish your Clarifying Question here/);
       await expect(author.getByText('The queue is empty.')).toBeVisible();
       await expect(author.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
 
       // Everyone else sees only that a topic is on its way, until it is saved.
       const speaking = queueSection(page, 'Speaking');
       await expect(speaking.getByRole('status', { name: 'Composing topic' })).toBeVisible();
-      await expect(speaking).not.toContainText(/Could we|Clarifying question/);
+      await expect(speaking).not.toContainText(/Could we/);
+      // As its type, but not as a topic that only stands in for theirs.
+      await expect(speaking.getByText('Clarifying Question')).toHaveCount(1);
       await author.keyboard.press('Enter');
       for (const viewer of [speaking, queueSection(author, 'Speaking')]) {
         await expect(viewer).toContainText('Could we settle that first, before a reply');
@@ -433,7 +435,7 @@ test.describe('Entering the Queue', () => {
       const expectReopened = async () => {
         await Promise.all([author.page.reload(), elsewhere.page.reload()]);
         await expect(field).toBeFocused();
-        await expect(field).toHaveValue('Clarifying question');
+        await expect(field).toHaveValue('Clarifying Question');
         await expect(elsewhere.page.getByRole('status', { name: 'Composing topic' })).toBeVisible();
         await expect(elsewhere.page.getByLabel('Topic description')).toHaveCount(0);
       };

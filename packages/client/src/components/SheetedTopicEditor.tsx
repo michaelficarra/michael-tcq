@@ -55,7 +55,7 @@ export function SheetedTopicEditor({ placeRef, entry, called, onSaved, onCancel 
   let note: string;
   if (isPointOfOrder) {
     const audience = meeting && meetingConcluded(meeting.current) ? 'chairs' : 'meeting';
-    note = entry.pending ? `The ${audience} can see that you’ve raised one.` : 'Editing your point of order';
+    note = entry.pending ? `The ${audience} can see that you’ve raised one.` : 'Editing your Point of Order';
   } else if (isOwn) {
     note = entry.pending ? 'You’re already in the queue' : 'Editing your entry';
   } else {

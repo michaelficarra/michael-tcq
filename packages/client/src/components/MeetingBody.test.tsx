@@ -494,7 +494,7 @@ describe('MeetingBody leaving a tab with something typed in it', () => {
 
   it('keeps the topic of a new queue entry', () => {
     const meeting = makeMeeting();
-    meeting.queue.entries.q2 = { id: 'q2', type: 'topic', topic: 'New topic', userId: 'github:alice', pending: true };
+    meeting.queue.entries.q2 = { id: 'q2', type: 'topic', topic: 'New Topic', userId: 'github:alice', pending: true };
     meeting.queue.orderedIds.push('q2');
     renderTabs(meeting);
     switchTo('queue');

@@ -122,7 +122,7 @@ const TYPED = 'Reply: What I typed';
 const pointOfOrder: PointOfOrder = {
   id: 'p1',
   userId: userKey(chair),
-  reason: 'Point of order',
+  reason: 'Point of Order',
   raisedAt: '2026-01-01T00:00:00.000Z',
 };
 
@@ -134,7 +134,7 @@ const topicForms: Form[] = [
     // Its editor opens by itself, as the server shows it to everyone before it's written.
     meeting: { ...meeting, pointsOfOrder: [{ ...pointOfOrder, pending: true }] },
     open: () => {},
-    field: 'Reason for your point of order',
+    field: 'Reason for your Point of Order',
     submit: 'Save',
     sends: ['pointOfOrder:edit', { id: 'p1', reason: TYPED }],
   },
@@ -142,8 +142,8 @@ const topicForms: Form[] = [
     name: 'the reason for a point of order being edited, above another tab',
     tab: 'agenda',
     meeting: { ...meeting, pointsOfOrder: [pointOfOrder] },
-    open: () => clickButton('Edit your point of order'),
-    field: 'Reason for your point of order',
+    open: () => clickButton('Edit your Point of Order'),
+    field: 'Reason for your Point of Order',
     submit: 'Save',
     sends: ['pointOfOrder:edit', { id: 'p1', reason: TYPED }],
   },
@@ -180,7 +180,7 @@ const topicForms: Form[] = [
           id: 'q1',
           userId: userKey(chair),
           type: 'topic',
-          topic: 'New topic',
+          topic: 'New Topic',
           pending: true,
           source: 'queue',
           startTime: '2026-01-01T00:00:00.000Z',

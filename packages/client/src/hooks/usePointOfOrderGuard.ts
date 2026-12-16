@@ -20,7 +20,7 @@ import type { Unavailable } from '../lib/unavailable.js';
 import { useActionPause } from './useActionPause.js';
 
 /** Why anything that the cooldown holds can't be used, for whoever presses it. */
-export const POINTS_OF_ORDER_CHANGED = 'Points of order just changed. Try again in a moment.';
+export const POINTS_OF_ORDER_CHANGED = 'Points of Order just changed. Try again in a moment.';
 
 export interface PointOfOrderGuard {
   /** Why everything that moved can't be used, during the cooldown. */

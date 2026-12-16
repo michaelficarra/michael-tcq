@@ -438,7 +438,7 @@ describe('PreferencesModal — notifications section', () => {
     expect(localStorage.getItem('tcq-notifications-enabled')).toBe('true');
     const subToggle = screen.getByRole('checkbox', { name: 'When your queue entry is next' });
     expectAvailable(subToggle);
-    expectAvailable(screen.getByRole('checkbox', { name: 'When a point of order is raised' }));
+    expectAvailable(screen.getByRole('checkbox', { name: 'When a Point of Order is raised' }));
   });
 
   it('registers the notification service worker once Notifications is enabled', async () => {
@@ -479,7 +479,7 @@ describe('PreferencesModal — notifications section', () => {
     fireEvent.click(screen.getByText('open'));
 
     // Point of order defaults to off; check that toggling it on persists.
-    const pooCheckbox = screen.getByRole('checkbox', { name: 'When a point of order is raised' });
+    const pooCheckbox = screen.getByRole('checkbox', { name: 'When a Point of Order is raised' });
     expect(pooCheckbox).not.toBeChecked();
     fireEvent.click(pooCheckbox);
 

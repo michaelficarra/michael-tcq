@@ -33,7 +33,7 @@ describe('queueAnnouncements', () => {
 
   it('names the picked-up entry by position, type, and plain topic', () => {
     expect(announce.onDragStart({ active: active('r1') })).toBe('Picked up entry 1 of 3, Reply: I agree.');
-    const unwritten = { ...entry('t1', 'topic', 'New topic'), pending: true };
+    const unwritten = { ...entry('t1', 'topic', 'New Topic'), pending: true };
     expect(queueAnnouncements([unwritten], slotOf).onDragStart({ active: active('t1') })).toBe(
       'Picked up entry 1 of 1, New Topic (still being written).',
     );

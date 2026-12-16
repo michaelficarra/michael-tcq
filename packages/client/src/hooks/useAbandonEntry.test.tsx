@@ -11,7 +11,7 @@ import { createMockSocket, type MockSocketHarness } from '../test/mockSocket.js'
 const ENTRY: QueueEntry = {
   id: 'mine',
   type: 'question',
-  topic: 'Clarifying question',
+  topic: 'Clarifying Question',
   userId: asUserKey('github:alice'),
   pending: true,
 };
@@ -92,7 +92,7 @@ describe('useAbandonEntry', () => {
     const point: PointOfOrder = {
       id: 'mine',
       userId: ENTRY.userId,
-      reason: 'Point of order',
+      reason: 'Point of Order',
       raisedAt: TURN.startTime,
       pending: true,
     };

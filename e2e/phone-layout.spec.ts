@@ -422,7 +422,7 @@ test.describe('Phone layout', () => {
         }
         await fillQueue(page, 8);
         await page.setViewportSize({ width: 390, height: 600 });
-        await page.getByRole('region', { name: 'Points of order' }).evaluate((el) => {
+        await page.getByRole('region', { name: 'Points of Order' }).evaluate((el) => {
           el.closest('[data-tab-scroller]')!.scrollTop = 0;
         });
         await expect(page.locator('[data-now-card]')).not.toBeInViewport();
@@ -720,7 +720,7 @@ test.describe('Phone layout', () => {
       // Some of these land above the sheet as it slides up, and the rest on it.
       for (let i = 0; i < 4; i++) await page.mouse.click(x, y);
       await expectRisen(sheetFor(page, 'New Topic'));
-      await expect(field(page)).toHaveValue('New topic');
+      await expect(field(page)).toHaveValue('New Topic');
       await expect(queued(page).filter({ hasText: 'Admin' })).toHaveCount(1);
     });
 
@@ -733,12 +733,12 @@ test.describe('Phone layout', () => {
       };
       for (const name of ['Save', 'Cancel']) await press(name);
       await expect(sheet).toBeVisible();
-      await expect(field(page)).toHaveValue('New topic');
+      await expect(field(page)).toHaveValue('New Topic');
 
       await page.clock.runFor(1000);
       await press('Save');
       await expect(sheet).toBeHidden();
-      await expect(queued(page)).toContainText(['New topic']);
+      await expect(queued(page)).toContainText(['New Topic']);
     });
 
     test('it stays open, mid-word, when the entry is called', async ({ page, browser }) => {
@@ -756,7 +756,9 @@ test.describe('Phone layout', () => {
             .getByRole('button', { name: /^Next speaker/ })
             .click(),
         ]);
-        await expect(sheet).toContainText('You’ve been called. Finish your question here, or just start speaking.');
+        await expect(sheet).toContainText(
+          'You’ve been called. Finish your Clarifying Question here, or just start speaking.',
+        );
         await expect(field(author)).toBeFocused();
         await expect(field(author)).toHaveValue('Could we settle that first, before a reply');
         await expectRisen(sheet);

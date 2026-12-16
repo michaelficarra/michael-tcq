@@ -274,7 +274,8 @@ export function withCurrentItem(
  * first. It is then still the default one, which only restates the type.
  */
 export function isUnwritten({ type, topic }: Pick<TopicSpeaker, 'type' | 'topic'>): boolean {
-  return topic === QUEUE_ENTRY_DEFAULT_TOPICS[type];
+  // Whatever its capitals, as the default has had others since some logs were written.
+  return topic.toLowerCase() === QUEUE_ENTRY_DEFAULT_TOPICS[type].toLowerCase();
 }
 
 /** ISO timestamp when a section's stretch of the meeting started. */

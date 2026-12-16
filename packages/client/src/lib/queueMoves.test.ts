@@ -148,14 +148,14 @@ describe('queueMoves', () => {
   it('names an entry that is still being written by its type', () => {
     const queue = queueOf(
       [
-        ['topic', 'New topic'],
+        ['topic', 'New Topic'],
         ['topic', 'T2'],
       ],
       CHAIR,
-      ['New topic'],
+      ['New Topic'],
     );
     expect(queue.moves('T2')!.places[1].label).toBe('After 1, “New Topic (still being written)”');
-    expect(queue.moves('New topic')!.name).toBe('New Topic (still being written)');
+    expect(queue.moves('New Topic')!.name).toBe('New Topic (still being written)');
   });
 });
 
