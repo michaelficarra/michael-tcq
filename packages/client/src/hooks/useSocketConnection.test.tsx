@@ -415,10 +415,10 @@ describe('useSocketConnection — connection lifecycle', () => {
     const { result } = renderHookInProvider();
     act(() => {
       harnesses[0].deliver('state', makeMeeting());
-      harnesses[0].deliver('error', 'The queue is closed');
+      harnesses[0].deliver('error', 'The queue is closed.');
     });
 
-    expect(screen.getByText('The queue is closed')).toBeInTheDocument();
+    expect(screen.getByText('The queue is closed.')).toBeInTheDocument();
     expect(result.current.state).toMatchObject({ error: null, meeting: expect.anything() });
   });
 

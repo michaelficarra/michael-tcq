@@ -4,7 +4,7 @@ import { ActionButton } from './ActionButton.js';
 import type { Unavailable } from '../../lib/unavailable.js';
 import { expectAvailable, expectUnavailable } from '../../test/availability.js';
 
-const REASON = 'The queue is empty';
+const REASON = 'The queue is empty.';
 
 interface HarnessProps {
   unavailable?: Unavailable;

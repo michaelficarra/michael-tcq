@@ -10,7 +10,7 @@ import type { ImageSize } from './UserBadge.js';
 const MAX_VISIBLE_SUPPORTERS = 4;
 
 /** Why a +1 can't be given while the meeting holds as many as it can. */
-const SUPPORT_LIMIT_MESSAGE = `A meeting can hold at most ${MAX_SUPPORTERS.toLocaleString('en-US')} +1s at a time`;
+const SUPPORT_LIMIT_MESSAGE = `A meeting can hold at most ${MAX_SUPPORTERS.toLocaleString('en-US')} +1s at a time.`;
 
 interface EomSupportProps {
   /** The +1s, oldest first. */

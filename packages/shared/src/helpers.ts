@@ -178,16 +178,16 @@ export function queueMoveError(
   }
   if (mover.isChair) return null;
 
-  if (owners[from] !== mover.key) return 'You can only reorder your own queue entries';
+  if (owners[from] !== mover.key) return 'You can only reorder your own queue entries.';
   // The entries the move passes on its way up: those now at to..from-1.
   const passed = to < from ? types.slice(to, from) : [];
   if (owners.slice(to, from).some((owner) => owner !== mover.key)) {
-    return 'You can only move your entry above your own entries';
+    return 'You can only move your entry above your own entries.';
   }
   if (QUEUE_ENTRY_PRIORITY[type] < QUEUE_ENTRY_PRIORITY[types[from]]) {
     const highestPassed = Math.min(...passed.map((passedType) => QUEUE_ENTRY_PRIORITY[passedType]));
     if (QUEUE_ENTRY_PRIORITY[type] < highestPassed) {
-      return 'You can only change your entry to the type of an entry of yours that it moves above';
+      return 'You can only change your entry to the type of an entry of yours that it moves above.';
     }
   }
   return null;
@@ -405,8 +405,8 @@ export function continuationNameError(itemName: string): string | undefined {
  */
 export function meetingNotRunningReason(current: CurrentContext): string | undefined {
   if (current.agendaItemId !== undefined) return undefined;
-  if (current.paused) return 'The meeting is paused';
-  return meetingConcluded(current) ? 'The meeting has concluded' : 'The meeting has not started';
+  if (current.paused) return 'The meeting is paused.';
+  return meetingConcluded(current) ? 'The meeting has concluded.' : 'The meeting hasn’t started.';
 }
 
 /**
@@ -422,7 +422,7 @@ export function queueBlockReason(
 ): string | undefined {
   const notRunning = meetingNotRunningReason(meeting.current);
   if (notRunning) return notRunning;
-  return meeting.queue.closed && !isChair ? 'The queue is closed' : undefined;
+  return meeting.queue.closed && !isChair ? 'The queue is closed.' : undefined;
 }
 
 /**
@@ -433,12 +433,12 @@ export function queueBlockReason(
  */
 export function queueCapacityReason(queue: MeetingQueueState, adding: number, owner?: UserKey): string | undefined {
   if (queue.orderedIds.length + adding > MAX_QUEUE_ENTRIES) {
-    return `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`;
+    return `The queue can have at most ${MAX_QUEUE_ENTRIES} entries.`;
   }
   if (owner === undefined) return undefined;
   const own = queue.orderedIds.filter((id) => queue.entries[id]?.userId === owner).length;
   return own + adding > MAX_QUEUE_ENTRIES_PER_USER
-    ? `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`
+    ? `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue.`
     : undefined;
 }
 
@@ -455,7 +455,7 @@ export function pointOfOrderBlockReason(
     return 'You already have a Point of Order up. Edit that one instead.';
   }
   return pointsOfOrder.length >= MAX_POINTS_OF_ORDER
-    ? `A meeting can have at most ${MAX_POINTS_OF_ORDER} Points of Order at a time`
+    ? `A meeting can have at most ${MAX_POINTS_OF_ORDER} Points of Order at a time.`
     : undefined;
 }
 

@@ -32,7 +32,7 @@ const pausedAfter = (afterId: string | null): CurrentContext => ({ ...concluded,
 
 describe('a paused meeting', () => {
   it('is neither running nor concluded', () => {
-    expect(meetingNotRunningReason(pausedAfter('b'))).toBe('The meeting is paused');
+    expect(meetingNotRunningReason(pausedAfter('b'))).toBe('The meeting is paused.');
     expect(meetingConcluded(pausedAfter('b'))).toBe(false);
     expect(meetingConcluded(concluded)).toBe(true);
   });

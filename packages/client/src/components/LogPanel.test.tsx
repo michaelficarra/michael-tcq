@@ -333,22 +333,22 @@ describe('LogPanel', () => {
       const { emit, answers } = renderRemaining();
       fireEvent.click(restore());
       expect(emit).toHaveBeenCalledExactlyOnceWith('queue:restore', { entries: ENTRIES });
-      expectUnavailable(restore(), 'The queue is being restored');
+      expectUnavailable(restore(), 'The queue is being restored.');
       fireEvent.click(restore());
       expect(emit).toHaveBeenCalledTimes(1);
 
       act(() => answers[0](null, { ok: true }));
-      expect(screen.getByText('2 entries were added to the queue')).toBeInTheDocument();
+      expect(screen.getByText('2 entries were added to the queue.')).toBeInTheDocument();
       expectAvailable(restore());
     });
 
     it.each([
-      ['has not started', { topicSpeakers: [] }],
+      ['hasn’t started', { topicSpeakers: [] }],
       ['is paused', pausedAfter(null)],
       ['has concluded', { topicSpeakers: [], startedAt: at(0) }],
     ])('says why it can’t be restored while the meeting %s', (state, current) => {
       const { emit } = renderRemaining({ meeting: makeMeeting({ current }) });
-      expectUnavailable(restore(), `The meeting ${state}`);
+      expectUnavailable(restore(), `The meeting ${state}.`);
       fireEvent.click(restore());
       expect(emit).not.toHaveBeenCalled();
     });
@@ -357,7 +357,7 @@ describe('LogPanel', () => {
     it('says so when it holds nothing that can be restored', () => {
       const { emit } = renderRemaining({ remainingQueue: 'Point of Order: No sound (bob)' });
       fireEvent.click(restore());
-      expect(screen.getByRole('alert')).toHaveTextContent('None of these entries can be restored');
+      expect(screen.getByRole('alert')).toHaveTextContent('None of these entries can be restored.');
       expect(emit).not.toHaveBeenCalled();
     });
 

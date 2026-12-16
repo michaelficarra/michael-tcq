@@ -74,7 +74,7 @@ export function queueGroupEnds(
   const group = ENTRY_TYPE_STYLES[queueEndSlot(runs, index, 'top').type].plural;
   const blocked = (end: GroupEnd) => {
     const slot = queueEndSlot(runs, index, end);
-    return slot.index === index ? `The entry is already at the ${end} of ${group}` : moveError(slot.index, slot.type);
+    return slot.index === index ? `The entry is already at the ${end} of ${group}.` : moveError(slot.index, slot.type);
   };
   return { group, blocked: { top: blocked('top'), bottom: blocked('bottom') } };
 }

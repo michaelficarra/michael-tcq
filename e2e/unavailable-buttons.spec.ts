@@ -82,7 +82,7 @@ test('pressing Create poll without enough options says so over the dialog, and E
   await label.fill('');
 
   await page.mouse.click(...(await middleOf(dialog.getByRole('button', { name: 'Create poll' }))));
-  await expect(bubble(page)).toHaveText('Give at least 2 options a label');
+  await expect(bubble(page)).toHaveText('Give at least 2 options a label.');
   // Nothing covers the bubble, not even the dialog.
   const [x, y] = await middleOf(bubble(page));
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)!.className, [x, y])).toContain(
@@ -95,7 +95,7 @@ test('pressing Create poll without enough options says so over the dialog, and E
 
   // Enter would start the poll too, so it is answered as well.
   await label.press('Enter');
-  await expect(bubble(page)).toHaveText('Give at least 2 options a label');
+  await expect(bubble(page)).toHaveText('Give at least 2 options a label.');
   await expect(dialog).toBeVisible();
 
   await label.fill('Yes');
@@ -115,7 +115,7 @@ test('a menu’s items say why by keyboard, and Esc closes the bubble before the
 
   while (!(await top.evaluate((item) => item === document.activeElement))) await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(bubble(page)).toHaveText('The entry is already at the top of New Topics');
+  await expect(bubble(page)).toHaveText('The entry is already at the top of New Topics.');
 
   await page.keyboard.press('Escape');
   await expect(bubble(page)).toHaveCount(0);
@@ -135,7 +135,7 @@ test('a shortcut says why as its button does, and works again once the button ca
   // The reason for another takes its place, and pressing that one again keeps it.
   for (let i = 0; i < 2; i++) {
     await body.press('s');
-    await expect(bubble(page)).toHaveText('The queue is empty');
+    await expect(bubble(page)).toHaveText('The queue is empty.');
   }
   await body.press('Escape');
 

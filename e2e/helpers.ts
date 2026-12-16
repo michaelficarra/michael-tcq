@@ -600,7 +600,7 @@ export async function openQueueMenu(page: Page): Promise<Locator> {
 /** Choose `item` from the chair dock's Queue menu. */
 export async function chooseFromQueueMenu(
   page: Page,
-  item: 'Close queue' | 'Open queue' | 'Copy queue' | 'Restore queue',
+  item: 'Close queue' | 'Open queue' | 'Copy queue' | 'Restore queue…',
 ): Promise<void> {
   const menu = await openQueueMenu(page);
   await menu.getByRole('menuitem', { name: item }).click();

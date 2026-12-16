@@ -873,8 +873,8 @@ describe('MeetingPage queue actions on another tab', () => {
     );
     expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
 
-    answer(harness, 'queue:add', { ok: false, error: 'The queue is closed' });
-    expect(screen.getByRole('alert')).toHaveTextContent('The queue is closed');
+    answer(harness, 'queue:add', { ok: false, error: 'The queue is closed.' });
+    expect(screen.getByRole('alert')).toHaveTextContent('The queue is closed.');
   });
 
   // As when the connection has gone without the browser having noticed yet.

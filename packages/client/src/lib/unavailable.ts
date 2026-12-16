@@ -16,7 +16,7 @@ import { MAX_AGENDA_ENTRIES } from '@tcq/shared';
 export type Unavailable = string | true | undefined;
 
 /** Why nothing more can be added to the agenda. */
-export const AGENDA_FULL = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
+export const AGENDA_FULL = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries.`;
 
 /**
  * Why a control that changes the meeting can't be used while the connection is
@@ -29,7 +29,7 @@ export function disconnectedReason(action = 'do this'): string {
 }
 
 /** Why there is nobody to call, and nothing to copy. */
-export const QUEUE_EMPTY = 'The queue is empty';
+export const QUEUE_EMPTY = 'The queue is empty.';
 
 /**
  * Why a control that acts on the queue is held for a moment after a change to

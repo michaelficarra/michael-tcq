@@ -45,24 +45,24 @@ const LOOKUPS_PER_TURN = 50;
  */
 export function importLimitError(entries: AgendaDocumentEntry[]): string | null {
   if (entries.length > MAX_AGENDA_ENTRIES) {
-    return `The document has more than ${MAX_AGENDA_ENTRIES} entries, the most that an agenda can have`;
+    return `The document has more than ${MAX_AGENDA_ENTRIES} entries, the most that an agenda can have.`;
   }
   for (const [index, entry] of entries.entries()) {
     const which = entryLabel(index, entry.name);
     const maxName = entry.type === 'session' ? MAX_SESSION_NAME_LENGTH : MAX_AGENDA_ITEM_NAME_LENGTH;
     if (entry.name.length > maxName) {
-      return `${which} has a name longer than ${maxName.toLocaleString('en-US')} characters`;
+      return `${which} has a name longer than ${maxName.toLocaleString('en-US')} characters.`;
     }
     const minutes = entry.type === 'session' ? entry.capacity : (entry.duration ?? 0);
     if (minutes > MAX_AGENDA_MINUTES) {
-      return `${which} is longer than ${MAX_AGENDA_MINUTES.toLocaleString('en-US')} minutes`;
+      return `${which} is longer than ${MAX_AGENDA_MINUTES.toLocaleString('en-US')} minutes.`;
     }
     const presenters = presentersOf(entry);
     if (presenters.length > MAX_PRESENTERS_PER_ITEM) {
-      return `${which} has more than ${MAX_PRESENTERS_PER_ITEM} presenters`;
+      return `${which} has more than ${MAX_PRESENTERS_PER_ITEM} presenters.`;
     }
     if (presenters.some((name) => name.length > MAX_USER_HANDLE_LENGTH)) {
-      return `${which} has a presenter name longer than ${MAX_USER_HANDLE_LENGTH} characters`;
+      return `${which} has a presenter name longer than ${MAX_USER_HANDLE_LENGTH} characters.`;
     }
   }
   return null;

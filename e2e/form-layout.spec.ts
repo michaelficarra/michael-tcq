@@ -297,7 +297,7 @@ test.describe('At a computer', () => {
     await expectFields(page.locator('form', { has: topic }), [{ name: 'Topic description' }]);
     await page.keyboard.press('Escape');
 
-    await chooseFromQueueMenu(page, 'Restore queue');
+    await chooseFromQueueMenu(page, 'Restore queue…');
     const restore = page.getByRole('textbox', { name: /^Queue entries/ });
     await expectFields(page.getByRole('tabpanel', { name: 'Queue' }), [
       { name: 'Queue entries, 1 per line', label: true, hint: true, tall: true },

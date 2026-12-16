@@ -181,7 +181,7 @@ test.describe('Entering the Queue', () => {
     await input.press('Escape');
 
     // The entry should be removed — queue should be empty.
-    await expect(page.getByText('The queue is empty.')).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: 'Queue' }).getByText('The queue is empty.')).toBeVisible();
   });
 
   test('clearing the input and clicking Save removes the entry', async ({ page }) => {
@@ -192,7 +192,7 @@ test.describe('Entering the Queue', () => {
     await input.fill('');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
 
-    await expect(page.getByText('The queue is empty.')).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: 'Queue' }).getByText('The queue is empty.')).toBeVisible();
   });
 
   test('cancelling before the server has answered a save keeps what was saved', async ({ page, browser }) => {
@@ -357,7 +357,7 @@ test.describe('Entering the Queue', () => {
         // The chair ends the turn too early, and gives it back.
         await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
         await nextSpeaker.click();
-        await expect(queueSection(page, 'Speaking')).toContainText('Nobody is speaking');
+        await expect(queueSection(page, 'Speaking')).toContainText('Nobody is speaking.');
         await drawn(author);
         await page.getByRole('button', { name: 'Undo' }).click();
         await expect(queueSection(page, 'Speaking')).toContainText('alice');
@@ -571,7 +571,7 @@ test.describe('Queue Display', () => {
     await expect(entries).toHaveText([/Worth keeping/]);
 
     await deleteEntry(entries.first());
-    await expect(page.getByText('The queue is empty.')).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: 'Queue' }).getByText('The queue is empty.')).toBeVisible();
   });
 
   test('"Next speaker" advances the first queue entry to current speaker', async ({ page }) => {
@@ -945,7 +945,7 @@ test.describe('Copy and Restore Queue', () => {
     // Disabled while the queue is empty, saying why.
     let item = (await openQueueMenu(page)).getByRole('menuitem', { name: 'Copy queue' });
     await expect(item).toBeDisabled();
-    await expect(item).toHaveAttribute('title', 'The queue is empty');
+    await expect(item).toHaveAttribute('title', 'The queue is empty.');
     await page.keyboard.press('Escape');
 
     await addQueueEntry(page, 'New Topic', 'Copy test');
@@ -955,7 +955,7 @@ test.describe('Copy and Restore Queue', () => {
   });
 
   test('"Restore queue" opens a focused textarea for pasting entries, which Cancel closes', async ({ page }) => {
-    await chooseFromQueueMenu(page, 'Restore queue');
+    await chooseFromQueueMenu(page, 'Restore queue…');
 
     const textarea = page.getByLabel(/Queue entries/);
     await expect(textarea).toBeFocused();
@@ -964,7 +964,7 @@ test.describe('Copy and Restore Queue', () => {
   });
 
   test('restoring queue entries from pasted text', async ({ page }) => {
-    await chooseFromQueueMenu(page, 'Restore queue');
+    await chooseFromQueueMenu(page, 'Restore queue…');
 
     const textarea = page.getByLabel(/Queue entries/);
     await textarea.fill('New Topic: Restored topic\nClarifying Question: Restored question');
@@ -979,7 +979,7 @@ test.describe('Copy and Restore Queue', () => {
   });
 
   test('restoring entries on behalf of their authors closes the paste once accepted', async ({ page }) => {
-    await chooseFromQueueMenu(page, 'Restore queue');
+    await chooseFromQueueMenu(page, 'Restore queue…');
 
     await page.getByLabel(/Queue entries/).fill('New Topic: Theirs (littledan)\nNew Topic: Mine');
     await page.getByRole('button', { name: 'Restore queue' }).click();
@@ -1031,14 +1031,14 @@ test.describe('Current Speaker and Topic', () => {
     await createStartedMeeting(page);
   });
 
-  test('shows "Nobody is speaking" when current speaker is cleared', async ({ page }) => {
+  test('shows "Nobody is speaking." when current speaker is cleared', async ({ page }) => {
     // Call someone, then end their turn with nobody left to call.
     await addQueueEntry(page, 'New Topic', 'The only topic');
     await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('The only topic');
     await page.getByRole('button', { name: 'Next speaker' }).click();
 
-    await expect(page.getByText('Nobody is speaking')).toBeVisible();
+    await expect(page.getByText('Nobody is speaking.')).toBeVisible();
   });
 
   test('current topic is shown in a dedicated section when a reply is speaking', async ({ page }) => {
@@ -1823,7 +1823,7 @@ test.describe('The footer on every tab', () => {
 
   test('Restore queue on the Agenda tab opens the Queue tab, ready for a paste', async ({ page }) => {
     await goToAgendaTab(page);
-    await chooseFromQueueMenu(page, 'Restore queue');
+    await chooseFromQueueMenu(page, 'Restore queue…');
     await expect(page).toHaveURL(/#queue$/);
     await expect(page.getByLabel(/Queue entries/)).toBeFocused();
   });
@@ -1960,7 +1960,7 @@ test.describe('Chair dock', () => {
   });
 
   test('a long queue scrolls in one place, with one scrollbar', async ({ page }) => {
-    await chooseFromQueueMenu(page, 'Restore queue');
+    await chooseFromQueueMenu(page, 'Restore queue…');
     await page
       .getByLabel(/Queue entries/)
       .fill(Array.from({ length: 15 }, (_, i) => `New Topic: Long queue ${i + 1}`).join('\n'));
@@ -1978,7 +1978,7 @@ test.describe('Chair dock', () => {
   test('stays on screen with the entry buttons while a long queue scrolls, neither covering any of it', async ({
     page,
   }) => {
-    await chooseFromQueueMenu(page, 'Restore queue');
+    await chooseFromQueueMenu(page, 'Restore queue…');
     await page
       .getByLabel(/Queue entries/)
       .fill(Array.from({ length: 15 }, (_, i) => `New Topic: Long queue ${i + 1}`).join('\n'));
@@ -2008,7 +2008,7 @@ test.describe('Chair dock', () => {
     const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next speaker' });
     // Only the presenter's introduction is under way, and with nobody queued,
     // the floor is already the presenter's, so there is nothing to do.
-    await expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
+    await expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty.');
     await expect(nextSpeaker).toBeDisabled();
 
     // Someone other than the chair, whose name the button must find.

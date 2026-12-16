@@ -85,7 +85,7 @@ export function PreferencesModal() {
   // Why the kinds of notification can't be chosen. One bubble does for all of
   // their checkboxes, as only one can be pressed at a time.
   const notificationChoiceUnavailable =
-    notificationsUnavailable ?? (notificationsEnabled ? undefined : 'Turn on Notifications to choose which you get');
+    notificationsUnavailable ?? (notificationsEnabled ? undefined : 'Turn on Notifications to choose which you get.');
   const { explain: explainChoice, hint: choiceHint } = useReasonHint(notificationChoiceUnavailable);
 
   // Section refs so we can scroll a deep-linked section into view on open.
@@ -235,7 +235,7 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
         look="neutral"
         size="small"
         onClick={handleAdd}
-        unavailable={topics.length >= max ? `You can have at most ${max} saved topics` : undefined}
+        unavailable={topics.length >= max ? `You can have at most ${max} saved topics.` : undefined}
         className="mt-2"
       >
         Add saved topic

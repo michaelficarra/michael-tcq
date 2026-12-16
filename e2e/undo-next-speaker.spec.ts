@@ -27,7 +27,7 @@ const speaking = (page: Page) => queueSection(page, 'Speaking');
 const ownMessage = (page: Page) => queueSection(page, 'Your message');
 const entries = (page: Page) => page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
 /** The toast that follows an advance, which is a polite status, unlike a failure's alert. */
-const undoToast = (page: Page) => page.getByRole('status').filter({ hasText: /^Queue advanced to/ });
+const undoToast = (page: Page) => page.getByRole('status').filter({ hasText: /^The queue advanced to/ });
 const press = (page: Page, key: string) => page.locator('body').press(key);
 
 /** Click Next speaker, and wait for the entry with `topic` to take the floor. */
@@ -60,7 +60,7 @@ test.describe('Undoing Next Speaker', () => {
     await callNext(page, 'Called by mistake');
     await expect(entries(page)).toHaveCount(1);
 
-    await expect(undoToast(page)).toContainText('Queue advanced to Admin');
+    await expect(undoToast(page)).toContainText('The queue advanced to Admin.');
     await undoToast(page).getByRole('button', { name: 'Undo' }).click();
 
     await expect(speaking(page)).toContainText('Current topic');
@@ -106,9 +106,9 @@ test.describe('Undoing Next Speaker', () => {
     const button = chairDock(page).getByRole('button', { name: 'Next speaker' });
     await expect(button).toBeEnabled({ timeout: 5_000 });
     await button.click();
-    await expect(page.getByText('Nobody is speaking')).toBeVisible();
+    await expect(page.getByText('Nobody is speaking.')).toBeVisible();
 
-    const toast = page.getByRole('status').filter({ hasText: "Admin's turn ended" });
+    const toast = page.getByRole('status').filter({ hasText: 'Admin’s turn ended.' });
     await toast.getByRole('button', { name: 'Undo' }).click();
     await expect(speaking(page)).toContainText('Current topic');
   });
@@ -144,7 +144,7 @@ test.describe('Undoing Next Speaker', () => {
     await expect(speaking(page)).toContainText('Called by mistake');
     await expect(button).toBeEnabled({ timeout: 5_000 });
     await page.keyboard.press('Enter');
-    await expect(page.getByText('Nobody is speaking')).toBeVisible();
+    await expect(page.getByText('Nobody is speaking.')).toBeVisible();
     await expect(button).toBeDisabled();
     await expect(button).toBeFocused();
   });

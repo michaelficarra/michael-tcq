@@ -107,7 +107,7 @@ test.describe('Per-meeting limits', () => {
 
       const newTopic = participant.getByRole('button', { name: 'New Topic' });
       await expect(newTopic).toBeDisabled();
-      await expect(newTopic).toHaveAttribute('title', 'You can have at most 30 entries in the queue');
+      await expect(newTopic).toHaveAttribute('title', 'You can have at most 30 entries in the queue.');
     } finally {
       await context.close();
     }

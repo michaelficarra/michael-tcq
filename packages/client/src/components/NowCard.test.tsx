@@ -583,7 +583,7 @@ describe('NowCard', () => {
 
     it('can’t export the log until it has loaded', () => {
       renderCard(concludedMeeting(), bob);
-      expectUnavailable(screen.getByRole('button', { name: 'Export' }), 'The Log hasn’t loaded yet');
+      expectUnavailable(screen.getByRole('button', { name: 'Export' }), 'The Log hasn’t loaded yet.');
     });
 
     it('has concluded even if its items have all been deleted since', () => {

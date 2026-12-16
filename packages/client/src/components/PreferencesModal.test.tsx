@@ -328,7 +328,7 @@ describe('PreferencesModal — saved topics', () => {
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
     const add = screen.getByRole('button', { name: 'Add saved topic' });
-    const reason = `You can have at most ${SAVED_TOPICS_MAX} saved topics`;
+    const reason = `You can have at most ${SAVED_TOPICS_MAX} saved topics.`;
     expectUnavailable(add, reason);
     fireEvent.click(add);
     expectExplained(reason);
@@ -424,7 +424,7 @@ describe('PreferencesModal — notifications section', () => {
 
     const wasChecked = (subToggle as HTMLInputElement).checked;
     fireEvent.click(subToggle);
-    expectExplained('Turn on Notifications to choose which you get');
+    expectExplained('Turn on Notifications to choose which you get.');
     expect((subToggle as HTMLInputElement).checked).toBe(wasChecked);
   });
 

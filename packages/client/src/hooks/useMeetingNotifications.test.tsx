@@ -330,7 +330,7 @@ describe('useMeetingNotifications', () => {
     rerender(<Scene meeting={next} />);
 
     // Being at the head of the queue, it is next, and only that is said.
-    expect(notificationCtor.mock.calls.map(([title]) => title)).toEqual(["You're up next"]);
+    expect(notificationCtor.mock.calls.map(([title]) => title)).toEqual(['You’re up next']);
   });
 
   it('names only the author of a clarifying question that is still being typed', () => {
@@ -421,7 +421,7 @@ describe('useMeetingNotifications', () => {
     });
     rerender(<Scene meeting={next} />);
 
-    expect(notificationCtor).toHaveBeenCalledWith("You're up next", {
+    expect(notificationCtor).toHaveBeenCalledWith('You’re up next', {
       body: 'my turn',
       tag: 'm:queue-next:q2:s1',
       data: MEETING_DATA,
@@ -887,7 +887,7 @@ describe('useMeetingNotifications', () => {
       oneAtATime.rerender(<Scene meeting={closed} />);
       batched.rerender(<Scene meeting={closed} />);
 
-      expect(tagsFor("You're up next")).toEqual(['m:queue-next:q2:s1', 'm:queue-next:q2:s1']);
+      expect(tagsFor('You’re up next')).toEqual(['m:queue-next:q2:s1', 'm:queue-next:q2:s1']);
     });
 
     it('are the same in every tab for "Your agenda item is next", however its deltas are batched into renders', () => {
@@ -944,7 +944,7 @@ describe('useMeetingNotifications', () => {
       rerender(<Scene meeting={during('s1', question, mine)} />);
       rerender(<Scene meeting={during('s2', mine)} />);
 
-      expect(tagsFor("You're up next")).toEqual(['m:queue-next:q1:s1', 'm:queue-next:q1:s1', 'm:queue-next:q1:s2']);
+      expect(tagsFor('You’re up next')).toEqual(['m:queue-next:q1:s1', 'm:queue-next:q1:s1', 'm:queue-next:q1:s2']);
     });
   });
 

@@ -29,7 +29,7 @@ import { UserBadge } from './UserBadge.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
 
 /** Why no more chairs can be added. */
-const CHAIRS_FULL_MESSAGE = `A meeting can have at most ${MAX_CHAIRS} chairs`;
+const CHAIRS_FULL_MESSAGE = `A meeting can have at most ${MAX_CHAIRS} chairs.`;
 
 export function ChairsSection() {
   const { meeting } = useMeetingState();

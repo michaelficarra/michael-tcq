@@ -109,7 +109,7 @@ describe('useNextSpeaker', () => {
   }
 
   const toast = (text: string) => screen.queryByText(text);
-  const ADVANCED = 'Queue advanced to Bob';
+  const ADVANCED = 'The queue advanced to Bob.';
 
   it('names who an advance called, in a toast that goes after its time', () => {
     advanceToBob();
@@ -134,7 +134,7 @@ describe('useNextSpeaker', () => {
     page.advance();
     page.receive(meetingWith(floor(null)));
     page.ack({ ok: true, turnId: null });
-    expect(toast("Bob's turn ended")).toBeInTheDocument();
+    expect(toast('Bob’s turn ended.')).toBeInTheDocument();
   });
 
   it.each([
@@ -142,7 +142,7 @@ describe('useNextSpeaker', () => {
     ['a presenter’s own turn is under way', floor('turn-a', ALICE, 'item-1', 'agenda')],
   ])('does nothing, and says so, while nobody is queued and %s', (_floor, current) => {
     const page = setUp(meetingWith(current));
-    expect(page.unavailable()).toBe('The queue is empty');
+    expect(page.unavailable()).toBe('The queue is empty.');
     page.advance();
     expect(page.emitted).toEqual([]);
   });
@@ -301,7 +301,7 @@ describe('useNextSpeaker', () => {
     page.receive(meetingWith(floor('turn-c', ALICE)));
     page.ack({ ok: true, turnId: 'turn-c' });
     expect(toast(ADVANCED)).not.toBeInTheDocument();
-    expect(toast('Queue advanced to Alice')).toBeInTheDocument();
+    expect(toast('The queue advanced to Alice.')).toBeInTheDocument();
   });
 
   it('withdraws the toast once another chair has changed the speaker', () => {
@@ -319,7 +319,7 @@ describe('useNextSpeaker', () => {
     page.receive(meetingWith(floor(null)));
     page.ack({ ok: true, turnId: null });
     page.receive(meetingWith(floor(null, BOB, 'item-2')));
-    expect(toast("Bob's turn ended")).not.toBeInTheDocument();
+    expect(toast('Bob’s turn ended.')).not.toBeInTheDocument();
   });
 
   it('keeps the toast, with the time it had left, through other changes to the meeting', () => {

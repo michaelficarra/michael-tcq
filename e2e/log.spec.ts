@@ -121,7 +121,7 @@ test.describe('Log Tab', () => {
 
     // Advance past this speaker to finalise the topic
     await page.getByRole('button', { name: 'Next speaker' }).click();
-    await expect(page.getByText('Nobody is speaking')).toBeVisible();
+    await expect(page.getByText('Nobody is speaking.')).toBeVisible();
 
     await goToLogTab(page);
 
@@ -151,7 +151,7 @@ test.describe('Log Tab', () => {
     await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('Exported topic');
     await page.getByRole('button', { name: 'Next speaker' }).click();
-    await expect(page.getByText('Nobody is speaking')).toBeVisible();
+    await expect(page.getByText('Nobody is speaking.')).toBeVisible();
 
     await goToLogTab(page);
     await expect(page.getByRole('button', { name: 'Export' })).toBeVisible();
@@ -228,7 +228,7 @@ test.describe('Log Tab', () => {
     await expect(queueSection(page, 'Speaking')).toContainText('Solo topic');
     // Advance past the speaker to finalise the topic.
     await page.getByRole('button', { name: 'Next speaker' }).click();
-    await expect(page.getByText('Nobody is speaking')).toBeVisible();
+    await expect(page.getByText('Nobody is speaking.')).toBeVisible();
 
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
@@ -252,7 +252,7 @@ test.describe('Log Tab', () => {
 
     // Clear current speaker so the topic finalises in the log.
     await page.getByRole('button', { name: 'Next speaker' }).click();
-    await expect(page.getByText('Nobody is speaking')).toBeVisible();
+    await expect(page.getByText('Nobody is speaking.')).toBeVisible();
 
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });

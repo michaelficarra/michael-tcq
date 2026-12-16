@@ -116,12 +116,12 @@ describe('agendaGroupEnds', () => {
     const ends = (id: string) => agendaGroupEnds(groups.get(id)!, id);
     expect(ends('a')).toEqual({
       group: 'the session',
-      blocked: { top: 'The item is already at the top of the session', bottom: null },
+      blocked: { top: 'The item is already at the top of the session.', bottom: null },
     });
     expect(ends('b')).toEqual({ group: 'the session', blocked: { top: null, bottom: null } });
     expect(ends('c')).toEqual({
       group: 'the session',
-      blocked: { top: null, bottom: 'The item is already at the bottom of the session' },
+      blocked: { top: null, bottom: 'The item is already at the bottom of the session.' },
     });
   });
 });

@@ -179,7 +179,7 @@ describe('PollSetup', () => {
     const remaining = screen.getAllByLabelText('Remove option');
     expect(remaining).toHaveLength(2);
     remaining.forEach((btn) => {
-      expectUnavailable(btn, 'A poll needs at least 2 options');
+      expectUnavailable(btn, 'A poll needs at least 2 options.');
     });
   });
 
@@ -242,9 +242,9 @@ describe('PollSetup', () => {
     fireEvent.change(screen.getAllByLabelText('Option label')[0], { target: { value: '' } });
 
     const start = screen.getByRole('button', { name: 'Create poll' });
-    expectUnavailable(start, 'Give at least 2 options a label');
+    expectUnavailable(start, 'Give at least 2 options a label.');
     fireEvent.click(start);
-    expectExplained('Give at least 2 options a label');
+    expectExplained('Give at least 2 options a label.');
     expect(emit).not.toHaveBeenCalled();
   });
 
@@ -537,6 +537,6 @@ describe('PollSetup limits', () => {
     for (let i = DEFAULT_POLL_OPTIONS.length; i < MAX_POLL_OPTIONS; i++) fireEvent.click(add);
 
     expect(screen.getAllByLabelText('Option label')).toHaveLength(MAX_POLL_OPTIONS);
-    expectUnavailable(add, `A poll can have at most ${MAX_POLL_OPTIONS} options`);
+    expectUnavailable(add, `A poll can have at most ${MAX_POLL_OPTIONS} options.`);
   });
 });

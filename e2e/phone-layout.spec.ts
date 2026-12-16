@@ -128,7 +128,7 @@ async function expectNoSidewaysOverflow(page: Page) {
  */
 async function fillQueue(page: Page, count: number) {
   const menu = await openChairActions(page);
-  await menu.getByRole('menuitem', { name: 'Restore queue' }).click();
+  await menu.getByRole('menuitem', { name: 'Restore queue…' }).click();
   const lines = Array.from({ length: count }, (_, i) => `New Topic: Point number ${i + 1}`);
   await page.getByLabel(/Queue entries/).fill(lines.join('\n'));
   await page.getByRole('button', { name: 'Restore queue' }).click();
@@ -315,7 +315,7 @@ test.describe('Phone layout', () => {
         'Create poll',
         'Close queue',
         'Copy queue',
-        'Restore queue',
+        'Restore queue…',
       ]);
 
       await menu.getByRole('menuitem', { name: 'Close queue' }).click();
@@ -557,7 +557,7 @@ test.describe('Phone layout', () => {
       // A restore too big to send in one message is refused with a toast
       // before anything is sent, leaving the chair on the Queue tab.
       const menu = await openChairActions(page);
-      await menu.getByRole('menuitem', { name: 'Restore queue' }).click();
+      await menu.getByRole('menuitem', { name: 'Restore queue…' }).click();
       await page.getByLabel(/Queue entries/).fill(`New Topic: ${'a'.repeat(70_000)}`);
       await page.getByRole('button', { name: 'Restore queue' }).click();
 

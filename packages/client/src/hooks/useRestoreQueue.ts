@@ -10,7 +10,7 @@ import { fitsInOneMessage } from '../lib/messageSize.js';
 import { useSubmission, type SubmissionOptions } from './useSubmission.js';
 
 /** Why a queue can't be restored while another is being. */
-export const QUEUE_BEING_RESTORED = 'The queue is being restored';
+export const QUEUE_BEING_RESTORED = 'The queue is being restored.';
 
 /** @param options As `useSubmission` takes them, for the form or button that restores. */
 export function useRestoreQueue(options?: SubmissionOptions): {

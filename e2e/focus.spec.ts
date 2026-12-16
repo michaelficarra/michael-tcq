@@ -257,7 +257,7 @@ test.describe('When somebody else moves the rows around what has the focus', () 
   }
 
   test('a menu stays open as the tab scrolls to keep its place', async ({ page }) => {
-    await chooseFromQueueMenu(page, 'Restore queue');
+    await chooseFromQueueMenu(page, 'Restore queue…');
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
     await page.getByLabel(/Queue entries/).fill(topics.join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();

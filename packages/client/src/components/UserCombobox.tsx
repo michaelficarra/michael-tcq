@@ -494,7 +494,7 @@ function MultiCombobox({
             else inputProps.onKeyDown(e);
           }}
           placeholder={full ? `At most ${maxValues}` : values.length === 0 ? placeholder : ''}
-          title={full ? `At most ${maxValues} can be added` : undefined}
+          title={full ? `At most ${maxValues} can be added.` : undefined}
           readOnly={full}
           aria-label={ariaLabel}
           className="flex-1 min-w-[6rem] bg-transparent outline-none text-sm max-sm:text-base dark:text-stone-100"

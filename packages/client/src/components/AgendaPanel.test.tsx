@@ -504,7 +504,7 @@ describe('AgendaPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Actions for Under way' }));
       expectUnavailable(
         screen.getByRole('menuitem', { name: 'Add saved queue…' }),
-        'This is the current item, so its queue is on the Queue tab',
+        'This is the current item, so its queue is on the Queue tab.',
       );
     });
 
@@ -698,7 +698,7 @@ describe('AgendaPanel', () => {
 
     // Finding each by its text, as working out the role of everything in an
     // agenda this long takes seconds.
-    const why = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
+    const why = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries.`;
     const expectRefused = (label: string) => {
       const control = screen.getByText(label, { selector: 'button' });
       expectUnavailable(control, why);
@@ -729,7 +729,7 @@ describe('AgendaPanel', () => {
         'Type a name, its presenters, and an estimate.',
       );
       expect(within(options).getByRole('button', { name: 'Import from URL' })).toHaveAccessibleDescription(
-        "Paste the link to a meeting's agenda on GitHub.",
+        'Paste the link to a meeting’s agenda on GitHub.',
       );
       expect(within(options).getByRole('button', { name: 'Choose file' })).toHaveAccessibleDescription(
         'Load an agenda exported from another TCQ meeting.',
@@ -1155,7 +1155,7 @@ describe('AgendaPanel', () => {
         renderAgenda(meeting, chairUser);
         fireEvent.click(screen.getByRole('button', { name: 'Actions for a' }));
         const top = screen.getByRole('menuitem', { name: 'To the top of the session' });
-        expectUnavailable(top, 'The item is already at the top of the session');
+        expectUnavailable(top, 'The item is already at the top of the session.');
         expectAvailable(screen.getByRole('menuitem', { name: 'To the bottom of the session' }));
       });
     });
@@ -2609,11 +2609,11 @@ describe('AgendaPanel', () => {
       await chooseFile([]);
 
       const again = screen.getByRole('button', { name: 'Choose file' });
-      expectUnavailable(again, 'An import is under way');
+      expectUnavailable(again, 'An import is under way.');
       const click = vi.spyOn(screen.getByLabelText('Agenda file'), 'click').mockImplementation(() => {});
       fireEvent.click(again);
       expect(click).not.toHaveBeenCalled();
-      expectExplained('An import is under way');
+      expectExplained('An import is under way.');
     });
 
     it('sends the file to be read, adding nothing yet', async () => {
@@ -2895,9 +2895,9 @@ describe('AgendaPanel', () => {
     it('says why it can add nothing while nothing is ticked', async () => {
       const { fetchMock } = await openDialog([morning, welcome], chairedMeeting(agenda));
       const button = within(importDialog()).getByRole('button', { name: 'Add' });
-      expectUnavailable(button, 'Tick what you want to add');
+      expectUnavailable(button, 'Tick what you want to add.');
       fireEvent.click(button);
-      expectExplained('Tick what you want to add');
+      expectExplained('Tick what you want to add.');
       expect(fetchMock).not.toHaveBeenCalled();
 
       tick(/Welcome/);
@@ -2914,7 +2914,7 @@ describe('AgendaPanel', () => {
       await openDialog([welcome, late], chairedMeeting(almostFull));
       expectUnavailable(
         within(importDialog()).getByRole('button', { name: 'Add 2 items' }),
-        `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`,
+        `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries.`,
       );
       tick(/^Welcome/);
       expectAvailable(within(importDialog()).getByRole('button', { name: 'Add 1 item' }));
@@ -3655,7 +3655,7 @@ describe('AgendaPanel limits', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Manage chairs' }));
     const dialog = screen.getByRole('dialog', { name: 'Chairs' });
     expect(within(dialog).getByLabelText('Add a chair')).toBeDisabled();
-    expect(within(dialog).getByText(`A meeting can have at most ${MAX_CHAIRS} chairs`)).toBeInTheDocument();
+    expect(within(dialog).getByText(`A meeting can have at most ${MAX_CHAIRS} chairs.`)).toBeInTheDocument();
   });
 });
 

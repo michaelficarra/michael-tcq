@@ -178,14 +178,14 @@ describe('queueGroupEnds', () => {
   });
 
   it('says when the entry is already there', () => {
-    expect(queue.ends('T1').blocked).toEqual({ top: 'The entry is already at the top of New Topics', bottom: null });
+    expect(queue.ends('T1').blocked).toEqual({ top: 'The entry is already at the top of New Topics.', bottom: null });
     expect(queue.ends('T3').blocked).toEqual({
       top: null,
-      bottom: 'The entry is already at the bottom of New Topics',
+      bottom: 'The entry is already at the bottom of New Topics.',
     });
     expect(queue.ends('R1').blocked).toEqual({
-      top: 'The entry is already at the top of Replies',
-      bottom: 'The entry is already at the bottom of Replies',
+      top: 'The entry is already at the top of Replies.',
+      bottom: 'The entry is already at the bottom of Replies.',
     });
   });
 
@@ -199,7 +199,7 @@ describe('queueGroupEnds', () => {
       BOB_PARTICIPATING,
     );
     expect(theirs.ends('B1').blocked).toEqual({
-      top: 'You can only move your entry above your own entries',
+      top: 'You can only move your entry above your own entries.',
       bottom: null,
     });
   });

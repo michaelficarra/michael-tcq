@@ -408,7 +408,7 @@ function DockMenu({ variant, leadingItems = [], getQueueText, onOpenRestore }: D
               onOpenRestore();
             }}
           >
-            Restore queue
+            Restore queue…
           </MenuItem>
         </MenuPanel>
       )}

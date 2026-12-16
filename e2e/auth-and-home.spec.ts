@@ -342,7 +342,7 @@ test.describe('Home Page', () => {
       const popover = await openNewMeeting(page);
       await expect(newMeetingButton(page)).toHaveAttribute('aria-expanded', 'true');
       await expect(popover.getByLabel('Title')).toBeFocused();
-      await expect(popover.getByText("You'll be its first chair, and can rename it later.")).toBeVisible();
+      await expect(popover.getByText('You’ll be its first chair, and can rename it later.')).toBeVisible();
     });
 
     test('sits below its button, lined up with its right edge', async ({ page }) => {

@@ -12,7 +12,7 @@ function Harness({ reason, onPress }: { reason?: string; onPress?: () => void })
     <>
       <div {...lockProps}>
         <button onClick={onPress}>Delete</button>
-        <ActionButton look="neutral" unavailable="The queue is empty">
+        <ActionButton look="neutral" unavailable="The queue is empty.">
           Copy
         </ActionButton>
         <input aria-label="Topic" />
@@ -61,7 +61,7 @@ describe('useInteractionLock', () => {
     render(<Harness reason={LOCKED} />);
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     expect(screen.getAllByRole('status')).toHaveLength(1);
-    expect(hint()).toHaveTextContent('The queue is empty');
+    expect(hint()).toHaveTextContent('The queue is empty.');
   });
 
   it('leaves a form to be submitted from one of its fields, but not by its button', () => {
