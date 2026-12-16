@@ -16,7 +16,8 @@
  * It opens with the current item in view, and returns to it when the agenda
  * moves on. Other changes to the agenda leave what is being read where it is
  * (see `KeepPlace`), unless they take the current item out of view, as moving it
- * can.
+ * can. As the list gets shorter, with the window or as a poll's bar appears, it
+ * scrolls only as far as keeps the item in view.
  *
  * Until the meeting starts, and while it is paused, a line above the list says
  * what it is waiting for.
@@ -70,6 +71,12 @@ function isInView(scroller: HTMLElement, current: HTMLElement | null): boolean {
   return top >= 0 && top + current.offsetHeight <= scroller.clientHeight - FADE_PX;
 }
 
+/** Scroll the list down just far enough for all of the current item to be in view, or if it is too tall, its start. */
+function scrollDownToCurrent(scroller: HTMLElement, current: HTMLElement) {
+  const bottom = current.offsetTop + current.offsetHeight + FADE_PX - scroller.clientHeight;
+  scroller.scrollTop = Math.max(scroller.scrollTop, Math.min(bottom, current.offsetTop - BACK_TO_TOP_PX));
+}
+
 interface AgendaBesideProps {
   /** What to list (see `currentAgenda`). */
   entries: AgendaEntry[];
@@ -90,8 +97,8 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
   // rows draw the items of `entries` themselves, with their estimates.
   const { containment } = useContainment(entries);
 
-  // Whether all of the current item was in view when the list last changed or
-  // was scrolled.
+  // Whether all of the current item was in view when the agenda or the list's
+  // height last changed, or the list was scrolled.
   const currentInViewRef = useRef(false);
   const currentItemId = meeting?.current.agendaItemId;
   // Both before paint, so the list is never seen in the wrong place, and after
@@ -105,7 +112,20 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
     if (!scroller) return;
     if (currentInViewRef.current && !isInView(scroller, current)) scrollToCurrent(scroller, current);
     currentInViewRef.current = isInView(scroller, current);
-  }, [entries, currentItemId]);
+    // Not `entries`, which can be a new array whenever somebody is called to speak.
+  }, [agenda, currentItemId]);
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller || typeof ResizeObserver === 'undefined') return;
+    // Called before paint too.
+    const observer = new ResizeObserver(() => {
+      const current = currentRef.current;
+      if (current && currentInViewRef.current && !isInView(scroller, current)) scrollDownToCurrent(scroller, current);
+      currentInViewRef.current = isInView(scroller, current);
+    });
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, []);
 
   if (!meeting) return null;
 

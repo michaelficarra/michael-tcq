@@ -25,6 +25,8 @@ import {
 
 /** The narrowest window, in CSS pixels, with room for the panel. */
 const ROOM = 1152;
+/** How much of the bottom of the list fades out, in CSS pixels. */
+const FADE = 36;
 
 const panel = (page: Page): Locator => page.getByRole('complementary', { name: 'Agenda' });
 /** The panel's scrolling list, as opposed to the `list` inside it. */
@@ -240,7 +242,7 @@ test.describe('The agenda beside the queue', () => {
       await expect(async () => {
         const row = (await last.boundingBox())!;
         const list = (await scroller(page).boundingBox())!;
-        expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height - 36);
+        expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height - FADE);
       }).toPass({ timeout: 5_000 });
     });
 
@@ -309,6 +311,40 @@ test.describe('The agenda beside the queue', () => {
       } finally {
         await context.close();
       }
+    });
+
+    test('keeps the current item in view as the list gets shorter, and then stays there', async ({ page }) => {
+      await createMeeting(page);
+      // In a session after the first, what is listed is only part of the agenda.
+      await importAgenda(page, [
+        { type: 'session', name: 'Morning', capacity: 60 },
+        ...importedItems(1),
+        { type: 'session', name: 'Afternoon', capacity: 600 },
+        ...importedItems(20, 1),
+      ]);
+      await startMeeting(page);
+      await advanceTo(page, 1, 7);
+      await addQueueEntry(page, 'New Topic', 'Who is next');
+      const bottomOf = async (locator: Locator) => {
+        const { y, height } = (await locator.boundingBox())!;
+        return y + height;
+      };
+      const item = rows(page).filter({ has: current(page) });
+      const roomBelow = (await bottomOf(scroller(page))) - (await bottomOf(item));
+      expect(roomBelow).toBeGreaterThan(FADE);
+      expect(await scrollTop(scroller(page))).toBe(0);
+
+      // Short enough for the item to reach 10px into the fade.
+      const { width, height } = page.viewportSize()!;
+      await page.setViewportSize({ width, height: height - Math.round(roomBelow) + FADE - 10 });
+      await expect.poll(() => scrollTop(scroller(page))).toBeGreaterThanOrEqual(9);
+      const scrolledTo = await scrollTop(scroller(page));
+      expect(scrolledTo).toBeLessThanOrEqual(11);
+
+      await page.locator('body').press('s');
+      await expect(page.getByRole('region', { name: 'speaking' })).toContainText('Who is next');
+      await drawn(page);
+      expect(await scrollTop(scroller(page))).toBe(scrolledTo);
     });
 
     test('keeps what is being read where it is as a chair moves another item in view', async ({ browser, page }) => {

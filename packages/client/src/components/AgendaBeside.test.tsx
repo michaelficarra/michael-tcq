@@ -71,6 +71,7 @@ const row = (text: string) => within(list()).getByText(text).closest('li')!;
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('AgendaBeside', () => {
@@ -215,6 +216,52 @@ describe('AgendaBeside', () => {
       fireEvent.scroll(scroller());
       move(1500);
       expect(scroller().scrollTop).toBe(400);
+    });
+
+    it('stays where it is as the next speaker is called, whatever has become of the list', () => {
+      layOut({ listHeight: 600, currentTop: 400 });
+      const meeting = runningMeeting();
+      const { rerender } = render(panelOf(meeting));
+
+      layOut({ listHeight: 500, currentTop: 400 });
+      rerender(panelOf({ ...meeting, current: { ...meeting.current } }));
+      expect(scroller().scrollTop).toBe(0);
+    });
+
+    it('scrolls only as far as keeps the current item in view as the list gets shorter', () => {
+      let resized = () => {};
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resized = callback;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      layOut({ listHeight: 600, currentTop: 400 });
+      render(panelOf(runningMeeting()));
+      const resizeTo = (listHeight: number) => {
+        layOut({ listHeight, currentTop: 400 });
+        resized();
+      };
+
+      resizeTo(540);
+      expect(scroller().scrollTop).toBe(0);
+      // The item ends at 500, and the list fades over its last 36.
+      resizeTo(500);
+      expect(scroller().scrollTop).toBe(36);
+      // Too short for the item, whose top then stays in view, below Back to top.
+      resizeTo(80);
+      expect(scroller().scrollTop).toBe(356);
+
+      // Nor does it go back to an item that the viewer has scrolled away from.
+      resizeTo(600);
+      scroller().scrollTop = 450;
+      fireEvent.scroll(scroller());
+      resizeTo(300);
+      expect(scroller().scrollTop).toBe(450);
     });
 
     it('offers a way back to the top once scrolled, which hands focus to the list', () => {
