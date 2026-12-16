@@ -145,7 +145,7 @@ const DIALOGS: Record<string, { like?: string[]; unlike?: Record<string, string>
     unlike: { 'Active poll': 'the poll itself, as the card beside the queue shows it, tested in polls.spec.ts' },
   },
   'MeetingFooter.tsx': { like: ['Confirm agenda advancement'] },
-  'MoveEntryDialog.tsx': { like: ['Move An entry'] },
+  'MoveEntryDialog.tsx': { like: ['Move “An entry”'] },
   'PollRequests.tsx': { like: ['Edit poll request'] },
   'PreferencesModal.tsx': { like: ['Preferences'] },
   'RenameMeetingDialog.tsx': { like: ['Rename meeting'] },
@@ -202,9 +202,9 @@ test.describe('At a computer', () => {
 
     const entry = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last();
     await entryAction(entry, 'Move to…');
-    await expectDialog(entry.getByRole('button', { name: 'Actions for: An entry' }), dialog('Move An entry'), {
+    await expectDialog(entry.getByRole('button', { name: 'Actions for: An entry' }), dialog('Move “An entry”'), {
       wayOut: 'Cancel',
-      check: () => expectFields(dialog('Move An entry'), [{ name: 'Position', label: true }]),
+      check: () => expectFields(dialog('Move “An entry”'), [{ name: 'Position', label: true }]),
     });
 
     await entryAction(entry, 'Delete…');

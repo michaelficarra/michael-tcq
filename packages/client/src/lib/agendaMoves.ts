@@ -14,13 +14,9 @@ type AgendaPosition = Pick<MeetingState, 'agenda' | 'current'>;
 
 /**
  * How the entry with `id` can be moved around the agenda, or null if it isn't
- * there. `itemNumbers` gives each item's number, as the list shows it.
+ * there.
  */
-export function agendaMoves(
-  meeting: AgendaPosition,
-  itemNumbers: ReadonlyMap<string, number>,
-  id: string,
-): EntryMoves | null {
+export function agendaMoves(meeting: AgendaPosition, id: string): EntryMoves | null {
   const { agenda } = meeting;
   const index = agenda.findIndex((entry) => entry.id === id);
   if (index === -1) return null;
@@ -30,9 +26,7 @@ export function agendaMoves(
       .filter((entry) => entry.id !== id)
       .map((entry) => ({
         id: entry.id,
-        label: isSession(entry)
-          ? `After session ${placeName(entry.name)}`
-          : `After ${itemNumbers.get(entry.id)}. ${placeName(entry.name)}`,
+        label: isSession(entry) ? `After the session “${placeName(entry.name)}”` : `After “${placeName(entry.name)}”`,
       })),
   ];
   const current = placeBefore(agenda, index);

@@ -61,7 +61,6 @@ import {
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
-import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { agendaStepConfirmLabel, agendaStepLabel, STEP_PAUSES } from '../lib/agendaStepLabel.js';
 import { useCoarseNow } from '../lib/clock.js';
 import {
@@ -267,7 +266,7 @@ export function AdvanceAgendaConfirm({
       {writing && (
         <ConclusionSheet
           conclusion={conclusion}
-          item={`${agendaItemNumbers(meeting.agenda).get(ending.id)} · ${plainDisplayText(ending.name)}`}
+          item={plainDisplayText(ending.name)}
           onSave={onConclusionChange}
           onClose={() => onWritingChange(false)}
         />

@@ -913,15 +913,15 @@ describe('AgendaPanel', () => {
       renderAgenda(meeting, chairUser, answeringSocket(emit));
 
       chooseRowAction('Second', 'Move to…');
-      const dialog = screen.getByRole('dialog', { name: 'Move Second' });
+      const dialog = screen.getByRole('dialog', { name: 'Move “Second”' });
       const position = within(dialog).getByLabelText('Position');
       // Every place the row could go, with where it is now chosen.
       expect(
         within(position)
           .getAllByRole('option')
           .map((o) => o.textContent),
-      ).toEqual(['At the start', 'After session Morning', 'After 1. First']);
-      expect(position).toHaveDisplayValue('After 1. First');
+      ).toEqual(['At the start', 'After the session “Morning”', 'After “First”']);
+      expect(position).toHaveDisplayValue('After “First”');
 
       fireEvent.change(position, { target: { value: 's1' } });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
@@ -941,7 +941,7 @@ describe('AgendaPanel', () => {
       renderAgenda(meeting, chairUser, answeringSocket(emit));
 
       chooseMenuAction('Actions for session Morning', 'Move to…');
-      const dialog = screen.getByRole('dialog', { name: 'Move Morning' });
+      const dialog = screen.getByRole('dialog', { name: 'Move “Morning”' });
       fireEvent.change(within(dialog).getByLabelText('Position'), { target: { value: '' } });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
       expect(emit).toHaveBeenCalledWith('agenda:reorder', { id: 's1', afterId: null });
@@ -968,7 +968,7 @@ describe('AgendaPanel', () => {
         const socket = answeringSocket(emit);
         const { rerender } = renderAgenda(meetingAt('first'), chairUser, socket);
         chooseRowAction(row, 'Move to…');
-        const dialog = screen.getByRole('dialog', { name: `Move ${row}` });
+        const dialog = screen.getByRole('dialog', { name: `Move “${row}”` });
         return {
           emit,
           dialog,
@@ -990,11 +990,11 @@ describe('AgendaPanel', () => {
 
       it('offers Next, chosen to begin with, above the list of positions', () => {
         const { emit, dialog, next, elsewhere, position, move } = openMove('Fourth');
-        expect(within(dialog).getByRole('heading', { name: 'Move Fourth' })).toHaveFocus();
+        expect(within(dialog).getByRole('heading', { name: 'Move “Fourth”' })).toHaveFocus();
         expect(next()).toBeChecked();
-        expect(next()).toHaveAccessibleName('Next After 1. First, which is current');
+        expect(next()).toHaveAccessibleName('Next After “First”, which is current');
         expect(elsewhere()).not.toBeChecked();
-        expect(position()).toHaveDisplayValue('After 3. Third');
+        expect(position()).toHaveDisplayValue('After “Third”');
         move();
         expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', {
           id: 'fourth',
@@ -1028,7 +1028,7 @@ describe('AgendaPanel', () => {
         fireEvent.change(position(), { target: { value: 'second' } });
         fireEvent.click(next()!);
         expect(elsewhere()).not.toBeChecked();
-        expect(position()).toHaveDisplayValue('After 2. Second');
+        expect(position()).toHaveDisplayValue('After “Second”');
         move();
         expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', {
           id: 'fourth',
@@ -1041,7 +1041,7 @@ describe('AgendaPanel', () => {
         const { emit, next, move, update } = openMove('Fourth');
         update(meetingAt('second'));
         expect(next()).toBeChecked();
-        expect(next()).toHaveAccessibleName('Next After 2. Second, which is current');
+        expect(next()).toHaveAccessibleName('Next After “Second”, which is current');
         move();
         expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', {
           id: 'fourth',
@@ -1075,7 +1075,7 @@ describe('AgendaPanel', () => {
         const { emit, next, position, move, update } = openMove('Fourth');
         update(meetingAt('fourth'));
         expect(next()).not.toBeInTheDocument();
-        expect(position()).toHaveDisplayValue('After 3. Third');
+        expect(position()).toHaveDisplayValue('After “Third”');
         expect(position()).toHaveFocus();
         move();
         expect(emit).not.toHaveBeenCalled();
@@ -1176,7 +1176,7 @@ describe('AgendaPanel', () => {
         const { rerender } = renderAgenda(meeting(ROWS), chairUser, socket);
 
         chooseRowAction(row, 'Move to…');
-        const dialog = screen.getByRole('dialog', { name: `Move ${row}` });
+        const dialog = screen.getByRole('dialog', { name: `Move “${row}”` });
         fireEvent.change(within(dialog).getByLabelText('Position'), { target: { value: 'third' } });
         rerender(
           <TestMeetingProvider meeting={meeting(ROWS.filter((e) => e.id !== 'third'))} user={chairUser}>
@@ -1191,14 +1191,14 @@ describe('AgendaPanel', () => {
       it('chooses the nearest remaining row before it, which is the same place', () => {
         const emit = vi.fn();
         const dialog = moveAfterDeletedThird('First', emit);
-        expect(within(dialog).getByLabelText('Position')).toHaveDisplayValue('After 2. Second');
+        expect(within(dialog).getByLabelText('Position')).toHaveDisplayValue('After “Second”');
         fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
         expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'first', afterId: 'second' });
       });
 
       it('passes over the row being moved, which can’t go after itself', () => {
         const dialog = moveAfterDeletedThird('Second', vi.fn());
-        expect(within(dialog).getByLabelText('Position')).toHaveDisplayValue('After 1. First');
+        expect(within(dialog).getByLabelText('Position')).toHaveDisplayValue('After “First”');
       });
     });
   });
@@ -2933,7 +2933,7 @@ describe('AgendaPanel', () => {
       chooseRowAction('Welcome', 'Move to…');
       await act(async () => answer(Response.json({ entries: [late] })));
 
-      const moving = screen.getByRole('dialog', { name: 'Move Welcome' });
+      const moving = screen.getByRole('dialog', { name: 'Move “Welcome”' });
       expect(screen.queryByRole('dialog', { name: 'Import agenda' })).not.toBeInTheDocument();
       fireEvent.click(within(moving).getByRole('button', { name: 'Cancel' }));
       expect(moving).not.toHaveAttribute('open');
@@ -3681,7 +3681,7 @@ describe('AgendaPanel on a phone', () => {
     expect(sessionRow.tabIndex).toBe(-1);
 
     chooseRowAction('Iterator helpers', 'Move to…');
-    const dialog = screen.getByRole('dialog', { name: 'Move Iterator helpers' });
+    const dialog = screen.getByRole('dialog', { name: 'Move “Iterator helpers”' });
     fireEvent.change(within(dialog).getByLabelText('Position'), { target: { value: '' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
     expect(emit).toHaveBeenCalledWith('agenda:reorder', { id: 'a', afterId: null });

@@ -1041,7 +1041,7 @@ describe('MeetingBody coming back to an item later', () => {
     expect(dialog().getByRole('heading', { name: 'Add continuation' })).toHaveFocus();
     expect(dialog().queryByText(/This clears/)).not.toBeInTheDocument();
     expect(dialog().getByRole('button', { name: 'Advance' })).toHaveAccessibleDescription(
-      'This ends First now. It continues in the session you choose, with its 1 queue entry.',
+      'This ends “First” now. It continues in the session you choose, with its 1 queue entry.',
     );
     press('Advance');
     expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
@@ -1066,8 +1066,8 @@ describe('MeetingBody coming back to an item later', () => {
     );
     press('Add continuation…');
     expect(sessions().map((radio) => radio.labels![0].textContent)).toEqual([
-      'Day 135m free of 1hAfter Second',
-      'Day 215m over 1hAfter Third',
+      'Day 135m free of 1hAfter “Second”',
+      'Day 215m over 1hAfter “Third”',
       'Day 31h 30m free of 1h 30mNo items yet',
     ]);
     expect(session(/^Day 2/)).toBeChecked();
@@ -1180,7 +1180,7 @@ describe('MeetingBody coming back to an item later', () => {
     const { agenda } = meetingOn();
     const last = item('item-4', 'Fourth');
     update(meetingOn({ agenda: [...agenda.slice(0, 3), last, ...agenda.slice(3)] }));
-    expect(session(/^Day 1.*After Fourth/)).toBeChecked();
+    expect(session(/^Day 1.*After “Fourth”/)).toBeChecked();
     update(meetingOn({ agenda: [...agenda.slice(1), last] }));
     expect(session(/^Day 2/)).toBeChecked();
     press('Advance');
@@ -1275,7 +1275,7 @@ describe('MeetingBody coming back to an item later', () => {
     update(meetingOn({ current: { ...current, agendaItemId: 'item-2' }, queue: noQueue }));
     const closing = document.querySelector<HTMLElement>('dialog[aria-label="Confirm agenda advancement"]')!;
     expect(closing).not.toHaveAttribute('open');
-    expect(closing).toHaveTextContent('This ends First now.');
+    expect(closing).toHaveTextContent('This ends “First” now.');
     expect(closing).toHaveTextContent('with its 1 queue entry.');
   });
 });
@@ -1345,7 +1345,7 @@ describe('MeetingBody ending an agenda item on a phone', () => {
     const opener = button('Add a conclusion');
     press('Add a conclusion');
     expect(dialog()).toHaveAttribute('open');
-    expect(sheet()).toHaveAccessibleDescription('1 · First');
+    expect(sheet()).toHaveAccessibleDescription('First');
     expect(field()).toHaveValue('');
     expect(field()).toHaveFocus();
 
@@ -1543,8 +1543,8 @@ describe('MeetingBody choosing what comes next', () => {
   it('lists every item to come under its session, starting on the one that is next', () => {
     const { emit } = openDialog(meetingOn(first));
     expect(listed()).toEqual([
-      ['Morning', '2. Second · 30m'],
-      ['Afternoon', '3. Third · 1h 30m', '4. Fourth'],
+      ['Morning', 'Second · 30m'],
+      ['Afternoon', 'Third · 1h 30m', 'Fourth'],
     ]);
     expect(list()).toHaveValue(second.id);
     expectNext('Second');
@@ -1588,7 +1588,7 @@ describe('MeetingBody choosing what comes next', () => {
     expect(terms()).toEqual(['Ending', 'Next']);
     expectNext('End of session');
     expect(list()).toHaveDisplayValue('End of session');
-    expect(listed()).toEqual(['End of session', ['Afternoon', '3. Third · 1h 30m', '4. Fourth']]);
+    expect(listed()).toEqual(['End of session', ['Afternoon', 'Third · 1h 30m', 'Fourth']]);
     expect(dialog().getByText(pauseNote)).toBeVisible();
     expect(dialog().getByRole('button', { name: 'Conclude session' })).toHaveAccessibleDescription(
       `${pauseNote} This clears 1 entry from the queue.`,
@@ -1670,8 +1670,8 @@ describe('MeetingBody choosing what comes next', () => {
     // It could not go on in its own session as that session's last item.
     const radios = dialog().getAllByRole('radio');
     expect(radios.map((radio) => (radio as HTMLInputElement).labels![0].textContent)).toEqual([
-      expect.stringMatching(/^Morning.*After Fourth$/),
-      expect.stringMatching(/^Afternoon.*After Third$/),
+      expect.stringMatching(/^Morning.*After “Fourth”$/),
+      expect.stringMatching(/^Afternoon.*After “Third”$/),
     ]);
     fireEvent.click(radios[0]);
     press('Advance');

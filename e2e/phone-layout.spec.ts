@@ -1013,7 +1013,7 @@ test.describe('Phone layout', () => {
     ] as const) {
       test(`${how} closes the sheet unless the text has changed, which only Cancel discards`, async ({ page }) => {
         const sheet = await openSheet(page);
-        await expect(sheet).toContainText('1 · Iterator helpers');
+        await expect(sheet).toContainText('Iterator helpers');
         await expect(field(page)).toHaveValue('Stage 3');
         // The sheet holds back a tap that follows its opening too closely.
         await expect(async () => {
@@ -1255,7 +1255,7 @@ test.describe('Phone layout', () => {
     expect(taps.height).toBeCloseTo(button.height - 2, 0);
     await list.click({ trial: true });
 
-    await list.selectOption({ label: '3. Amount' });
+    await list.selectOption({ label: 'Amount' });
     await expect(nextNamed(dialog, 'Amount')).toBeVisible();
     await dialog.getByRole('button', { name: 'Advance' }).click();
     await expect(queueSection(page, 'Agenda item')).toContainText('Amount');
@@ -1296,7 +1296,7 @@ test.describe('Phone layout', () => {
 
     test('Move to… reorders a row', async ({ page }) => {
       await chooseMenuAction(page, 'Actions for Pattern matching', 'Move to…');
-      const dialog = page.getByRole('dialog', { name: 'Move Pattern matching' });
+      const dialog = page.getByRole('dialog', { name: 'Move “Pattern matching”' });
       await dialog.getByLabel('Position').selectOption({ label: 'At the start' });
       await dialog.getByRole('button', { name: 'Move' }).click();
       await expect(agendaRows(page).first()).toContainText('Pattern matching');
@@ -1314,8 +1314,8 @@ test.describe('Phone layout', () => {
     await expect(rows).toContainText(['Point number 3', 'Point number 1', 'Point number 2']);
 
     await entryAction(third, 'Move to…');
-    const dialog = page.getByRole('dialog', { name: 'Move Point number 3' });
-    await dialog.getByLabel('Position').selectOption({ label: 'After 2. Point number 1' });
+    const dialog = page.getByRole('dialog', { name: 'Move “Point number 3”' });
+    await dialog.getByLabel('Position').selectOption({ label: 'After 2, “Point number 1”' });
     await dialog.getByRole('button', { name: 'Move' }).click();
     await expect(rows).toContainText(['Point number 1', 'Point number 3', 'Point number 2']);
   });
@@ -1545,7 +1545,7 @@ test.describe('Tablet', () => {
     await addAgendaItem(page, 'Alpha');
     await expect(page.getByLabel(/^Drag to reorder/)).toHaveCount(0);
     await chooseMenuAction(page, 'Actions for Alpha', 'Move to…');
-    const dialog = page.getByRole('dialog', { name: 'Move Alpha' });
+    const dialog = page.getByRole('dialog', { name: 'Move “Alpha”' });
     await dialog.getByLabel('Position').selectOption({ label: 'At the start' });
     await dialog.getByRole('button', { name: 'Move' }).click();
     await expect(agendaRows(page).first()).toContainText('Alpha');

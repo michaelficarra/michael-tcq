@@ -320,10 +320,10 @@ test.describe('Agenda tab', () => {
       await addAgendaItem(page, 'Charlie');
 
       await chooseMenuAction(page, 'Actions for Charlie', 'Move to…');
-      const dialog = page.getByRole('dialog', { name: 'Move Charlie' });
+      const dialog = page.getByRole('dialog', { name: 'Move “Charlie”' });
       const position = dialog.getByLabel('Position');
       // The row's current position is chosen to begin with.
-      await expect(position.locator('option:checked')).toHaveText('After 2. Bravo');
+      await expect(position.locator('option:checked')).toHaveText('After “Bravo”');
       await position.selectOption({ label: 'At the start' });
       await dialog.getByRole('button', { name: 'Move' }).click();
 
@@ -339,17 +339,17 @@ test.describe('Agenda tab', () => {
       await goToAgendaTab(page);
 
       await chooseMenuAction(page, 'Actions for Delta', 'Move to…');
-      const dialog = page.getByRole('dialog', { name: 'Move Delta' });
-      await expect(dialog.getByRole('heading', { name: 'Move Delta' })).toBeFocused();
-      await expect(dialog.getByRole('radio', { name: 'Next After 1. Alpha, which is current' })).toBeChecked();
+      const dialog = page.getByRole('dialog', { name: 'Move “Delta”' });
+      await expect(dialog.getByRole('heading', { name: 'Move “Delta”' })).toBeFocused();
+      await expect(dialog.getByRole('radio', { name: 'Next After “Alpha”, which is current' })).toBeChecked();
       await dialog.getByRole('button', { name: 'Move' }).click();
       await expect(dialog).not.toBeVisible();
       await expect(agendaRows(page)).toContainText(['Alpha', 'Delta', 'Bravo', 'Charlie']);
 
       // Choosing from the list is choosing somewhere else.
       await chooseMenuAction(page, 'Actions for Charlie', 'Move to…');
-      const other = page.getByRole('dialog', { name: 'Move Charlie' });
-      await other.getByLabel('Position').selectOption({ label: 'After 2. Delta' });
+      const other = page.getByRole('dialog', { name: 'Move “Charlie”' });
+      await other.getByLabel('Position').selectOption({ label: 'After “Delta”' });
       await expect(other.getByRole('radio', { name: 'Somewhere else' })).toBeChecked();
       await other.getByRole('button', { name: 'Move' }).click();
       await expect(agendaRows(page)).toContainText(['Alpha', 'Delta', 'Charlie', 'Bravo']);
@@ -690,9 +690,9 @@ test.describe('Agenda tab', () => {
       const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
       const list = dialog.getByRole('combobox', { name: 'Change what comes next' });
       await expect(nextNamed(dialog, 'Bravo')).toBeVisible();
-      await expect(list.locator('option:checked')).toHaveText('2. Bravo');
-      await expect(list.locator('option')).toHaveText(['2. Bravo', '3. Charlie', '4. Delta · 30m']);
-      await list.selectOption({ label: '4. Delta · 30m' });
+      await expect(list.locator('option:checked')).toHaveText('Bravo');
+      await expect(list.locator('option')).toHaveText(['Bravo', 'Charlie', 'Delta · 30m']);
+      await list.selectOption({ label: 'Delta · 30m' });
       await expect(nextNamed(dialog, 'Delta')).toBeVisible();
       await expect(nextNamed(dialog, 'Bravo')).toHaveCount(0);
       await expect(dialog.getByRole('group', { name: 'Starting' })).toContainText('Admin');
@@ -702,7 +702,7 @@ test.describe('Agenda tab', () => {
       await expectDismissed(page, 'Confirm agenda advancement');
       await page.getByRole('button', { name: 'Next agenda item' }).click();
       await expect(nextNamed(dialog, 'Delta')).toBeVisible();
-      await expect(list.locator('option:checked')).toHaveText('4. Delta · 30m');
+      await expect(list.locator('option:checked')).toHaveText('Delta · 30m');
       await dialog.getByRole('button', { name: 'Advance' }).click();
       await expect(dialog).not.toBeVisible();
 

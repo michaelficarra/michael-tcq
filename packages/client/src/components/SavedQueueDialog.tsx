@@ -130,8 +130,7 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
       <form onSubmit={handleSubmit} onKeyDown={submitOnModifiedEnter} noValidate>
         <DialogHeader title={title} focusTitle={false} />
         <p className="mb-3 text-sm text-body">
-          This becomes the queue when{' '}
-          <InlineMarkdown className="font-semibold text-title">{shown?.name ?? ''}</InlineMarkdown> starts.
+          This becomes the queue when “<InlineMarkdown>{shown?.name ?? ''}</InlineMarkdown>” starts.
         </p>
         <Field label={QUEUE_TEXT_LABEL} hint={QUEUE_TEXT_HINT}>
           {(field) => (

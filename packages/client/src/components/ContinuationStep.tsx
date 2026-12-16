@@ -74,9 +74,8 @@ export function ContinuationStep({
       <DialogHeader title="Add continuation" />
       <div className="mb-4 flex flex-col gap-2 text-sm text-label">
         <p id={summaryId}>
-          This ends{' '}
-          <InlineMarkdown className="font-semibold text-title">{currentAgendaItem(meeting)?.name ?? ''}</InlineMarkdown>{' '}
-          now. It continues {place.session ? 'in the session you choose' : 'at the end of the agenda'}
+          This ends “<InlineMarkdown>{currentAgendaItem(meeting)?.name ?? ''}</InlineMarkdown>” now. It continues{' '}
+          {place.session ? 'in the session you choose' : 'at the end of the agenda'}
           {queueCount > 0 && `, with its ${queueCount} queue ${queueCount === 1 ? 'entry' : 'entries'}`}.
         </p>
         {pauses && <p id={pauseNoteId}>{STEP_PAUSES}</p>}
@@ -121,7 +120,7 @@ export function ContinuationStep({
                         'No items yet'
                       ) : (
                         <>
-                          After <InlineMarkdown>{entryName(meeting, afterId)}</InlineMarkdown>
+                          After “<InlineMarkdown>{entryName(meeting, afterId)}</InlineMarkdown>”
                         </>
                       )}
                     </span>

@@ -55,6 +55,7 @@ A dialog has 1 button to leave it by:
   | **sign in**, **out** | connecting TCQ to an account, or not                              | log in, log out          |
   | **Cancel**           | leaving something as it was                                       | Keep, No                 |
 
+- In a sentence, the name of an agenda item or a session goes in quotation marks, without its number, and no heavier than the words around it: “This ends “Iterator join” now.” Alone, or under a label, it needs no marks. Its number is for finding it on the Agenda, so it comes with the name only where the 2 stand on their own, as in a section’s heading in the Log.
 - A dialog says what its button does in the present, with the button as the subject: “This removes it from the agenda for everyone.”, not “It will be removed…” or “You’ll remove…”. “You” is for what its reader can do: “You can’t undo it.”
 - When something fails, say what couldn’t be done, then why or what to do next: “Couldn’t move the entry, as the queue just changed. Try again.” It starts with what the reader was trying to do, as they may have pressed several things since. A rule is “You can’t…”, or “Only chairs can…” if it depends on who is asking. This goes for the server’s messages too, as the app shows them as they are.
 - Text speaks to whoever reads it: “You can only raise…”, not “Participants can only raise…”.

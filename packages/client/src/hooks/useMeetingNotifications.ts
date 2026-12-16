@@ -246,7 +246,7 @@ export function useMeetingNotifications(): void {
         meetingId,
         `overrun:${currentAgendaId}:${currentItemStartTime}`,
         'Time limit reached',
-        `"${currentItemName}" has passed its ${roundToMinutes(currentEstimateMs)}-minute estimate.`,
+        `“${currentItemName}” has passed its ${roundToMinutes(currentEstimateMs)}-minute estimate.`,
       );
     }, delay);
 

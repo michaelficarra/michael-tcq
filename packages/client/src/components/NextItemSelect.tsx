@@ -2,7 +2,7 @@
  * **Change…**, below the name of what comes next in the dialog that ends an
  * agenda item (see `AdvanceAgendaConfirm`). It opens a list for the chair to
  * choose something else from: every item still to come, under its session, with
- * its number and estimate. Where the current item ends its session, the list
+ * its estimate. Where the current item ends its session, the list
  * starts with that, "End of session", since nothing then starts until the
  * meeting resumes.
  *
@@ -28,7 +28,6 @@ import {
   type MeetingState,
   type Session,
 } from '@tcq/shared';
-import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { buttonClasses } from './ui/buttonStyles.js';
 import { placeName } from '../lib/moves.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -79,7 +78,6 @@ export function NextItemSelect({ meeting, chosen, onChoose }: NextItemSelectProp
 
 /** An option for each item to come in `meeting`, in a group for each session that has any. */
 function optionsFor(meeting: MeetingState) {
-  const numbers = agendaItemNumbers(meeting.agenda);
   const toCome = new Set(itemsToCome(meeting));
   // The first group is for items above every session.
   const groups: { session?: Session; items: AgendaItem[] }[] = [{ items: [] }];
@@ -90,7 +88,7 @@ function optionsFor(meeting: MeetingState) {
   return groups
     .filter(({ items }) => items.length > 0)
     .map(({ session, items }) => {
-      const options = items.map((item) => <ItemOption key={item.id} item={item} number={numbers.get(item.id)} />);
+      const options = items.map((item) => <ItemOption key={item.id} item={item} />);
       return session ? (
         <optgroup key={session.id} label={plainDisplayText(session.name)}>
           {options}
@@ -102,14 +100,13 @@ function optionsFor(meeting: MeetingState) {
 }
 
 /**
- * An item, as in "18. Amount for Stage 2.7 · 45m". Browsers that can't style an
+ * An item, as in "Amount for Stage 2.7 · 45m". Browsers that can't style an
  * option show only its text, and those that can put the parts in columns, so
  * the dot isn't needed there.
  */
-function ItemOption({ item, number }: { item: AgendaItem; number: number | undefined }) {
+function ItemOption({ item }: { item: AgendaItem }) {
   return (
     <option value={item.id}>
-      <span className="tcq-option-number">{number}.</span>{' '}
       <span className="tcq-option-name">{placeName(item.name)}</span>
       {item.durationMs ? (
         <>

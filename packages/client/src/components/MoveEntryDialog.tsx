@@ -88,7 +88,7 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
     onClose();
   }
 
-  const title = shown.moves ? `Move ${plainDisplayText(shown.moves.name)}` : 'Move';
+  const title = shown.moves ? `Move “${plainDisplayText(shown.moves.name)}”` : 'Move';
   const places = shown.moves?.places ?? [];
   const next = shown.moves?.next;
   const note = places.find((place) => place.id === placeId)?.note;

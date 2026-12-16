@@ -451,7 +451,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
 
       await goToQueueTab(page);
       const card = page.getByRole('region', { name: 'This meeting is paused' });
-      for (const text of [/^Morning ended at/, /^Next up/, 'Afternoon', 'Bravo']) {
+      for (const text of [/^“Morning” ended at/, /^Next up/, 'Afternoon', 'Bravo']) {
         await expectReadable(card.getByText(text).first());
       }
     });

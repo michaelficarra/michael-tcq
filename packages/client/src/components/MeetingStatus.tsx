@@ -127,7 +127,7 @@ function WhenPaused({ meeting }: { meeting: MeetingState }) {
     <>
       {session ? (
         <>
-          <InlineMarkdown>{session.name}</InlineMarkdown> ended
+          “<InlineMarkdown>{session.name}</InlineMarkdown>” ended
         </>
       ) : (
         'It paused'

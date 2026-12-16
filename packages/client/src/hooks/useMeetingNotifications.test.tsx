@@ -735,7 +735,7 @@ describe('useMeetingNotifications', () => {
       vi.advanceTimersByTime(5 * 60_000 + 1);
 
       expect(notificationCtor).toHaveBeenCalledWith('Time limit reached', {
-        body: '"Opening" has passed its 5-minute estimate.',
+        body: '“Opening” has passed its 5-minute estimate.',
         tag: 'm:overrun:a:2026-04-19T10:00:00.000Z',
         data: MEETING_DATA,
       });
@@ -773,7 +773,7 @@ describe('useMeetingNotifications', () => {
       vi.advanceTimersByTime(1);
       expect(notificationCtor).toHaveBeenCalledWith(
         'Time limit reached',
-        expect.objectContaining({ body: '"Opening" has passed its 5-minute estimate.' }),
+        expect.objectContaining({ body: '“Opening” has passed its 5-minute estimate.' }),
       );
     } finally {
       vi.useRealTimers();
