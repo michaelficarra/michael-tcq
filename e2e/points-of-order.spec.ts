@@ -6,6 +6,7 @@
 
 import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
+  activePoll,
   addAgendaItem,
   addQueueEntry,
   advanceAgenda,
@@ -24,6 +25,7 @@ import {
   queueSection,
   raisePointOfOrder,
   reasonField,
+  startDefaultPoll,
   startMeeting,
   switchUser,
 } from './helpers.js';
@@ -499,6 +501,18 @@ test.describe('Points of order', () => {
     }
   });
 
+  /** Have `count` people each raise a point of order with the longest reason there can be. */
+  async function raiseLongest(page: Page, count: number) {
+    for (let i = 1; i <= count; i++) {
+      // Long text uses up more of what each person may send in a few seconds.
+      await switchUser(page, freshUsername());
+      const reason = `Reason number ${i} goes on and on `.repeat(99);
+      await raisePointOfOrder(page, reason.slice(0, MAX_QUEUE_TOPIC_LENGTH).trim());
+    }
+    await switchUser(page, 'admin');
+    await goToQueueTab(page);
+  }
+
   for (const [count, screen, width, height] of [
     [1, 'a projector', 1920, 1080],
     [2, 'a projector', 1920, 1080],
@@ -510,13 +524,7 @@ test.describe('Points of order', () => {
       page,
     }) => {
       await createStartedMeeting(page);
-      for (const raiser of ['alice', 'bob', 'carol', 'dave'].slice(0, count)) {
-        await switchUser(page, raiser);
-        const reason = `The reason that ${raiser} has goes on and on `.repeat(99);
-        await raisePointOfOrder(page, reason.slice(0, MAX_QUEUE_TOPIC_LENGTH).trim());
-      }
-      await switchUser(page, 'admin');
-      await goToQueueTab(page);
+      await raiseLongest(page, count);
       await addQueueEntry(page, 'New Topic', 'Who is speaking');
       await addQueueEntry(page, 'New Topic', 'Who is next');
       await page.locator('body').press('s');
@@ -528,6 +536,42 @@ test.describe('Points of order', () => {
       for (const topic of ['Who is speaking', 'Who is next']) {
         // All of it, but for what WebKit loses by rounding.
         await expect(page.getByText(topic)).toBeInViewport({ ratio: 0.99 });
+      }
+    });
+  }
+
+  // The card that says what is happening now is at its tallest during a reply,
+  // as it gives the topic too, and a hidden poll's bar takes more of the screen.
+  for (const [count, polling] of [
+    [1, true],
+    [3, true],
+    [4, false],
+    [4, true],
+  ] as const) {
+    test(`with ${count} up, a reply${polling ? ' and a hidden poll' : ''} leaves room for who is next on a projector`, async ({
+      page,
+    }) => {
+      await installFullscreenMock(page);
+      await createStartedMeeting(page);
+      await raiseLongest(page, count);
+      const next = chairDock(page).getByRole('button', { name: /^Next speaker/ });
+      await addQueueEntry(page, 'New Topic', 'What it is about');
+      await next.click();
+      await expect(queueSection(page, 'Speaking')).toContainText('What it is about');
+      await addQueueEntry(page, 'Reply', 'Who is speaking');
+      await addQueueEntry(page, 'New Topic', 'Who is next');
+      await next.click();
+      await expect(queueSection(page, 'Speaking')).toContainText('Who is speaking');
+      if (polling) {
+        await startDefaultPoll(page);
+        await activePoll(page).getByRole('button', { name: 'Hide' }).click();
+      }
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await page.locator('body').press('f');
+      await expect(page.getByLabel('Open menu')).toBeHidden();
+      const status = page.getByRole('status').filter({ hasText: /^Live$/ });
+      for (const shown of [page.getByText('What it is about'), page.getByText('Who is next'), status]) {
+        await expect(shown).toBeInViewport({ ratio: 0.99 });
       }
     });
   }
