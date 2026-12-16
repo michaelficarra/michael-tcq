@@ -16,6 +16,7 @@ import {
   switchUser,
   readDownloadedFile,
   createStartedMeeting,
+  drawn,
   openMeeting,
   openSecondContext,
   swipe,
@@ -1061,6 +1062,39 @@ test.describe('The Log once the meeting has concluded', () => {
       await expect(dave.page.getByRole('heading', { name: 'India' })).toBeInViewport();
     } finally {
       for (const { context } of [bob, carol, dave]) await context.close();
+    }
+  });
+
+  test('whoever has scrolled away from the conclusion that they are writing keeps their place as it turns round', async ({
+    browser,
+    page,
+  }) => {
+    const items = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'];
+    const meetingId = await createMeeting(page);
+    for (const item of items) await addAgendaItem(page, item, ['admin', 'bob']);
+    await startMeeting(page);
+    for (const item of items.slice(0, -1)) await advanceAgenda(page, `${item} is agreed`);
+
+    const { page: writer, context } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await writer.setViewportSize({ width: 1280, height: 480 });
+      await goToLogTab(writer);
+      await section(writer, 'Bravo').getByRole('button', { name: 'Edit conclusion' }).click();
+      const field = section(writer, 'Bravo').getByRole('textbox', { name: 'Conclusion' });
+      await field.fill('Bravo needs more work');
+      await section(writer, 'Foxtrot').evaluate((el) => el.scrollIntoView());
+      await expect(field).not.toBeInViewport();
+      const foxtrot = async () => (await section(writer, 'Foxtrot').boundingBox())!.y;
+      const before = await foxtrot();
+
+      await advanceAgenda(page);
+      await expect(itemHeadings(writer)).toHaveText(items.map((item) => new RegExp(item)));
+      await drawn(writer);
+      expect(Math.abs((await foxtrot()) - before)).toBeLessThanOrEqual(1);
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue('Bravo needs more work');
+    } finally {
+      await context.close();
     }
   });
 
