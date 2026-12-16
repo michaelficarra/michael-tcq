@@ -188,8 +188,8 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
 
   /** How the entry with `id` can be moved, for the Move dialog, or null once it has gone. */
   const movesOf = useCallback(
-    (id: string) => (agenda && current ? agendaMoves({ agenda, current }, itemNumbers, id) : null),
-    [agenda, current, itemNumbers],
+    (id: string) => (agenda && current ? agendaMoves({ agenda, current }, id) : null),
+    [agenda, current],
   );
 
   /**

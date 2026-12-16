@@ -1704,11 +1704,11 @@ test.describe('Queue Reordering', () => {
 
     const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
     await entryAction(rows.filter({ hasText: 'T2' }), 'Move to…');
-    const dialog = page.getByRole('dialog', { name: 'Move T2' });
+    const dialog = page.getByRole('dialog', { name: 'Move “T2”' });
     const position = dialog.getByLabel('Position');
     // The entry's current position is chosen to begin with.
-    await expect(position.locator('option:checked')).toHaveText('After 2. T1');
-    await position.selectOption({ label: 'After 1. Q1' });
+    await expect(position.locator('option:checked')).toHaveText('After 2, “T1”');
+    await position.selectOption({ label: 'After 1, “Q1”' });
     await expect(dialog).toContainText('Becomes a Clarifying Question in this position');
     await dialog.getByRole('button', { name: 'Move' }).click();
 
@@ -1733,7 +1733,7 @@ test.describe('Queue Reordering', () => {
       await goToQueueTab(other.page);
       const theirs = other.page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
       await entryAction(theirs.filter({ hasText: 'T3' }), 'Move to…');
-      const move = other.page.getByRole('dialog', { name: 'Move T3' }).getByRole('button', { name: 'Move' });
+      const move = other.page.getByRole('dialog', { name: 'Move “T3”' }).getByRole('button', { name: 'Move' });
       await expect(move).toHaveAttribute('aria-disabled', 'false');
 
       await page.getByRole('button', { name: 'Next speaker' }).click();

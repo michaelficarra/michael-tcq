@@ -1683,17 +1683,10 @@ emoji-picker.light {
       }
     }
 
-    .tcq-option-number,
     .tcq-option-estimate {
       flex: none;
       color: var(--list-quiet-text);
       font-variant-numeric: tabular-nums;
-    }
-
-    /* Room for 2 digits, so that the names line up. */
-    .tcq-option-number {
-      min-width: 3ch;
-      text-align: end;
     }
 
     .tcq-option-name {

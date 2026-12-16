@@ -192,7 +192,7 @@ const longEditors: Editor[] = [
     tab: 'log',
     opener: 'Edit conclusion',
     title: 'Conclusion',
-    note: '1 · Opening',
+    note: 'Opening',
     field: 'Conclusion',
     startsWith: 'No changes',
     sends: ['conclusion:edit', { finishedId: 'finished', conclusion: TYPED }],

@@ -76,13 +76,13 @@ describe('queueMoves', () => {
     expect(moves.name).toBe('T2');
     expect(listed(moves)).toEqual([
       ['Replies', 'At the top of Replies', 'Becomes a Reply in this position'],
-      ['Replies', 'After 1. R1', 'Becomes a Reply in this position'],
-      ['Replies', 'After 2. R2', 'Becomes a Reply in this position'],
+      ['Replies', 'After 1, “R1”', 'Becomes a Reply in this position'],
+      ['Replies', 'After 2, “R2”', 'Becomes a Reply in this position'],
       ['New Topics', 'At the top of New Topics', undefined],
-      ['New Topics', 'After 3. T1', undefined],
+      ['New Topics', 'After 3, “T1”', undefined],
     ]);
     // Where it is now.
-    expect(moves.places.find((place) => place.id === moves.current)?.label).toBe('After 3. T1');
+    expect(moves.places.find((place) => place.id === moves.current)?.label).toBe('After 3, “T1”');
   });
 
   it('keeps the place of a group’s only entry, which is at the top of its group', () => {
@@ -97,7 +97,7 @@ describe('queueMoves', () => {
     expect(listed(moves)).toEqual([
       ['Clarifying Questions', 'At the top of Clarifying Questions', undefined],
       ['New Topics', 'At the top of New Topics', 'Becomes a New Topic in this position'],
-      ['New Topics', 'After 2. T1', 'Becomes a New Topic in this position'],
+      ['New Topics', 'After 2, “T1”', 'Becomes a New Topic in this position'],
     ]);
     expect(moves.places.find((place) => place.id === moves.current)?.label).toBe('At the top of Clarifying Questions');
   });
@@ -114,8 +114,8 @@ describe('queueMoves', () => {
     );
     expect(listed(queue.moves('B2'))).toEqual([
       ['New Topics', 'At the top of New Topics', undefined],
-      ['New Topics', 'After 2. B1', undefined],
-      ['New Topics', 'After 4. A2', undefined],
+      ['New Topics', 'After 2, “B1”', undefined],
+      ['New Topics', 'After 4, “A2”', undefined],
     ]);
   });
 
@@ -141,8 +141,8 @@ describe('queueMoves', () => {
       CHAIR,
     );
     const { label } = queue.moves('T2')!.places[1];
-    expect(label).toMatch(/^After 1\. Bold a+…$/);
-    expect(label).toHaveLength('After 1. '.length + 80);
+    expect(label).toMatch(/^After 1, “Bold a+…”$/);
+    expect(label).toHaveLength('After 1, “”'.length + 80);
   });
 
   it('names an entry that is still being written by its type', () => {
@@ -154,7 +154,7 @@ describe('queueMoves', () => {
       CHAIR,
       ['New topic'],
     );
-    expect(queue.moves('T2')!.places[1].label).toBe('After 1. New Topic (still being written)');
+    expect(queue.moves('T2')!.places[1].label).toBe('After 1, “New Topic (still being written)”');
     expect(queue.moves('New topic')!.name).toBe('New Topic (still being written)');
   });
 });

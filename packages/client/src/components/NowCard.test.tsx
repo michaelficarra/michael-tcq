@@ -481,7 +481,7 @@ describe('NowCard', () => {
     it('says which session ended and when, and that a chair will resume it, in place of an empty queue', () => {
       renderCard(pausedMeeting(), bob);
       expect(status()).toHaveTextContent(
-        `Morning ended at ${formatClockTime(LUNCH)}. A chair will resume the meeting.`,
+        `“Morning” ended at ${formatClockTime(LUNCH)}. A chair will resume the meeting.`,
       );
       expect(screen.queryByRole('region', { name: 'Agenda item' })).toBeNull();
       expectNothingOfTheQueue();
@@ -507,7 +507,7 @@ describe('NowCard', () => {
     it('says so if it paused on an earlier day', () => {
       vi.setSystemTime(new Date(2026, 0, 2, 9, 0));
       renderCard(pausedMeeting(), bob);
-      expect(status()).toHaveTextContent(`Morning ended at ${formatClockTime(LUNCH)} yesterday.`);
+      expect(status()).toHaveTextContent(`“Morning” ended at ${formatClockTime(LUNCH)} yesterday.`);
     });
 
     it('says only when it paused once the session that ended is no longer on the agenda', () => {

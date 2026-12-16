@@ -74,8 +74,8 @@ test('concluding a session pauses the meeting for everyone, until a chair resume
     await advanceAgenda(page, 'Agreed');
 
     // Everyone sees what ended, and what comes next.
-    await expect(pausedCard(page)).toContainText(/Morning ended at .+\. Resume when you’re ready\./);
-    await expect(pausedCard(bob)).toContainText(/Morning ended at .+\. A chair will resume the meeting\./);
+    await expect(pausedCard(page)).toContainText(/“Morning” ended at .+\. Resume when you’re ready\./);
+    await expect(pausedCard(bob)).toContainText(/“Morning” ended at .+\. A chair will resume the meeting\./);
     await expect(pausedCard(bob).getByRole('heading', { name: 'Next up · Afternoon' })).toBeVisible();
     await expect(pausedCard(bob)).toContainText('Bravo');
     await expect(chairDock(page).getByRole('button')).toHaveText(['Resume meeting']);
@@ -104,8 +104,8 @@ test('a chair can prolong a session that was about to end with a later item', as
   const list = dialog.getByRole('combobox', { name: 'Change what comes next' });
   await expect(nextNamed(dialog, 'End of session')).toBeVisible();
   // Everything to come is on offer, the next session's first item included.
-  await expect(list.locator('option')).toHaveText(['End of session', '2. Bravo · 20m', '3. Charlie']);
-  await list.selectOption({ label: '3. Charlie' });
+  await expect(list.locator('option')).toHaveText(['End of session', 'Bravo · 20m', 'Charlie']);
+  await list.selectOption({ label: 'Charlie' });
   await expect(dialog.getByRole('heading', { name: 'Next agenda item' })).toBeVisible();
   await expect(dialog.getByRole('term')).toHaveText(['Ending', 'Starting']);
   await expect(nextNamed(dialog, 'Charlie')).toBeVisible();
@@ -114,7 +114,7 @@ test('a chair can prolong a session that was about to end with a later item', as
   // It can still end instead.
   await list.selectOption({ label: 'End of session' });
   await expect(dialog.getByRole('button', { name: 'Conclude session' })).toBeVisible();
-  await list.selectOption({ label: '3. Charlie' });
+  await list.selectOption({ label: 'Charlie' });
   await dialog.getByRole('button', { name: 'Advance' }).click();
   await expect(queueSection(page, 'Agenda item')).toContainText('Charlie');
   await expect(pausedCard(page)).toHaveCount(0);
@@ -143,8 +143,8 @@ test('the agenda shows where the meeting paused, even as the item that ended is 
     }
 
     await chooseMenuAction(page, 'Actions for Alpha', 'Move to…');
-    const move = page.getByRole('dialog', { name: 'Move Alpha' });
-    await move.getByLabel('Position').selectOption({ label: 'After 3. Charlie' });
+    const move = page.getByRole('dialog', { name: 'Move “Alpha”' });
+    await move.getByLabel('Position').selectOption({ label: 'After “Charlie”' });
     await move.getByRole('button', { name: 'Move' }).click();
     const rearranged = ['Morning', 'Paused since', 'Afternoon', 'Bravo', 'Charlie', 'Alpha'];
     for (const tab of [page, bob]) await expect.poll(() => agendaOutline(tab)).toEqual(rearranged);
@@ -177,9 +177,9 @@ test('a chair can choose during the pause what the meeting resumes with', async 
   await goToAgendaTab(page);
   await advanceAgenda(page);
   await chooseMenuAction(page, 'Actions for Charlie', 'Move to…');
-  const move = page.getByRole('dialog', { name: 'Move Charlie' });
+  const move = page.getByRole('dialog', { name: 'Move “Charlie”' });
   await expect(
-    move.getByRole('radio', { name: 'Next After session Afternoon, when the meeting resumes' }),
+    move.getByRole('radio', { name: 'Next After the session “Afternoon”, when the meeting resumes' }),
   ).toBeChecked();
   await move.getByRole('button', { name: 'Move' }).click();
   await expect

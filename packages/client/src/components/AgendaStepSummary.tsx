@@ -57,17 +57,14 @@ export function SummaryName({ children }: { children: ReactNode }) {
 
 interface SummaryItemProps {
   item: AgendaItem;
-  /** The item's number on the agenda, to give before its name. */
-  number?: number;
   /** The meeting's users, to name the item's presenters. */
   users: Readonly<Record<UserKey, User>>;
 }
 
 /** Names an agenda item, above who presents it, if anybody does. */
-export function SummaryItem({ item, number, users }: SummaryItemProps) {
+export function SummaryItem({ item, users }: SummaryItemProps) {
   return (
     <>
-      {number !== undefined && <SummaryName>{`${number} · `}</SummaryName>}
       <InlineMarkdown className={NAME}>{item.name}</InlineMarkdown>
       {item.presenterIds.length > 0 && (
         <p className="text-body">{item.presenterIds.map((id) => nameIn(users, id)).join(', ')}</p>

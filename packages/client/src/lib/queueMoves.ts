@@ -30,7 +30,8 @@ export function queueMoves(
       item.id,
       item.kind === 'header'
         ? `At the top of ${ENTRY_TYPE_STYLES[item.type].plural}`
-        : `After ${item.index + 1}. ${placeName(entryTitle(entries[item.index]))}`,
+        : // With its position, as several entries can say the same.
+          `After ${item.index + 1}, “${placeName(entryTitle(entries[item.index]))}”`,
     ]),
   );
   const places = slots.map(({ afterId, type }): MovePlace => ({

@@ -218,7 +218,7 @@ test.describe('Meeting Flow', () => {
 
     // The button is below every tab, the Agenda included, where chairs spend the time before the meeting.
     let dialog = await openStartDialog(page);
-    await expect(dialog.getByRole('group', { name: 'Starting' })).toHaveText(/^1 · Opening remarks\s*Admin$/);
+    await expect(dialog.getByRole('group', { name: 'Starting' })).toHaveText(/^Opening remarks\s*Admin$/);
     await expect(dialog).toContainText('This starts the meeting for everyone, and the Log records the time.');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).not.toBeVisible();

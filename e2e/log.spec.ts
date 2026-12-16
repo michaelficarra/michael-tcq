@@ -910,7 +910,7 @@ test.describe('The place of whoever is part-way down the Log', () => {
       await goToAgendaTab(page);
       await chooseMenuAction(page, 'Actions for session Afternoon', 'Move to…');
       const dialog = page.getByRole('dialog', { name: /^Move / });
-      await dialog.getByLabel('Position').selectOption({ label: 'After 6. Foxtrot' });
+      await dialog.getByLabel('Position').selectOption({ label: 'After “Foxtrot”' });
       await dialog.getByRole('button', { name: 'Move' }).click();
 
       await expect(logPanel(reader).getByRole('heading')).toHaveText(

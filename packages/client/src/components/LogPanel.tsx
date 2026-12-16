@@ -475,7 +475,7 @@ const LogSectionView = memo(function LogSectionView({
           canEdit={canEditConclusion}
           presenting={presenting}
           headingId={headingId}
-          item={`${itemNumber !== undefined ? `${itemNumber} · ` : ''}${plainDisplayText(itemName ?? '')}`}
+          item={plainDisplayText(itemName ?? '')}
         />
       )}
 

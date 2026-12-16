@@ -299,7 +299,7 @@ describe('QueuePanel', () => {
       renderQueue(meetingWith(['1', '2']), chairUser, answeringSocket(emit));
 
       const dialog = openStartDialog();
-      expect(starting(dialog)).toHaveTextContent('1 · Opening');
+      expect(starting(dialog)).toHaveTextContent(/^Opening/);
       expect(starting(dialog)).toHaveTextContent('Alice, Bob');
       expect(dialog).toHaveAccessibleDescription(/Opening.*This starts the meeting for everyone/);
       // So that pressing Enter or Space twice doesn't start the meeting.
@@ -345,7 +345,7 @@ describe('QueuePanel', () => {
       const dialog = openStartDialog();
 
       rerender(queueTree(meetingWith(['2', '1']), chairUser));
-      expect(starting(dialog)).toHaveTextContent('1 · Reports');
+      expect(starting(dialog)).toHaveTextContent(/^Reports/);
 
       rerender(queueTree(meetingWith([]), chairUser));
       expect(dialog).not.toHaveAttribute('open');
@@ -360,7 +360,7 @@ describe('QueuePanel', () => {
 
       rerender(queueTree(meetingWith(['1', '2'], currentOf({ agendaItemId: '1', startedAt: TEST_TIME })), chairUser));
       expect(dialog).not.toHaveAttribute('open');
-      expect(starting(dialog)).toHaveTextContent('1 · Opening');
+      expect(starting(dialog)).toHaveTextContent(/^Opening/);
     });
   });
 
@@ -3682,7 +3682,7 @@ describe('QueuePanel moving entries', () => {
   /** Open the Move dialog for the entry with `id`. */
   function openMove(id: string) {
     choose(id, 'Move to…');
-    const dialog = screen.getByRole('dialog', { name: `Move Topic ${id}` });
+    const dialog = screen.getByRole('dialog', { name: `Move “Topic ${id}”` });
     return {
       dialog,
       position: within(dialog).getByLabelText('Position'),
@@ -3779,10 +3779,10 @@ describe('QueuePanel moving entries', () => {
             .map((option) => option.textContent),
         ),
       ).toEqual([
-        ['At the top of Replies', 'After 1. Topic r1', 'After 2. Topic r2'],
-        ['At the top of New Topics', 'After 3. Topic t1'],
+        ['At the top of Replies', 'After 1, “Topic r1”', 'After 2, “Topic r2”'],
+        ['At the top of New Topics', 'After 3, “Topic t1”'],
       ]);
-      expect(position).toHaveDisplayValue('After 3. Topic t1');
+      expect(position).toHaveDisplayValue('After 3, “Topic t1”');
     });
 
     it('says when the place would change the entry’s type, then moves it there as that type', () => {
@@ -3823,7 +3823,7 @@ describe('QueuePanel moving entries', () => {
       const { position } = openMove('t2');
       fireEvent.change(position, { target: { value: 'r2' } });
       rerender(queueTree(meetingOf([R1, T1, T2]), chairUser));
-      expect(position).toHaveDisplayValue('After 1. Topic r1');
+      expect(position).toHaveDisplayValue('After 1, “Topic r1”');
     });
 
     it('chooses the first place when none before the one chosen remains', () => {

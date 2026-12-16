@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { AgendaEntry, CurrentContext } from '@tcq/shared';
 import { agendaGroupEnds, agendaGroups, agendaMoves } from './agendaMoves.js';
-import { agendaItemNumbers } from './agendaNumbers.js';
 import { computeContainment } from './containment.js';
 
 const item = (id: string): AgendaEntry => ({ kind: 'item', id, name: `Item ${id}`, presenterIds: [] });
@@ -12,7 +11,7 @@ const groupsOf = (agenda: AgendaEntry[]) => agendaGroups(agenda, computeContainm
 
 /** How `id` can be moved around `agenda` while the meeting stands at `current`, by default not started. */
 const movesIn = (agenda: AgendaEntry[], id: string, current: Partial<CurrentContext> = {}) =>
-  agendaMoves({ agenda, current: { topicSpeakers: [], ...current } }, agendaItemNumbers(agenda), id);
+  agendaMoves({ agenda, current: { topicSpeakers: [], ...current } }, id);
 
 describe('agendaMoves', () => {
   const agenda = [session('s'), item('a'), item('b')];
@@ -23,8 +22,8 @@ describe('agendaMoves', () => {
       current: 'a',
       places: [
         { id: '', label: 'At the start' },
-        { id: 's', label: 'After session Session s' },
-        { id: 'a', label: 'After 1. Item a' },
+        { id: 's', label: 'After the session “Session s”' },
+        { id: 'a', label: 'After “Item a”' },
       ],
     });
   });
@@ -55,7 +54,7 @@ describe('agendaMoves', () => {
     it('puts it just after the current item', () => {
       expect(movesIn(agenda, 'c', during('a'))?.next).toEqual({
         placeId: 'a',
-        label: 'After 1. Item a, which is current',
+        label: 'After “Item a”, which is current',
       });
     });
 
@@ -66,7 +65,7 @@ describe('agendaMoves', () => {
     it('puts it where the meeting resumes, past sessions without items', () => {
       expect(movesIn(agenda, 'e', pausedAfter('c'))?.next).toEqual({
         placeId: 't',
-        label: 'After session Session t, when the meeting resumes',
+        label: 'After the session “Session t”, when the meeting resumes',
       });
     });
 

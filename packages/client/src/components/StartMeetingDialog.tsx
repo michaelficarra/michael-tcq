@@ -16,7 +16,6 @@ import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useLastShown } from '../hooks/useLastShown.js';
 import { useSubmission } from '../hooks/useSubmission.js';
-import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { ActionButton } from './ui/ActionButton.js';
 import { AgendaStepSummary, SummaryItem, SummaryRow } from './AgendaStepSummary.js';
 import { Dialog } from './ui/Dialog.js';
@@ -49,11 +48,7 @@ export function StartMeetingDialog({ open, onClose }: StartMeetingDialogProps) {
           <div id={bodyId}>
             <AgendaStepSummary>
               <SummaryRow term="Starting">
-                <SummaryItem
-                  item={starting}
-                  number={agendaItemNumbers(shown.agenda).get(starting.id)}
-                  users={shown.users}
-                />
+                <SummaryItem item={starting} users={shown.users} />
               </SummaryRow>
             </AgendaStepSummary>
             <p className="mb-4 text-sm text-label">
