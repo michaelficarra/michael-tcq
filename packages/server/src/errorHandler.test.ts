@@ -1,3 +1,4 @@
+import { NOT_UNDERSTOOD_MESSAGE } from './refusals.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
@@ -57,7 +58,7 @@ describe('errorHandler middleware', () => {
   it('responds with 500 JSON and logs an ERROR entry with a stack trace', async () => {
     const res = await fetch(`${baseUrl}/throw`);
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: 'Internal server error' });
+    expect(await res.json()).toEqual({ error: 'Couldn’t do that, as something went wrong on the server. Try again.' });
 
     const entry = capture.entries().find((e) => e.message === 'http_request_error');
     expect(entry).toBeDefined();
@@ -79,8 +80,13 @@ describe('errorHandler middleware', () => {
   });
 
   it.each([
-    ['an oversized body', JSON.stringify('x'.repeat(2048)), 413, 'Request is too large'],
-    ['a malformed body', '{"unterminated', 400, 'Invalid request'],
+    [
+      'an oversized body',
+      JSON.stringify('x'.repeat(2048)),
+      413,
+      'Couldn’t do that, as it was too much to send at once.',
+    ],
+    ['a malformed body', '{"unterminated', 400, NOT_UNDERSTOOD_MESSAGE],
   ])('passes the client error for %s through, logged as a warning', async (_what, body, status, error) => {
     const res = await fetch(`${baseUrl}/json`, {
       method: 'POST',

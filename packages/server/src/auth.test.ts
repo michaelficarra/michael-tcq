@@ -176,7 +176,7 @@ describe('Auth routes', () => {
     it('returns 400 when authorisation code is missing', async () => {
       const res = await fetch(`${baseUrl}/auth/github/callback`);
       expect(res.status).toBe(400);
-      expect(await res.text()).toBe('Missing authorisation code');
+      expect(await res.text()).toBe('Couldn’t sign you in, as GitHub didn’t say who you are. Go back, and try again.');
     });
 
     it('returns 404 for an unknown / unconfigured provider', async () => {
@@ -308,7 +308,7 @@ describe('Auth routes', () => {
       });
       const { start, callback } = await logIn();
       expect(callback.status).toBe(401);
-      expect(await callback.text()).toBe('Authentication failed');
+      expect(await callback.text()).toBe('Couldn’t sign you in. Go back, and try again.');
       expect(await who(cookieFrom(start))).toBeNull();
     });
   });

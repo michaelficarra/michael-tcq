@@ -951,7 +951,7 @@ test.describe('Agenda tab', () => {
     test('an import that fails says why beside the form, which keeps the URL', async ({ page }) => {
       // The server would fetch the document from GitHub, so this answers in its
       // place. packages/server/src/routes.test.ts covers what it answers.
-      const error = 'Failed to fetch URL: the server responded with status 404';
+      const error = 'Couldn’t read the agenda, as the site answered with status 404. Check the address, and try again.';
       await page.route('**/read-agenda', (route) => route.fulfill({ status: 502, json: { error } }));
       await createMeeting(page);
       await goToAgendaTab(page);

@@ -56,6 +56,7 @@ A dialog has 1 button to leave it by:
   | **Cancel**           | leaving something as it was                                       | Keep, No                 |
 
 - A dialog says what its button does in the present, with the button as the subject: “This removes it from the agenda for everyone.”, not “It will be removed…” or “You’ll remove…”. “You” is for what its reader can do: “You can’t undo it.”
+- When something fails, say what couldn’t be done, then why or what to do next: “Couldn’t move the entry, as the queue just changed. Try again.” It starts with what the reader was trying to do, as they may have pressed several things since. A rule is “You can’t…”, or “Only chairs can…” if it depends on who is asking. This goes for the server’s messages too, as the app shows them as they are.
 - Text speaks to whoever reads it: “You can only raise…”, not “Participants can only raise…”.
 
 ## Checking a change

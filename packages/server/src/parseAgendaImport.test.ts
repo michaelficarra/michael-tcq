@@ -144,10 +144,10 @@ describe('loadAgendaJson', () => {
     const result = loadAgendaJson(`export default [{ type: 'topic', name: 'Item' }];`);
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.error).toMatch(/^Invalid JSON:/);
+    expect(result.error).toMatch(/^Couldn’t read the file as JSON:/);
   });
 
   it('rejects empty source', () => {
-    expect(loadAgendaJson('   ')).toEqual({ ok: false, error: 'File is empty' });
+    expect(loadAgendaJson('   ')).toEqual({ ok: false, error: 'Couldn’t import the file, as it’s empty.' });
   });
 });

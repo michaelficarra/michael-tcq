@@ -51,6 +51,7 @@ import { getHttpCounters } from './httpCounters.js';
 import { getSocketCounters } from './socketCounters.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
 import { RateLimiter, RATE_LIMITS, allowUserRequest } from './rateLimit.js';
+import { ADMINS_ONLY_MESSAGE, NOT_UNDERSTOOD_MESSAGE, SIGNED_OUT_MESSAGE } from './refusals.js';
 import { fetchPublicText, PublicFetchError, type PublicFetchFailure } from './publicFetch.js';
 
 /** The largest agenda document fetched for a URL import. TC39's are up to 17 KB. */
@@ -71,7 +72,10 @@ const IMPORT_FETCH_FAILURE_STATUS: Record<PublicFetchFailure, number> = {
 
 /** Why an import was refused for a meeting at, or about to pass, its size budget. */
 const IMPORT_TOO_BIG_MESSAGE =
-  'This import would take the meeting past its size limit. Delete agenda items or other content to make room.';
+  'Couldn’t import this, as it would take the meeting past its size limit. Delete agenda items or other content first.';
+
+/** Why an agenda of more than `max` bytes is refused. */
+const tooLargeMessage = (max: number) => `Couldn’t import the agenda, as it’s larger than ${max / 1024} KB.`;
 
 /** The error a URL import reports for a failed fetch. */
 function importFetchErrorMessage(err: PublicFetchError): string {
@@ -79,9 +83,9 @@ function importFetchErrorMessage(err: PublicFetchError): string {
     case 'disallowed':
       return err.message;
     case 'too-large':
-      return `Document is too large (limit: ${MAX_IMPORT_DOCUMENT_BYTES / 1024} KB)`;
+      return tooLargeMessage(MAX_IMPORT_DOCUMENT_BYTES);
     default:
-      return `Failed to fetch URL: ${err.message}`;
+      return `Couldn’t read the agenda, as ${err.message}. Check the address, and try again.`;
   }
 }
 
@@ -133,9 +137,7 @@ export function createMeetingRoutes(
     // What is chosen is sent back to be added, and a request can carry little
     // more than the largest file. A document at a URL can be larger.
     if (utf8ByteLength(JSON.stringify(entries)) > MAX_AGENDA_FILE_BYTES) {
-      res.status(413).json({
-        error: `The agenda in the document is too large (limit: ${MAX_AGENDA_FILE_BYTES / 1024} KB)`,
-      });
+      res.status(413).json({ error: tooLargeMessage(MAX_AGENDA_FILE_BYTES) });
       return false;
     }
     return true;
@@ -175,7 +177,7 @@ export function createMeetingRoutes(
     }
     if (!meetingManager.isChair(meetingId, user) && !user.isAdmin) {
       res.status(403).json({
-        error: 'Only chairs can import an agenda',
+        error: 'Only chairs can import an agenda.',
         user: userKey(user),
         chairs: meeting.chairIds,
       });
@@ -217,7 +219,7 @@ export function createMeetingRoutes(
   router.get('/me', (req, res) => {
     const user = req.session.user;
     if (!user) {
-      res.status(401).json({ error: 'Not authenticated' });
+      res.status(401).json({ error: SIGNED_OUT_MESSAGE });
       return;
     }
     // toClientUser strips the OAuth access token (server-only) before serialising.
@@ -235,7 +237,7 @@ export function createMeetingRoutes(
 
     const parsed = SwitchUserBodySchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? NOT_UNDERSTOOD_MESSAGE });
       return;
     }
     const { username } = parsed.data;
@@ -265,7 +267,7 @@ export function createMeetingRoutes(
   router.get('/users/autocomplete', async (req, res) => {
     const user = req.session.user;
     if (!user) {
-      res.status(401).json({ error: 'Not authenticated' });
+      res.status(401).json({ error: SIGNED_OUT_MESSAGE });
       return;
     }
 
@@ -300,13 +302,13 @@ export function createMeetingRoutes(
   router.post('/meetings', async (req, res) => {
     const user = req.session.user;
     if (!user) {
-      res.status(401).json({ error: 'Not authenticated' });
+      res.status(401).json({ error: SIGNED_OUT_MESSAGE });
       return;
     }
 
     const parsed = CreateMeetingBodySchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? NOT_UNDERSTOOD_MESSAGE });
       return;
     }
 
@@ -326,7 +328,7 @@ export function createMeetingRoutes(
     const chairs = await resolveSelections(user, undefined, parsed.data.chairs);
 
     if (chairs.length === 0) {
-      res.status(400).json({ error: 'At least one valid chair is required' });
+      res.status(400).json({ error: 'Couldn’t create the meeting, as it needs at least 1 chair.' });
       return;
     }
 
@@ -352,7 +354,7 @@ export function createMeetingRoutes(
   router.get('/my-meetings', (req, res) => {
     const user = req.session.user;
     if (!user) {
-      res.status(401).json({ error: 'Not authenticated' });
+      res.status(401).json({ error: SIGNED_OUT_MESSAGE });
       return;
     }
 
@@ -436,7 +438,7 @@ export function createMeetingRoutes(
   router.post('/meetings/:id/read-agenda', async (req, res) => {
     const user = req.session.user;
     if (!user) {
-      res.status(401).json({ error: 'Not authenticated' });
+      res.status(401).json({ error: SIGNED_OUT_MESSAGE });
       return;
     }
 
@@ -445,7 +447,7 @@ export function createMeetingRoutes(
 
     const bodyParse = ReadAgendaBodySchema.safeParse(req.body);
     if (!bodyParse.success) {
-      res.status(400).json({ error: bodyParse.error.issues[0]?.message ?? 'Invalid request' });
+      res.status(400).json({ error: bodyParse.error.issues[0]?.message ?? NOT_UNDERSTOOD_MESSAGE });
       return;
     }
     let url = bodyParse.data.url;
@@ -464,11 +466,11 @@ export function createMeetingRoutes(
     try {
       parsed = new URL(url);
     } catch {
-      res.status(400).json({ error: 'Invalid URL' });
+      res.status(400).json({ error: 'Couldn’t read that address. Check it, and try again.' });
       return;
     }
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      res.status(400).json({ error: 'URL must use HTTP or HTTPS' });
+      res.status(400).json({ error: 'You can only import from an address that starts with https:// or http://.' });
       return;
     }
 
@@ -500,7 +502,7 @@ export function createMeetingRoutes(
       return;
     }
     if (items.length === 0) {
-      res.status(422).json({ error: 'No agenda items found in the document' });
+      res.status(422).json({ error: 'Couldn’t find any agenda items at that address.' });
       return;
     }
 
@@ -512,7 +514,7 @@ export function createMeetingRoutes(
   router.post('/meetings/:id/read-agenda-file', (req, res) => {
     const user = req.session.user;
     if (!user) {
-      res.status(401).json({ error: 'Not authenticated' });
+      res.status(401).json({ error: SIGNED_OUT_MESSAGE });
       return;
     }
 
@@ -520,7 +522,7 @@ export function createMeetingRoutes(
 
     const bodyParse = ReadAgendaFileBodySchema.safeParse(req.body);
     if (!bodyParse.success) {
-      res.status(400).json({ error: bodyParse.error.issues[0]?.message ?? 'Invalid request' });
+      res.status(400).json({ error: bodyParse.error.issues[0]?.message ?? NOT_UNDERSTOOD_MESSAGE });
       return;
     }
 
@@ -539,7 +541,7 @@ export function createMeetingRoutes(
   router.post('/meetings/:id/import-agenda', async (req, res) => {
     const user = req.session.user;
     if (!user) {
-      res.status(401).json({ error: 'Not authenticated' });
+      res.status(401).json({ error: SIGNED_OUT_MESSAGE });
       return;
     }
 
@@ -549,7 +551,7 @@ export function createMeetingRoutes(
 
     const bodyParse = ImportAgendaBodySchema.safeParse(req.body);
     if (!bodyParse.success) {
-      res.status(400).json({ error: bodyParse.error.issues[0]?.message ?? 'Invalid request' });
+      res.status(400).json({ error: bodyParse.error.issues[0]?.message ?? NOT_UNDERSTOOD_MESSAGE });
       return;
     }
 
@@ -582,7 +584,7 @@ export function createMeetingRoutes(
   router.get('/admin/meetings', (req, res) => {
     const user = req.session.user;
     if (!user || !user.isAdmin) {
-      res.status(403).json({ error: 'Admin access required' });
+      res.status(403).json({ error: ADMINS_ONLY_MESSAGE });
       return;
     }
 
@@ -634,7 +636,7 @@ export function createMeetingRoutes(
   router.get('/admin/diagnostics', (req, res) => {
     const user = req.session.user;
     if (!user || !user.isAdmin) {
-      res.status(403).json({ error: 'Admin access required' });
+      res.status(403).json({ error: ADMINS_ONLY_MESSAGE });
       return;
     }
 
@@ -710,7 +712,7 @@ export function createMeetingRoutes(
   router.delete('/admin/meetings/:id', async (req, res) => {
     const user = req.session.user;
     if (!user || !user.isAdmin) {
-      res.status(403).json({ error: 'Admin access required' });
+      res.status(403).json({ error: ADMINS_ONLY_MESSAGE });
       return;
     }
 
@@ -741,7 +743,7 @@ export function createMeetingRoutes(
   router.get('/admin/premium-users', async (req, res) => {
     const user = req.session.user;
     if (!user || !user.isAdmin) {
-      res.status(403).json({ error: 'Admin access required' });
+      res.status(403).json({ error: ADMINS_ONLY_MESSAGE });
       return;
     }
     // Should the list be unreadable, answer with an error, not an empty list.
@@ -753,12 +755,12 @@ export function createMeetingRoutes(
   router.post('/admin/premium-users', async (req, res) => {
     const user = req.session.user;
     if (!user || !user.isAdmin) {
-      res.status(403).json({ error: 'Admin access required' });
+      res.status(403).json({ error: ADMINS_ONLY_MESSAGE });
       return;
     }
     const parsed = PremiumUserBodySchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? NOT_UNDERSTOOD_MESSAGE });
       return;
     }
     // `addPremiumUsername` returns the canonical form when a new row was
@@ -775,7 +777,7 @@ export function createMeetingRoutes(
   router.delete('/admin/premium-users/:username', async (req, res) => {
     const user = req.session.user;
     if (!user || !user.isAdmin) {
-      res.status(403).json({ error: 'Admin access required' });
+      res.status(403).json({ error: ADMINS_ONLY_MESSAGE });
       return;
     }
     // Validate the path param through the same schema so an admin can't
@@ -783,7 +785,7 @@ export function createMeetingRoutes(
     // Express's param parsing.
     const parsed = PremiumUserBodySchema.safeParse({ username: req.params.username });
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid username' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? NOT_UNDERSTOOD_MESSAGE });
       return;
     }
     // `removePremiumUsername` returns the canonical reference that was
@@ -800,7 +802,7 @@ export function createMeetingRoutes(
   router.post('/admin/meetings/:id/restore', async (req, res) => {
     const user = req.session.user;
     if (!user || !user.isAdmin) {
-      res.status(403).json({ error: 'Admin access required' });
+      res.status(403).json({ error: ADMINS_ONLY_MESSAGE });
       return;
     }
 

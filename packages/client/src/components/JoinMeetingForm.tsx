@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { MEETING_NOT_FOUND_ERROR } from '@tcq/shared';
 import { useToast } from '../contexts/ToastContext.js';
 import { fieldSize, inputValidation, textField } from './ui/inputStyles.js';
 import { meetingIdFromInput } from '../lib/meetingLink.js';
@@ -13,11 +12,13 @@ interface JoinMeetingFormProps {
 }
 
 /**
- * What to say when a meeting couldn't be looked up: why, if the server turned
- * the lookup down, as when too many have been made.
+ * What to say when a meeting couldn't be looked up: that there is none, which
+ * only a 404 says, or why the server turned the lookup down, as when too many
+ * have been made.
  */
 async function lookupError(res: Response | null): Promise<string> {
-  const fallback = 'Failed to look up the meeting';
+  const fallback = 'Couldn’t look up the meeting. Try again.';
+  if (res?.status === 404) return 'Couldn’t find that meeting. Check its link or ID for a typing mistake.';
   if (res?.status !== 429) return fallback;
   const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
   return typeof body?.error === 'string' ? body.error : fallback;
@@ -41,8 +42,7 @@ export function JoinMeetingForm({ initialInput = '' }: JoinMeetingFormProps) {
     // meeting IDs quickly.
     const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}/preview`).catch(() => null);
     if (!res?.ok) {
-      // Anything but a 404 says nothing about whether the meeting exists.
-      showToast({ message: res?.status === 404 ? MEETING_NOT_FOUND_ERROR : await lookupError(res) });
+      showToast({ message: await lookupError(res) });
       return;
     }
 

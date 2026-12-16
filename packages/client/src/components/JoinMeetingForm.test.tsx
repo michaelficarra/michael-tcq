@@ -51,7 +51,9 @@ describe('JoinMeetingForm', () => {
   it('says that there is no such meeting only when the server says so', async () => {
     mockFetch.mockResolvedValueOnce({ ok: false, status: 404 });
     join();
-    expect(await screen.findByText('Meeting not found')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Couldn’t find that meeting. Check its link or ID for a typing mistake.'),
+    ).toBeInTheDocument();
   });
 
   it('passes on why the server turned the lookup down', async () => {
@@ -70,8 +72,10 @@ describe('JoinMeetingForm', () => {
   ])('says that it couldn’t find out when %s, keeping the ID to try again with', async (_, fail) => {
     fail();
     join();
-    expect(await screen.findByText('Failed to look up the meeting')).toBeInTheDocument();
-    expect(screen.queryByText('Meeting not found')).not.toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t look up the meeting. Try again.')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Couldn’t find that meeting. Check its link or ID for a typing mistake.'),
+    ).not.toBeInTheDocument();
     expect(screen.getByLabelText('Meeting link or ID')).toHaveValue('calm-wave-fox');
   });
 });

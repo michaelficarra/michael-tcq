@@ -14,7 +14,7 @@ export type AnsweredEvent = {
 const ANSWER_TIMEOUT_MS = 30_000;
 
 const NO_ANSWER_MESSAGE =
-  'The server didn’t answer, so this may not have gone through. Check whether it did before trying again.';
+  'The server didn’t answer, so this may not have gone through. Check whether it did before you try again.';
 
 /**
  * Send the server a message, and call `onAnswer` with its answer. If none

@@ -91,7 +91,7 @@ export function useCopyConfirmation(placement: MenuSide = 'above'): {
           : 'border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300'
       }`}
     >
-      <span aria-hidden="true">{copied ? '✓' : '⚠'}</span> {copied ? 'Copied' : 'Copy failed'}
+      <span aria-hidden="true">{copied ? '✓' : '⚠'}</span> {copied ? 'Copied' : 'Couldn’t copy'}
     </div>
   ) : null;
 

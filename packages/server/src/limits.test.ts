@@ -334,7 +334,7 @@ describe('text length limits', () => {
     const wide = 'é'.repeat(MAX_AGENDA_FILE_BYTES / 2 + 1);
     const over = ReadAgendaFileBodySchema.safeParse({ source: wide });
     expect(over.success).toBe(false);
-    expect(over.error?.issues[0]?.message).toBe('Agenda file is too large (limit: 64 KB)');
+    expect(over.error?.issues[0]?.message).toBe('Couldn’t import the agenda, as it’s larger than 64 KB.');
   });
 });
 

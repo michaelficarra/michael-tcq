@@ -76,6 +76,7 @@ import { info, warning, error as logError, serialiseError, formatLatency } from 
 import { denormalisePayload, attributionFields, truncateForLog } from './socketLogger.js';
 import { recordStateResync } from './socketCounters.js';
 import { RateLimiter, RATE_LIMITS, formatRetryAfter, type RateLimitResult } from './rateLimit.js';
+import { NOT_UNDERSTOOD_MESSAGE } from './refusals.js';
 
 /**
  * The most Socket.IO connections one user may hold open at once, across all
@@ -89,7 +90,7 @@ function requestedMeetingId(sent: unknown): string | undefined {
 }
 
 /** Why an agenda item or session wasn't added: another chair deleted the entry it was to follow. */
-const ADDED_AFTER_MISSING_MESSAGE = 'The agenda entry to add after no longer exists';
+const ADDED_AFTER_MISSING_MESSAGE = 'Couldn’t add this, as another chair just deleted the entry above it. Try again.';
 
 /**
  * Events that add content to a meeting, and so are refused once it is over
@@ -131,10 +132,10 @@ const SOCKET_IO_EVENTS: ReadonlySet<string> = new Set([
 ]);
 
 /** The answer to a message from a socket that is in no meeting, or whose meeting has gone. */
-const NOT_IN_MEETING_MESSAGE = 'You are not in a meeting';
+const NOT_IN_MEETING_MESSAGE = 'Couldn’t do that, as you’re not in the meeting. Reload the page, and try again.';
 
 /** The answer to a message about a point of order that a chair has dealt with, or its raiser has withdrawn. */
-const POINT_OF_ORDER_GONE_MESSAGE = 'That point of order is no longer up';
+const POINT_OF_ORDER_GONE_MESSAGE = 'Couldn’t do that, as the point of order is no longer up.';
 
 /**
  * Whether an inbound event adds content to the meeting. Advancing the agenda
@@ -192,7 +193,7 @@ function answerTo(socket: TypedSocket, ack: Ack | undefined) {
 function parsePayload<T>(schema: ZodType<T>, payload: unknown, refuse: (message: string) => void): T | null {
   const result = schema.safeParse(payload);
   if (!result.success) {
-    refuse(result.error.issues[0]?.message ?? 'Invalid payload');
+    refuse(result.error.issues[0]?.message ?? NOT_UNDERSTOOD_MESSAGE);
     return null;
   }
   return result.data;
@@ -748,7 +749,7 @@ export function registerSocketHandlers(
       const result = consumeLimit(eventLimiter, userKey(user), event, eventCost(args));
       if (!result.allowed) {
         refuse(
-          `You're making changes too quickly. Try again in ${formatRetryAfter(result.retryAfterMs)}.`,
+          `You’re making changes too quickly. Try again in ${formatRetryAfter(result.retryAfterMs)}.`,
           result.firstRejection,
         );
         return;
@@ -856,7 +857,7 @@ export function registerSocketHandlers(
 
       if (!meetingManager.isLogLoaded(meetingId)) {
         // The client tries again a little later.
-        socket.emit('error', 'The server couldn’t load this meeting. Trying again…');
+        socket.emit('error', 'Couldn’t load this meeting. Trying again…');
         socket.disconnect(true);
         return;
       }
@@ -924,7 +925,7 @@ export function registerSocketHandlers(
      */
     const requireChair = (meetingId: string, action: string, refuse: (message: string) => void): boolean => {
       if (meetingManager.isChair(meetingId, user)) return true;
-      refuse(`Only chairs can ${action}`);
+      refuse(`Only chairs can ${action}.`);
       return false;
     };
 
@@ -959,7 +960,7 @@ export function registerSocketHandlers(
      */
     const mayChangeChairs = (meetingId: string): boolean => {
       if (user.isAdmin || meetingManager.isChair(meetingId, user)) return true;
-      sendError('Only chairs or admins can change the chairs');
+      sendError('Only chairs or admins can change the chairs.');
       return false;
     };
 
@@ -994,7 +995,7 @@ export function registerSocketHandlers(
 
       const added = await resolveOneSelection(user, meetingManager.get(meetingId), parsed.user);
       if (!added) {
-        sendError('No such user was found');
+        sendError('Couldn’t find that user. Check the name, and try again.');
         return;
       }
       // The sender may have stopped being a chair during the lookup.
@@ -1019,7 +1020,7 @@ export function registerSocketHandlers(
       if (!parsed) return;
       const key = userKey(parsed);
       if (!user.isAdmin && key === userKey(user)) {
-        sendError('You cannot remove yourself as a chair');
+        sendError('You can’t remove yourself as a chair.');
         return;
       }
       const meeting = meetingManager.get(joinedMeetingId);
@@ -1128,7 +1129,7 @@ export function registerSocketHandlers(
 
       const edited = meetingManager.editAgendaItem(meetingId, parsed.id, updates);
       if (!edited) {
-        refuse('Agenda item not found');
+        refuse('Couldn’t save this, as another chair just deleted the item.');
         return;
       }
 
@@ -1175,8 +1176,8 @@ export function registerSocketHandlers(
       if (!item) {
         refuse(
           id === meeting.current.agendaItemId
-            ? 'This is now the current item, so its queue is on the Queue tab'
-            : 'That agenda item is no longer on the agenda',
+            ? 'Couldn’t save this, as the item just started. Its queue is on the Queue tab.'
+            : 'Couldn’t save this, as another chair just deleted the item.',
         );
         return;
       }
@@ -1200,13 +1201,13 @@ export function registerSocketHandlers(
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
       if (meeting.current.agendaItemId === parsed.id) {
-        socket.emit('error', 'Cannot delete the current agenda item');
+        socket.emit('error', 'You can’t delete the current agenda item.');
         return;
       }
 
       const deleted = meetingManager.deleteAgendaItem(meetingId, parsed.id);
       if (!deleted) {
-        socket.emit('error', 'Agenda item not found');
+        socket.emit('error', 'Couldn’t delete the item, as another chair already has.');
         return;
       }
 
@@ -1229,13 +1230,13 @@ export function registerSocketHandlers(
       if (!meeting) return;
       const { currentAgendaItemId } = parsed;
       if (currentAgendaItemId !== undefined && currentAgendaItemId !== (meeting.current.agendaItemId ?? null)) {
-        refuseMove('The meeting has moved on — the entry was not moved');
+        refuseMove('Couldn’t move that, as the meeting just moved on. Try again.');
         return;
       }
 
       const reordered = meetingManager.reorderAgendaItem(meetingId, parsed.id, parsed.afterId);
       if (!reordered) {
-        refuseMove('The agenda has changed — the entry was not moved');
+        refuseMove('Couldn’t move that, as the agenda just changed. Try again.');
         return;
       }
 
@@ -1323,7 +1324,7 @@ export function registerSocketHandlers(
 
       const edited = meetingManager.editSession(meetingId, parsed.id, updates);
       if (!edited) {
-        refuse('Session not found');
+        refuse('Couldn’t save this, as another chair just deleted the session.');
         return;
       }
 
@@ -1346,7 +1347,7 @@ export function registerSocketHandlers(
 
       const deleted = meetingManager.deleteSession(meetingId, parsed.id);
       if (!deleted) {
-        socket.emit('error', 'Session not found');
+        socket.emit('error', 'Couldn’t delete the session, as another chair already has.');
         return;
       }
 
@@ -1401,8 +1402,8 @@ export function registerSocketHandlers(
           parsed.currentTopicSpeakerId === undefined || currentSpeakerId !== claimedSpeakerId;
         if (noActiveTopic || preconditionMismatch) {
           const message = noActiveTopic
-            ? 'No topic is currently active - you can not reply'
-            : 'Topic has changed — your reply was not added';
+            ? 'You can’t reply until a topic starts.'
+            : 'Couldn’t add your reply, as the topic just changed. Try again.';
           refuse(message);
           return;
         }
@@ -1429,13 +1430,13 @@ export function registerSocketHandlers(
         // Non-pending adds without a topic are invalid (the schema lets it
         // through because pending omits it). Surface a clear error rather
         // than persisting an empty topic.
-        refuse('Topic is required');
+        refuse('Couldn’t add your entry without a topic. Write one, and try again.');
         return;
       }
 
       const entry = meetingManager.addQueueEntry(joinedMeetingId, parsed.type, topic, user, isPendingAdd);
       if (!entry) {
-        refuse('Failed to add queue entry');
+        refuse('Couldn’t add your entry. Try again.');
         return;
       }
 
@@ -1528,14 +1529,14 @@ export function registerSocketHandlers(
       // A turn keeps the type it was called as, which has already decided
       // what it did to the discussion.
       if (!meeting || !entry || (called && parsed.type !== undefined)) {
-        refuse('Queue entry not found');
+        refuse('Couldn’t save this, as the entry is no longer in the queue.');
         return;
       }
 
       const isOwner = entry.userId === userKey(user);
       const isChairUser = meetingManager.isChair(joinedMeetingId, user);
       if (!isOwner && !isChairUser) {
-        refuse('You can only edit your own queue entries');
+        refuse('You can only edit your own queue entries.');
         return;
       }
 
@@ -1550,7 +1551,7 @@ export function registerSocketHandlers(
       if (parsed.topic !== undefined) updates.topic = parsed.topic;
       if (parsed.type !== undefined) {
         if (!isChairUser) {
-          refuse('Only chairs can change entry types');
+          refuse('Only chairs can change an entry’s type.');
           return;
         }
         updates.type = parsed.type;
@@ -1559,7 +1560,7 @@ export function registerSocketHandlers(
       const indexBefore = meeting.queue.orderedIds.indexOf(parsed.id);
       const edited = meetingManager.editQueueEntry(joinedMeetingId, parsed.id, updates);
       if (!edited) {
-        refuse('Queue entry not found');
+        refuse('Couldn’t save this, as the entry is no longer in the queue.');
         return;
       }
 
@@ -1593,15 +1594,15 @@ export function registerSocketHandlers(
 
       const entry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
       if (!entry) {
-        socket.emit('error', 'Queue entry not found');
+        socket.emit('error', 'Couldn’t do that, as the entry is no longer in the queue.');
         return;
       }
       if (!entry.eom) {
-        socket.emit('error', "Only EOM entries can be +1'd");
+        socket.emit('error', 'You can only +1 an EOM entry.');
         return;
       }
       if (entry.userId === userKey(user)) {
-        socket.emit('error', "You can't +1 your own queue entry");
+        socket.emit('error', 'You can’t +1 your own queue entry.');
         return;
       }
       if (parsed.supported) {
@@ -1632,14 +1633,14 @@ export function registerSocketHandlers(
       // Check permissions: user can remove their own entry, chairs can remove any
       const entry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
       if (!entry) {
-        socket.emit('error', 'Queue entry not found');
+        socket.emit('error', 'Couldn’t delete the entry, as it’s no longer in the queue.');
         return;
       }
 
       const isOwner = entry.userId === userKey(user);
       const isChairUser = meetingManager.isChair(joinedMeetingId, user);
       if (!isOwner && !isChairUser) {
-        socket.emit('error', 'You can only remove your own queue entries');
+        socket.emit('error', 'You can only delete your own queue entries.');
         return;
       }
 
@@ -1662,7 +1663,7 @@ export function registerSocketHandlers(
       const author = meetingManager.unwrittenBy(meeting.id, parsed.id);
       if (author === null) return;
       if (author !== userKey(user)) {
-        sendError('You can only give up on your own queue entries');
+        sendError('You can only cancel your own queue entries.');
         return;
       }
       const outcome = meetingManager.abandonEntry(meeting.id, parsed.id);
@@ -1826,7 +1827,7 @@ export function registerSocketHandlers(
       }
       const limit = consumeLimit(pointOfOrderLimiter, `${joinedMeetingId} ${userKey(user)}`, 'pointOfOrder:raise');
       if (!limit.allowed) {
-        refuse(`You're raising points of order too often. Try again in ${formatRetryAfter(limit.retryAfterMs)}.`);
+        refuse(`You’re raising points of order too often. Try again in ${formatRetryAfter(limit.retryAfterMs)}.`);
         return;
       }
 
@@ -1860,14 +1861,14 @@ export function registerSocketHandlers(
         return;
       }
       if (existing.userId !== userKey(user)) {
-        refuse('You can only edit your own point of order');
+        refuse('You can only edit your own point of order.');
         return;
       }
       // Writing its reason for the first time is part of raising it, which was counted.
       if (!existing.pending) {
         const limit = consumeLimit(pointOfOrderEditLimiter, `${joinedMeetingId} ${userKey(user)}`, 'pointOfOrder:edit');
         if (!limit.allowed) {
-          refuse(`You're editing your point of order too often. Try again in ${formatRetryAfter(limit.retryAfterMs)}.`);
+          refuse(`You’re editing your point of order too often. Try again in ${formatRetryAfter(limit.retryAfterMs)}.`);
           return;
         }
       }
@@ -1897,11 +1898,11 @@ export function registerSocketHandlers(
         return;
       }
       if (point.userId === userKey(user)) {
-        sendError("You can't +1 your own point of order");
+        sendError('You can’t +1 your own point of order.');
         return;
       }
       if (point.pending) {
-        sendError('That point of order is still being written');
+        sendError('You can’t +1 a point of order until it’s written.');
         return;
       }
       if (parsed.supported) {
@@ -1934,7 +1935,7 @@ export function registerSocketHandlers(
       const point = meetingManager.getPointOfOrder(joinedMeetingId, parsed.id);
       if (!point) return;
       if (point.userId !== userKey(user) && !meetingManager.isChair(joinedMeetingId, user)) {
-        sendError("Only chairs can take down someone else's point of order");
+        sendError('Only chairs can take down somebody else’s point of order.');
         return;
       }
 
@@ -1957,7 +1958,7 @@ export function registerSocketHandlers(
       const point = meetingManager.getPointOfOrder(joinedMeetingId, parsed.id);
       if (!point?.pending) return;
       if (point.userId !== userKey(user)) {
-        sendError('You can only give up on your own point of order');
+        sendError('You can only cancel your own point of order.');
         return;
       }
 
@@ -1986,7 +1987,7 @@ export function registerSocketHandlers(
         return;
       }
       if (meeting.poll) {
-        refuse('A poll is already running — close it before creating another');
+        refuse('Couldn’t create the poll, as another is running. Close that one first.');
         return;
       }
 
@@ -2029,7 +2030,7 @@ export function registerSocketHandlers(
 
       const poll = meetingManager.get(joinedMeetingId)?.poll;
       if (!poll?.options.some((option) => option.id === parsed.optionId)) {
-        socket.emit('error', 'Poll is not active or option is invalid');
+        socket.emit('error', 'Couldn’t count your vote, as the poll has closed.');
         return;
       }
       // If the choice was already as asked, there's nothing to send.
@@ -2106,11 +2107,11 @@ export function registerSocketHandlers(
 
       const request = meetingManager.getPollRequest(meetingId, parsed.id);
       if (!request) {
-        refuse('That poll request is no longer pending');
+        refuse('Couldn’t create the poll, as the request has been withdrawn or dismissed.');
         return;
       }
       if (meeting.poll) {
-        refuse('A poll is already running — close it before approving another');
+        refuse('Couldn’t approve the request, as a poll is running. Close that one first.');
         return;
       }
 
@@ -2144,13 +2145,13 @@ export function registerSocketHandlers(
 
       const request = meetingManager.getPollRequest(joinedMeetingId, parsed.id);
       if (!request) {
-        socket.emit('error', 'That poll request is no longer pending');
+        socket.emit('error', 'Couldn’t do that, as the request has already gone.');
         return;
       }
 
       const isOwn = request.requesterId === userKey(user);
       if (!isOwn && !meetingManager.isChair(joinedMeetingId, user)) {
-        socket.emit('error', 'Only chairs can dismiss a poll request');
+        socket.emit('error', 'Only chairs can dismiss a poll request.');
         return;
       }
 
@@ -2181,14 +2182,14 @@ export function registerSocketHandlers(
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
       if (parsed.currentAgendaItemId !== (meeting.current.agendaItemId ?? null)) {
-        refuse('Another chair already advanced the agenda');
+        refuse('Couldn’t advance the agenda, as another chair just did.');
         return;
       }
       // A concluded meeting has no current item, just as one yet to start, so
       // the precondition can't tell a chair who still sees the latter.
       if (meetingConcluded(meeting.current)) {
         socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
-        refuse('This meeting has concluded');
+        refuse('Couldn’t start the meeting, as it has already concluded.');
         return;
       }
 
@@ -2196,7 +2197,7 @@ export function registerSocketHandlers(
       const { conclusion, continuation: asked, nextItemId } = parsed;
       const result = meetingManager.nextAgendaItem(meetingId, chairId, conclusion, asked, nextItemId);
       if (result.kind === 'none' || result.kind === 'refused') {
-        refuse(result.kind === 'none' ? 'No more agenda items' : result.error);
+        refuse(result.kind === 'none' ? 'Couldn’t start the meeting, as its agenda is empty.' : result.error);
         return;
       }
       const { finished, continuation, logged } = result;
@@ -2241,7 +2242,7 @@ export function registerSocketHandlers(
       if (!parsed) return;
 
       if (!meetingManager.mayEditConclusion(meeting.id, parsed.finishedId, user)) {
-        refuse('Only chairs or the item’s presenters can edit its conclusion');
+        refuse('Only chairs or the item’s presenters can edit its conclusion.');
         return;
       }
 

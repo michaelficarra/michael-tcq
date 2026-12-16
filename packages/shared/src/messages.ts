@@ -358,7 +358,7 @@ const optionalMarkdownString = (field: string, max: number) =>
   z
     .string()
     .trim()
-    .min(1, `${field} cannot be empty`)
+    .min(1, `${field} can’t be empty`)
     .max(max, tooLongMessage(field, max))
     .transform(cleaned(field, cleanInlineMarkdown))
     .optional();
@@ -990,7 +990,7 @@ export const ReadAgendaFileBodySchema = z.object({
     .trim()
     .min(1, 'Agenda file source is required')
     .refine((source) => utf8ByteLength(source) <= MAX_AGENDA_FILE_BYTES, {
-      message: `Agenda file is too large (limit: ${MAX_AGENDA_FILE_BYTES / 1024} KB)`,
+      message: `Couldn’t import the agenda, as it’s larger than ${MAX_AGENDA_FILE_BYTES / 1024} KB.`,
     }),
 });
 export type ReadAgendaFileBody = z.infer<typeof ReadAgendaFileBodySchema>;
@@ -1030,14 +1030,16 @@ const userRef = z
     const colon = ref.indexOf(':');
     if (colon === -1) {
       if (ref.length > 39 || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(ref)) {
-        ctx.addIssue({ code: 'custom', message: 'Invalid GitHub username' });
+        ctx.addIssue({ code: 'custom', message: 'That isn’t a GitHub username' });
       }
       return;
     }
     const provider = ref.slice(0, colon);
     const rest = ref.slice(colon + 1);
-    if (!/^[a-z][a-z0-9-]*$/.test(provider)) ctx.addIssue({ code: 'custom', message: 'Invalid provider' });
-    if (rest.length === 0 || /\s/.test(rest)) ctx.addIssue({ code: 'custom', message: 'Invalid account id' });
+    if (!/^[a-z][a-z0-9-]*$/.test(provider))
+      ctx.addIssue({ code: 'custom', message: `“${provider}” isn’t the name of a provider` });
+    if (rest.length === 0 || /\s/.test(rest))
+      ctx.addIssue({ code: 'custom', message: `“${rest}” isn’t an account ID` });
   })
   .transform((raw) => canonicalUserRef(raw) as string);
 

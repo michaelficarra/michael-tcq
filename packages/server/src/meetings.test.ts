@@ -1135,7 +1135,10 @@ describe('MeetingManager', () => {
       edit(first, 'Freeze in July');
       const correction = manager.getLog(meeting.id).at(-1)!;
       const log = [...manager.getLog(meeting.id)];
-      expect(edit(first, 'Freeze in August')).toEqual({ ok: false, error: expect.stringMatching(/just been changed/) });
+      expect(edit(first, 'Freeze in August')).toEqual({
+        ok: false,
+        error: expect.stringMatching(/just changed the conclusion/),
+      });
       expect(manager.getLog(meeting.id)).toEqual(log);
       expect(conclusions()[0]).toBe('Freeze in July');
 
@@ -2846,7 +2849,7 @@ describe('MeetingManager', () => {
       manager.reorderAgendaItem(meeting.id, c.id, null);
       expect(manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: c.id })).toEqual({
         kind: 'refused',
-        error: expect.stringContaining('agenda has just changed'),
+        error: expect.stringContaining('agenda just changed'),
       });
       expect(meeting.current.agendaItemId).toBe(a.id);
 
@@ -2861,7 +2864,7 @@ describe('MeetingManager', () => {
         expect(meeting).toEqual(before);
         return result;
       };
-      expect(refused('gone')).toEqual({ kind: 'refused', error: expect.stringContaining('agenda has just changed') });
+      expect(refused('gone')).toEqual({ kind: 'refused', error: expect.stringContaining('agenda just changed') });
 
       while (meeting.agenda.length < MAX_AGENDA_ENTRIES) manager.addSession(meeting.id, 'Another', 10);
       expect(refused(b.id)).toEqual({
@@ -2924,7 +2927,7 @@ describe('MeetingManager', () => {
         const before = structuredClone(meeting);
         const result = manager.nextAgendaItem(meeting.id, CHAIR, 'Agreed', continuation, nextItemId);
         expect(meeting).toEqual(before);
-        expect(result).toEqual({ kind: 'refused', error: expect.stringContaining('agenda has just changed') });
+        expect(result).toEqual({ kind: 'refused', error: expect.stringContaining('agenda just changed') });
       };
       // One that has finished, the current one, a session, and one since deleted.
       for (const id of [a.id, b.id, afternoon.id, 'gone']) refused(id);

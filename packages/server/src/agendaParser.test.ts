@@ -17,7 +17,7 @@ describe('parseAgendaInWorker', () => {
     const ticking = setInterval(() => ticks++, 10);
     try {
       await expect(parseAgendaInWorker(SLOW, { timeLimitMs: 1000 })).rejects.toEqual(
-        new AgendaParseError('The document took too long to read'),
+        new AgendaParseError('Couldn’t read the agenda, as it took too long.'),
       );
     } finally {
       clearInterval(ticking);
@@ -28,7 +28,7 @@ describe('parseAgendaInWorker', () => {
 
   it('refuses a document that the parser fails on', async () => {
     await expect(parseAgendaInWorker('>'.repeat(20_000))).rejects.toEqual(
-      new AgendaParseError('The document could not be read as an agenda'),
+      new AgendaParseError('Couldn’t read that as an agenda.'),
     );
   });
 

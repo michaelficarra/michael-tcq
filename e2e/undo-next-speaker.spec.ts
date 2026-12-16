@@ -86,7 +86,7 @@ test.describe('Undoing Next Speaker', () => {
     // Presses in quick succession count as one, so try until one is heard.
     await expect(async () => {
       await press(page, 'u');
-      await expect(page.getByRole('alert')).toHaveText(/Nothing to undo/, { timeout: 500 });
+      await expect(page.getByRole('alert')).toHaveText(/There’s nothing to undo/, { timeout: 500 });
     }).toPass();
     await expect(speaking(page)).toContainText('Current topic');
   });
@@ -98,7 +98,7 @@ test.describe('Undoing Next Speaker', () => {
     await expect(undoToast(page)).toHaveCount(0);
 
     await press(page, 'u');
-    await expect(page.getByRole('alert')).toContainText('Nothing to undo');
+    await expect(page.getByRole('alert')).toContainText('There’s nothing to undo.');
   });
 
   test('names whose turn ended when there was nobody to call', async ({ page }) => {

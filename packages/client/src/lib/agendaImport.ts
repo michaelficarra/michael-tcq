@@ -105,7 +105,7 @@ export async function requestImport<T>(
       signal,
     });
     const answer = await res.json();
-    return res.ok ? { answer } : { error: answer.error || 'Import failed' };
+    return res.ok ? { answer } : { error: answer.error || 'Couldn’t import the agenda. Try again.' };
   } catch {
     return { error: noAnswer };
   }

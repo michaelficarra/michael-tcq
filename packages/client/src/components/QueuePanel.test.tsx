@@ -2821,7 +2821,7 @@ describe('QueuePanel limits', () => {
 
     expect(emit.mock.calls[0][1].entries.map((e: { topic: string }) => e.topic)).toEqual(['One', 'Two']);
     expect(
-      screen.getByText('The queue only has room for 2 more entries, so the last 2 were not restored.'),
+      screen.getByText('The queue only has room for 2 more entries, so the last 2 weren’t restored.'),
     ).toBeInTheDocument();
   });
 
@@ -2833,7 +2833,7 @@ describe('QueuePanel limits', () => {
     restore(Array.from({ length: Math.ceil(MAX_SENT_MESSAGE_BYTES / line.length) }, () => line).join('\n'));
 
     expect(emit).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('There is too much to restore at once');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t restore this much at once.');
   });
 
   it('caps the topic when editing an entry and the conclusion when advancing', () => {

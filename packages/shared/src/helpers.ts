@@ -146,7 +146,7 @@ export function indexAfterTypeChange(types: readonly QueueEntryType[], index: nu
  * The refusal of a move that the queue has no place for. The client offers no
  * such move, so the queue must have changed since it was offered.
  */
-export const QUEUE_CHANGED_REASON = 'The queue has changed — the entry was not moved';
+export const QUEUE_CHANGED_REASON = 'Couldn’t move the entry, as the queue just changed. Try again.';
 
 /**
  * Why `mover` may not move the queue entry at `from` so that it lands at

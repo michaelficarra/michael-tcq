@@ -83,11 +83,13 @@ export function PremiumUsersPanel() {
         // Roll back the optimistic add and surface the server message.
         setEntries(previous);
         const body = await res.json().catch(() => ({}));
-        showToast({ message: typeof body.error === 'string' ? body.error : 'Failed to add premium user' });
+        showToast({
+          message: typeof body.error === 'string' ? body.error : 'Couldn’t add the premium user. Try again.',
+        });
       }
     } catch {
       setEntries(previous);
-      showToast({ message: 'Failed to add premium user' });
+      showToast({ message: 'Couldn’t add the premium user. Try again.' });
     }
   }
 
@@ -100,14 +102,16 @@ export function PremiumUsersPanel() {
       if (!res.ok) {
         setEntries(previous);
         const body = await res.json().catch(() => ({}));
-        showToast({ message: typeof body.error === 'string' ? body.error : 'Failed to remove premium user' });
+        showToast({
+          message: typeof body.error === 'string' ? body.error : 'Couldn’t remove the premium user. Try again.',
+        });
       } else {
         const body: PremiumUsersResponse & { ok: true } = await res.json();
         showList(body);
       }
     } catch {
       setEntries(previous);
-      showToast({ message: 'Failed to remove premium user' });
+      showToast({ message: 'Couldn’t remove the premium user. Try again.' });
     }
   }
 

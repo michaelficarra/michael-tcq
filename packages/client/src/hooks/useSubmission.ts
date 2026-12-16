@@ -105,7 +105,7 @@ export function useSubmission({ open = true, inDialog = false }: SubmissionOptio
           if (waiting) onAccepted(answer);
           return;
         }
-        const message = answer.error ?? 'The server refused this.';
+        const message = answer.error ?? 'Couldn’t do that. Try again.';
         if (waiting && inDialog) setError(message);
         else showToast({ message });
       });

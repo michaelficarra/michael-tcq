@@ -400,7 +400,9 @@ describe('HomePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Join' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Meeting not found')).toBeInTheDocument();
+      expect(
+        screen.getByText('Couldn’t find that meeting. Check its link or ID for a typing mistake.'),
+      ).toBeInTheDocument();
     });
   });
 

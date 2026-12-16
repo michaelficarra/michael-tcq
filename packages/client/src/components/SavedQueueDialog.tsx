@@ -97,8 +97,7 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
     let reason: string | undefined;
     if (invalid) reason = invalidLineError(invalid);
     else if (entries.length > MAX_QUEUE_ENTRIES) reason = `A queue can have at most ${MAX_QUEUE_ENTRIES} entries`;
-    else if (!fitsInOneMessage(payload))
-      reason = 'There is too much to save at once. Shorten it, or save fewer entries.';
+    else if (!fitsInOneMessage(payload)) reason = 'Couldn’t save this much at once. Shorten it, or save fewer entries.';
 
     if (reason === undefined) {
       submit('agenda:setSavedQueue', payload, onClose);

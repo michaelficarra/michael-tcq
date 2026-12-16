@@ -1573,7 +1573,10 @@ export class MeetingManager {
     if (finished) {
       // Everything that can be refused is checked before anything changes.
       if (nextItemId !== undefined && !itemsToCome(meeting).some((item) => item.id === nextItemId)) {
-        return { kind: 'refused', error: 'The agenda has just changed. Check what comes next, and try again.' };
+        return {
+          kind: 'refused',
+          error: 'Couldn’t move on, as the agenda just changed. Check what comes next, and try again.',
+        };
       }
       const error = continuation ? this.continuationError(meeting, finished, continuation) : null;
       if (error !== null) return { kind: 'refused', error };
@@ -1634,7 +1637,7 @@ export class MeetingManager {
     // Another chair may have deleted what it was to follow, or moved it to before
     // the item that is ending, where the meeting would never come to it.
     return meeting.agenda.findIndex((entry) => entry.id === afterId) < passedEntries(meeting)
-      ? 'The agenda has just changed. Check where the continuation will go, and try again.'
+      ? 'Couldn’t add the continuation, as the agenda just changed. Check where it goes, and try again.'
       : null;
   }
 
@@ -1717,12 +1720,15 @@ export class MeetingManager {
   ): EditConclusionResult {
     const meeting = this.meetings.get(meetingId);
     const current = meeting && findConclusion(this.getLog(meetingId), finishedId);
-    if (!current) return { ok: false, error: 'That agenda item isn’t in the log' };
+    if (!current) return { ok: false, error: 'Couldn’t save this, as the item isn’t in the log.' };
 
     const text = conclusion || undefined;
     if (text === current.text) return { ok: true, item: undefined, logged: [] };
     if (latestId !== current.latestId) {
-      return { ok: false, error: 'This conclusion has just been changed. Check it before saving yours.' };
+      return {
+        ok: false,
+        error: 'Couldn’t save this, as somebody else just changed the conclusion. Check theirs, and try again.',
+      };
     }
 
     const logged = this.log(meetingId, {
@@ -1733,7 +1739,7 @@ export class MeetingManager {
       ...(text !== undefined ? { conclusion: text } : {}),
     });
     if (logged.length === 0) {
-      return { ok: false, error: 'This meeting’s log is full, so conclusions can no longer be changed' };
+      return { ok: false, error: 'You can’t change conclusions any more, as this meeting’s log is full.' };
     }
 
     const item = meeting.agenda.filter(isAgendaItem).find((entry) => entry.id === current.itemId);
@@ -2059,10 +2065,10 @@ export class MeetingManager {
   undoNextSpeaker(meetingId: string, turnId: string | null, chairId: UserKey): UndoNextSpeakerResult {
     const meeting = this.meetings.get(meetingId);
     if (meeting && turnId !== (meeting.current.speaker?.id ?? null)) {
-      return { ok: false, error: 'The speaker has already changed' };
+      return { ok: false, error: 'Couldn’t undo Next speaker, as the speaker has changed since.' };
     }
     const advance = this.speakerAdvances.get(meetingId);
-    if (!meeting || !advance) return { ok: false, error: 'Nothing to undo' };
+    if (!meeting || !advance) return { ok: false, error: 'There’s nothing to undo.' };
 
     const now = new Date().toISOString();
     const { speaker } = advance.before;

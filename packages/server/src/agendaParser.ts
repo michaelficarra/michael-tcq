@@ -55,10 +55,13 @@ function runWorker(markdown: string, timeLimitMs: number): Promise<ParsedAgendaI
     resourceLimits: { maxOldGenerationSizeMb: PARSE_MEMORY_LIMIT_MB },
   });
   return new Promise<ParsedAgendaItem[]>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new AgendaParseError('The document took too long to read')), timeLimitMs);
+    const timer = setTimeout(
+      () => reject(new AgendaParseError('Couldn’t read the agenda, as it took too long.')),
+      timeLimitMs,
+    );
     worker.once('message', resolve);
     // The parser threw, or ran out of stack or memory.
-    const failed = () => reject(new AgendaParseError('The document could not be read as an agenda'));
+    const failed = () => reject(new AgendaParseError('Couldn’t read that as an agenda.'));
     worker.once('error', failed);
     worker.once('exit', () => {
       clearTimeout(timer);

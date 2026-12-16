@@ -20,6 +20,7 @@
 import type { ErrorRequestHandler } from 'express';
 import { error as logError, warning, serialiseError } from './logger.js';
 import { buildHttpRequestField, buildUserFields } from './httpLogger.js';
+import { NOT_UNDERSTOOD_MESSAGE } from './refusals.js';
 
 /** The client-error status an error carries, if it carries one. */
 function clientErrorStatus(err: unknown): number | null {
@@ -42,6 +43,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     return;
   }
   const message =
-    status === 500 ? 'Internal server error' : status === 413 ? 'Request is too large' : 'Invalid request';
+    status === 500
+      ? 'Couldn’t do that, as something went wrong on the server. Try again.'
+      : status === 413
+        ? 'Couldn’t do that, as it was too much to send at once.'
+        : NOT_UNDERSTOOD_MESSAGE;
   res.status(status).json({ error: message });
 };
