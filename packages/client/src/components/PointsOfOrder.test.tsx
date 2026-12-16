@@ -631,17 +631,17 @@ describe('while the meeting is presented', () => {
     expect(region()).toHaveTextContent('2 more Points of Order');
   });
 
-  it('leaves the organisations out once it lists 3, which have 1 line each', () => {
-    const raisers = ['dave', 'erin', 'frank'].map((name) => ({
+  it('leaves the organisations out once it lists 2, which have 1 line each', () => {
+    const raisers = ['dave', 'erin'].map((name) => ({
       ...person(name, name),
       organisation: `${name}’s firm`,
     }));
     const points = raisers.map((raiser, i) => point(`p${i}`, raiser, `Reason ${i}`));
     const overrides = { users: Object.fromEntries([chair, ...raisers].map((user) => [userKey(user), user])) };
-    const { show } = open(points.slice(0, 2), { presenting: true, overrides });
+    const { show } = open(points.slice(0, 1), { presenting: true, overrides });
     expect(region()).toHaveTextContent('dave’s firm');
     show({ points, presenting: true, overrides });
-    expect(rows()).toHaveLength(3);
+    expect(rows()).toHaveLength(2);
     expect(region()).toHaveTextContent('dave');
     expect(region()).not.toHaveTextContent('firm');
   });

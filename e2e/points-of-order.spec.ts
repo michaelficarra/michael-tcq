@@ -30,7 +30,7 @@ import {
   switchUser,
 } from './helpers.js';
 import { installFullscreenMock } from './mocks.js';
-import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
+import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 
 /** The button that raises one, along the bottom of every tab. */
 function raiseButton(page: Page): Locator {
@@ -542,37 +542,39 @@ test.describe('Points of order', () => {
 
   // The card that says what is happening now is at its tallest during a reply,
   // as it gives the topic too, and a hidden poll's bar takes more of the screen.
-  for (const [count, polling] of [
-    [1, true],
-    [3, true],
-    [4, false],
-    [4, true],
-  ] as const) {
-    test(`with ${count} up, a reply${polling ? ' and a hidden poll' : ''} leaves room for who is next on a projector`, async ({
+  for (const count of [1, 2, 3, 4]) {
+    test(`with ${count} up, the longest name, topic, and reply leave room for who is next on a projector, even with a hidden poll`, async ({
       page,
     }) => {
+      const longest = (text: string, max: number) => `${text} goes on and on `.repeat(199).slice(0, max).trim();
       await installFullscreenMock(page);
-      await createStartedMeeting(page);
+      await createMeeting(page);
+      await addAgendaItem(page, longest('The item', MAX_AGENDA_ITEM_NAME_LENGTH));
+      await startMeeting(page);
       await raiseLongest(page, count);
       const next = chairDock(page).getByRole('button', { name: /^Next speaker/ });
-      await addQueueEntry(page, 'New Topic', 'What it is about');
+      await addQueueEntry(page, 'New Topic', longest('The topic', MAX_QUEUE_TOPIC_LENGTH));
       await next.click();
-      await expect(queueSection(page, 'Speaking')).toContainText('What it is about');
-      await addQueueEntry(page, 'Reply', 'Who is speaking');
+      await expect(queueSection(page, 'Speaking')).toContainText('The topic goes on');
+      // Long text uses up more of what each person may send in a few seconds.
+      await switchUser(page, freshUsername());
+      await addQueueEntry(page, 'Reply', longest('The reply', MAX_QUEUE_TOPIC_LENGTH));
+      await switchUser(page, 'admin');
       await addQueueEntry(page, 'New Topic', 'Who is next');
       await next.click();
-      await expect(queueSection(page, 'Speaking')).toContainText('Who is speaking');
-      if (polling) {
-        await startDefaultPoll(page);
-        await activePoll(page).getByRole('button', { name: 'Hide' }).click();
-      }
+      await expect(queueSection(page, 'Speaking')).toContainText('The reply goes on');
+      await startDefaultPoll(page);
+      await activePoll(page).getByRole('button', { name: 'Hide' }).click();
       await page.setViewportSize({ width: 1920, height: 1080 });
       await page.locator('body').press('f');
       await expect(page.getByLabel('Open menu')).toBeHidden();
-      const status = page.getByRole('status').filter({ hasText: /^Live$/ });
-      for (const shown of [page.getByText('What it is about'), page.getByText('Who is next'), status]) {
-        await expect(shown).toBeInViewport({ ratio: 0.99 });
-      }
+      // All of each, however short what it says is cut.
+      const shown = [
+        ...['Agenda item', 'Speaking', 'Topic'].map((name) => queueSection(page, name)),
+        page.getByText('Who is next'),
+        page.getByRole('status').filter({ hasText: /^Live$/ }),
+      ];
+      for (const one of shown) await expect(one).toBeInViewport({ ratio: 0.99 });
     });
   }
 

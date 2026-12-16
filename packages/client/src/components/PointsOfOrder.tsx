@@ -162,10 +162,11 @@ function WritingDots({ point }: { point: PointOfOrder }) {
 /**
  * Cuts each reason short while the meeting is presented, by how many points of
  * order are listed, as the room has to see who is speaking, and who is next,
- * below them all. As many as can be listed also share their line with whoever
- * raised them (see `CardRow`).
+ * below them all. From 2 up, each also shares its line with whoever raised it
+ * (see `CardRow`). What is below them is cut to fit too (see
+ * `PRESENTED_TOPIC_LINES` in NowCard).
  */
-const PRESENTED_REASON_LINES = ['line-clamp-3', 'line-clamp-2', 'line-clamp-1'];
+const PRESENTED_REASON_LINES = ['line-clamp-2', 'line-clamp-1', 'line-clamp-1'];
 
 /** Something else about a point of order, after a dot. */
 function Detail({ className, children }: { className: string; children: ReactNode }) {
@@ -210,7 +211,7 @@ function CardRow({ point, presentedAmong }: CardRowProps) {
   const writing = !presenting && point.id === writingId && !writesInSheet;
   // All on 1 line, its raiser first, as in the lines above the other tabs. A phone
   // held upright is too narrow for that, but has the height to do without it.
-  const onOneLine = presentedAmong === MAX_LISTED;
+  const onOneLine = presentedAmong !== undefined && presentedAmong > 1;
   return (
     // The buttons go below the reason where they would leave it too narrow.
     <li

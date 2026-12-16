@@ -60,6 +60,7 @@ import { useId, useRef } from 'react';
 import type { CurrentSpeaker, LogEntry } from '@tcq/shared';
 import { currentAgendaItem, userKey, userLabel } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import { usePointsOfOrder } from '../contexts/PointsOfOrderContext.js';
 import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
@@ -92,6 +93,20 @@ import { SheetedTopicEditor } from './SheetedTopicEditor.js';
 import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserBadge, UserName } from './UserBadge.js';
 
+/**
+ * Cuts the speaker's topic short while the meeting is presented, by how many
+ * points of order are up, to leave room for at least 1 queue entry. The sums
+ * are for a 16:9 screen, the shallowest that the stage is laid out for, with
+ * the bar of a hidden poll below it. A phone held upright has more height.
+ */
+const PRESENTED_TOPIC_LINES = [
+  'line-clamp-5',
+  'line-clamp-5 sm:line-clamp-3',
+  'line-clamp-5 sm:line-clamp-3',
+  'line-clamp-5 sm:line-clamp-2',
+  'line-clamp-5 sm:line-clamp-1',
+];
+
 interface NowCardProps {
   /** The agenda beside the queue, or `null` while it can't be opened. */
   agendaBeside?: AgendaBesideState | null;
@@ -104,6 +119,7 @@ interface NowCardProps {
 export function NowCard({ agendaBeside = null, log, presenting = false }: NowCardProps) {
   const { meeting, user } = useMeetingState();
   const hasFloor = useIsOwnTurn();
+  const pointCount = usePointsOfOrder().points.length;
 
   if (!meeting) return null;
 
@@ -148,10 +164,15 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
           </h2>
           {agendaBeside && <AgendaSwitch open={false} onToggle={agendaBeside.toggle} />}
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div
+              className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${
+                // 1 line, so presenters who would go below the name are left out.
+                presenting && pointCount > 0 ? 'sm:h-6 sm:overflow-hidden' : ''
+              }`}
+            >
               <p
                 className={`min-w-0 font-semibold text-title max-sm:flex-1 max-sm:truncate ${
-                  presenting ? 'sm:line-clamp-2' : ''
+                  presenting ? (pointCount > 0 ? 'sm:line-clamp-1' : 'sm:line-clamp-2') : ''
                 }`}
               >
                 <span className="font-normal tabular-nums text-stone-500 dark:text-stone-400">
@@ -236,8 +257,10 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                 </div>
                 <div className="mt-3">
                   {presenting ? (
-                    // As much as leaves room for the queue on a screen of any shape.
-                    <SavedTopic speaker={speaker} className="line-clamp-5" />
+                    <SavedTopic
+                      speaker={speaker}
+                      className={PRESENTED_TOPIC_LINES[Math.min(pointCount, PRESENTED_TOPIC_LINES.length - 1)]}
+                    />
                   ) : (
                     <SpeakerTopic key={speaker.id} speaker={speaker} isOwnTurn={isOwnTurn} />
                   )}
