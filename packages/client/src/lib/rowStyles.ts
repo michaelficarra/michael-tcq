@@ -17,11 +17,10 @@ export const slidesAside = 'motion-reduce:transition-none!';
 /**
  * Marks what says who is speaking, the now card and the strips that stand in
  * for it, during the viewer's own turn: the teal edge that marks their entries
- * in the queue, over a teal tint. The caller takes the edge's 3px off the
- * padding beside it, so that nothing shifts as a turn begins.
+ * in the queue, over a teal tint. The edge lies over the padding, so nothing
+ * shifts as a turn begins.
  */
-// eslint-disable-next-line no-restricted-syntax -- It goes on square corners, where a border is straight.
-export const ownTurn = 'border-l-3 border-l-own bg-tint';
+export const ownTurn = 'left-edge-own bg-tint';
 
 /**
  * Marks the current agenda item's row, wherever a list of the agenda shows it.

@@ -270,7 +270,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await expectReadable(own.getByRole('link', { name: /^Queue/ }));
       await expectReadable(own.getByRole('button', { name: /^Done with/ }));
       await expectReadable(theirs.getByText('Disconnected'));
-      await expectVisible(own, 'left border');
+      await expectVisible(own, 'left edge');
     });
 
     test('the now card during the viewer’s own turn', async ({ page }) => {
@@ -287,7 +287,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await expectReadable(speaking.getByRole('heading'));
       await expectReadable(speaking.getByText('The reply'));
       // The teal edge and tint take in the topic being replied to, beneath.
-      await expectVisible(speaking.locator('..'), 'left border');
+      await expectVisible(speaking.locator('..'), 'left edge');
       const topic = queueSection(page, 'Topic');
       await expectReadable(topic.getByRole('heading'));
       await expectReadable(topic.getByText('The topic'));
@@ -319,7 +319,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
 
       await goToAgendaTab(page);
       const speakerStrip = queueSection(page, 'You’re speaking');
-      await expectVisible(speakerStrip.locator('[data-own-turn]'), 'left border');
+      await expectVisible(speakerStrip.locator('[data-own-turn]'), 'left edge');
       await expectReadable(speakerStrip.getByText('Point 1'));
       await expectReadable(speakerStrip.getByRole('link', { name: 'Queue' }));
 
@@ -328,7 +328,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await goToQueueTab(page);
       await page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
       const nowStrip = page.locator('[data-now-strip]');
-      await expectVisible(nowStrip.locator('[data-own-turn]'), 'left border');
+      await expectVisible(nowStrip.locator('[data-own-turn]'), 'left edge');
       await expectReadable(nowStrip.getByText('Point 1'));
       await expectReadable(nowStrip.getByText('1', { exact: true }));
     });

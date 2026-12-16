@@ -312,9 +312,8 @@ export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean
  * What every line has: its place in the list, in line with the page below, and
  * its red edge and tint.
  */
-const LINE_CLASSES = `flex gap-2.5 border-b border-l-3 border-red-300 border-l-red-600 bg-urgent pr-page
-  pl-[calc(var(--spacing-page)-3px)] text-sm text-red-950 dark:border-red-900 dark:border-l-red-500
-  dark:text-red-100`;
+const LINE_CLASSES = `left-edge-red-600 flex gap-2.5 border-b border-red-300 bg-urgent px-page text-sm text-red-950
+  dark:left-edge-red-500 dark:border-red-900 dark:text-red-100`;
 
 interface LineProps {
   point: PointOfOrder;
