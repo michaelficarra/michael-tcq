@@ -34,7 +34,7 @@
 
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { getUrls, HELP_PICTURES_DIR, runScreenshot } from './lib.mjs';
+import { getUrls, HELP_PICTURES_DIR, runScreenshot, takeShot } from './lib.mjs';
 import { addQueueEntryAs, populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
@@ -93,10 +93,6 @@ try {
       await buttons.waitFor();
       const card = page.locator('[data-now-card]');
       await card.getByRole('region', { name: 'Up next' }).getByText('Alexey Shvaika').waitFor();
-      // Avatars load from their providers; wait for them, so none is blank.
-      await page.waitForFunction(() =>
-        [...document.querySelectorAll('[data-now-card] img')].every((img) => img.complete),
-      );
       // The navigation bar's shadow falls within the margin above the card.
       await page.addStyleTag({ content: 'nav { box-shadow: none !important; }' });
 
@@ -138,7 +134,7 @@ try {
       const top = Math.floor(cardBox.y - MARGIN);
       const clip = { x: 0, y: top, width: VIEWPORT.width, height: VIEWPORT.height - top };
       sizes[theme] = { width: clip.width, height: clip.height };
-      if (!dryRun) await page.screenshot({ path: outPath, clip });
+      if (!dryRun) await takeShot(page, { path: outPath, clip });
     });
   }
 

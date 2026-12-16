@@ -15,6 +15,7 @@ import {
   drawn,
   deleteEntry,
   interceptSocket,
+  leftEdge,
   entryAction,
   openSecondContext,
   chairDock,
@@ -526,21 +527,20 @@ test.describe('Queue Display', () => {
   });
 
   test('each user’s own entries are marked at their left edge', async ({ page }) => {
-    const leftEdge = (topic: string) =>
+    const row = (topic: string) =>
       page
         .getByRole('list', { name: 'Queued speakers' })
         .getByRole('listitem')
         .filter({ hasText: topic })
         .locator('> div')
-        .first()
-        .evaluate((row) => getComputedStyle(row).borderLeft);
+        .first();
 
     await addQueueEntry(page, 'New Topic', 'From admin');
-    const marked = await leftEdge('From admin');
+    expect(await leftEdge(row('From admin'))).not.toBeNull();
     await switchUser(page, 'bob');
     await addQueueEntry(page, 'New Topic', 'From bob');
-    expect(await leftEdge('From bob')).toBe(marked);
-    expect(await leftEdge('From admin')).not.toBe(marked);
+    expect(await leftEdge(row('From bob'))).not.toBeNull();
+    expect(await leftEdge(row('From admin'))).toBeNull();
   });
 
   test("chairs find Edit and Delete… in an entry's actions menu", async ({ page }) => {

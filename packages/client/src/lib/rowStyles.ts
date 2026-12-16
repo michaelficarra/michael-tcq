@@ -20,7 +20,8 @@ export const slidesAside = 'motion-reduce:transition-none!';
  * in the queue, over a teal tint. The caller takes the edge's 3px off the
  * padding beside it, so that nothing shifts as a turn begins.
  */
-export const ownTurn = 'border-l-3 border-l-teal-600 bg-tint dark:border-l-teal-500';
+// eslint-disable-next-line no-restricted-syntax -- It goes on square corners, where a border is straight.
+export const ownTurn = 'border-l-3 border-l-own bg-tint';
 
 /**
  * Marks the current agenda item's row, wherever a list of the agenda shows it.
@@ -30,9 +31,19 @@ export const ownTurn = 'border-l-3 border-l-teal-600 bg-tint dark:border-l-teal-
 export const currentRow = 'bg-marked contrast-more:outline-2 contrast-more:-outline-offset-2';
 
 /**
+ * The line below each row of a list of queue entries or agenda items, whose
+ * colour the caller gives. The light and dark themes tell the rows apart by
+ * their alternating backgrounds, or by the space around them, and have no line.
+ * The high contrast themes need one, as those backgrounds are too faint there,
+ * and so do forced colours, such as those of Windows contrast themes, which
+ * leave them out.
+ */
+export const rowLine = 'contrast-more:border-b forced-colors:border-b';
+
+/**
  * The colours of a queue entry's row, on the Queue tab and in presentation
- * mode alike: the list's alternating backgrounds, with a border to match. The
- * caller says which edges have the border.
+ * mode alike: the list's alternating backgrounds, and the line below the row in
+ * the themes that have one (see `rowLine`).
  *
  * `index` is the entry's place in the queue, from 0.
  */
@@ -40,6 +51,3 @@ export function queueRowColours(index: number): string {
   const stripe = index % 2 === 0 ? 'bg-white dark:bg-stone-900' : 'bg-stone-100 dark:bg-stone-800';
   return `${stripe} border-stone-100 dark:border-stone-700`;
 }
-
-/** The teal edge of a queue entry's row that marks it as the viewer's own. */
-export const ownQueueRow = 'border-l-3 border-l-teal-600 dark:border-l-teal-500';

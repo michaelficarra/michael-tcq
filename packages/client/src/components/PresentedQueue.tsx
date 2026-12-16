@@ -22,7 +22,7 @@ import type { QueueEntry, User, UserKey } from '@tcq/shared';
 import { meetingNotRunningReason, QUEUE_ENTRY_LABELS, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { queuedEntries } from '../lib/queueLayout.js';
-import { ownQueueRow, queueRowColours } from '../lib/rowStyles.js';
+import { queueRowColours, rowLine } from '../lib/rowStyles.js';
 import { spacing } from '../lib/spacing.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
@@ -111,9 +111,8 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
       className={`${hidden ? 'invisible' : ''} ${isPremium ? 'premium-border' : ''}`}
     >
       <div
-        className={`flex h-9 items-center gap-3 rounded-control contrast-more:rounded-none border-b px-2 ${queueRowColours(index)} ${
-          // Less the edge's 3px, so that the row stays in line with the others.
-          isOwnEntry ? `${ownQueueRow} pl-[calc(var(--spacing)*2-3px)]` : ''
+        className={`flex h-9 items-center gap-3 rounded-control contrast-more:rounded-none px-2 ${rowLine} ${queueRowColours(index)} ${
+          isOwnEntry ? 'left-edge-own' : ''
         }`}
       >
         <span className="min-w-6 text-center font-semibold text-body tabular-nums select-none">{index + 1}</span>

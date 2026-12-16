@@ -30,6 +30,12 @@ const REPLACED_CLASSES = [
     message: 'Use an ActionButton with the look `danger`, or `bg-danger`, which has its own dark partner.',
   },
   {
+    class: 'border-l-(own|past|teal-[0-9]+)',
+    message:
+      'Use `left-edge-own`, or another `left-edge-*` (see index.css), which is straight on the inside where the row ' +
+      'has rounded corners. On the viewer’s own turn, use `ownTurn` from lib/rowStyles.ts.',
+  },
+  {
     class: 'uppercase',
     message:
       'Use a heading’s style from components/ui/headingStyles.ts. Anything else is written like a sentence, with a ' +

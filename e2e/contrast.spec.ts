@@ -25,6 +25,7 @@ import {
   goToLogTab,
   goToQueueTab,
   importSessions,
+  leftEdge,
   openSecondContext,
   pointsOfOrder,
   queueSection,
@@ -125,7 +126,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await expectReadable(row('Bravo').getByText('30m remaining'));
       await expectReadable(row('Bravo').getByText('Admin', { exact: true }));
       await expectVisible(row('Bravo').getByLabel(/^Drag to reorder/), 'text');
-      await expectVisible(row('Bravo'), 'left border');
+      await expectVisible(row('Bravo'), 'left edge');
 
       // Alpha is over, so it's dimmed, but not its link to the Log, nor while it's edited or dragged.
       await expectReadable(row('Alpha').getByRole('link', { name: 'Log of Alpha' }));
@@ -188,7 +189,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
 
       const entry = page.getByRole('list', { name: 'Queued speakers' }).locator('li', { hasText: 'Second point' });
       await expectVisible(entry.getByLabel(/^Drag to reorder/), 'text');
-      await expectVisible(entry.locator(':scope > div'), 'left border');
+      await expectVisible(entry.locator(':scope > div'), 'left edge');
 
       // Each button's shortcut key is drawn inside it.
       const types = page.getByRole('group', { name: 'Queue entry types' });
@@ -220,6 +221,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
         await expectVisible(row.locator('svg'), 'text');
         await expectReadable(row.getByText('Admin', { exact: true }));
         await expectReadable(row.getByText(`A ${type}`, { exact: true }));
+        await expectVisible(row.locator(':scope > div'), 'left edge');
       }
     });
 
@@ -461,6 +463,9 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
 
       // Finished, current, and beyond the session's capacity.
       await expectReadable(panel.getByText('Alpha'));
+      for (const name of ['Alpha', 'Bravo', 'Charlie']) {
+        await expectVisible(panel.getByRole('listitem').filter({ hasText: name }), 'left edge');
+      }
       await expectReadable(current.getByText('of 30m'));
       await expectReadable(current.getByText(/^expected to end by/));
       await expectReadable(panel.getByLabel(/^Estimate: 50m/));
@@ -636,6 +641,25 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
       await expect(results.last()).toHaveCSS('outline-style', 'none');
     });
 
+    // Their stripes are too faint to tell one row from the next.
+    test('draws a line below each queue entry and agenda item', async ({ page }) => {
+      await installFullscreenMock(page);
+      await createStartedMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Item 2');
+      await expectVisible(agendaRows(page).filter({ hasText: 'Item 2' }), 'border');
+
+      await goToQueueTab(page);
+      const beside = page.getByRole('complementary', { name: 'Agenda' }).getByRole('listitem');
+      await expectVisible(beside.filter({ hasText: 'Item 2' }), 'border');
+      await addQueueEntry(page, 'New Topic', 'The topic');
+      const entry = page.getByRole('list', { name: 'Queued speakers' }).locator('li', { hasText: 'The topic' });
+      await expectVisible(entry.locator(':scope > div'), 'border');
+
+      await page.locator('body').press('f');
+      await expectVisible(page.locator('[data-presented-row] > div'), 'border');
+    });
+
     test('keeps all text readable in a meeting under way, and in its minutes once it is over', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
@@ -721,6 +745,31 @@ for (const colorScheme of ['light', 'dark'] as const) {
       for (const label of await tabs.getByRole('tab').locator('> span').all()) {
         expect(await contrast(label, 'border')).toBeCloseTo(1);
       }
+    });
+
+    test('marks the viewer’s own rows, and no others, and draws a line below each', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Under way');
+      await addAgendaItem(page, 'Mine');
+      await addAgendaItem(page, 'Theirs', 'otheruser');
+      await startMeeting(page);
+      await goToAgendaTab(page);
+      const beside = page.getByRole('complementary', { name: 'Agenda' }).getByRole('listitem');
+      for (const rows of [agendaRows(page), beside]) {
+        if (rows === beside) await goToQueueTab(page);
+        const mine = rows.filter({ hasText: 'Mine' });
+        const theirs = rows.filter({ hasText: 'Theirs' });
+        await expectVisible(mine, 'left edge');
+        expect(await leftEdge(theirs)).toBeNull();
+        await expect(theirs).toHaveCSS('border-left-width', '0px');
+        for (const row of [mine, theirs]) await expectVisible(row, 'border');
+      }
+
+      await addQueueEntry(page, 'New Topic', 'The topic');
+      const entry = page.getByRole('list', { name: 'Queued speakers' }).locator('li', { hasText: 'The topic' });
+      await expectVisible(entry.locator(':scope > div'), 'left edge');
+      await expectVisible(entry.locator(':scope > div'), 'border');
     });
 
     test('fills the bar of a session’s capacity, with each kind of piece told apart', async ({ page }) => {

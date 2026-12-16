@@ -123,8 +123,9 @@
  *   `bg-notice` for a notice, and `bg-urgent` for a point of order, with
  *   `bg-notice-hover` and `bg-urgent-hover` under the pointer.
  * - The empty part of a bar that fills, as `bg-meter` (see meterStyles.ts).
- * - The edge that marks the reader's own agenda item once it is past, as
- *   `border-past`: the teal of the others, faded as the item is.
+ * - The edge of what is the reader's own (see `left-edge-*`), as `border-own`,
+ *   and of an agenda item of theirs once it is past, as `border-past`: the same
+ *   teal, faded as the item is.
  *
  * All of them are opaque. A translucent colour is a different one on each
  * surface, and the contrast of what is on it has to be checked on every one. So
@@ -151,6 +152,7 @@
   --background-color-urgent: var(--color-red-50);
   --background-color-urgent-hover: var(--color-red-100);
   --background-color-meter: var(--color-stone-200);
+  --border-color-own: var(--border-color-teal-600);
   --border-color-past: color-mix(in srgb, var(--color-teal-600) 60%, var(--color-white));
 }
 
@@ -306,6 +308,7 @@
     --background-color-urgent: color-mix(in srgb, var(--color-red-950) 50%, var(--color-stone-900));
     --background-color-urgent-hover: color-mix(in srgb, var(--color-red-950) 80%, var(--color-stone-900));
     --background-color-meter: var(--color-stone-700);
+    --border-color-own: var(--border-color-teal-500);
     --border-color-past: color-mix(in srgb, var(--color-teal-500) 70%, var(--color-stone-900));
 
     /* The accent, which also marks the running agenda item, at 80% of
@@ -781,6 +784,43 @@
     &:not(:focus-visible) {
       outline: 1px solid currentColor;
       outline-offset: -1px;
+    }
+  }
+}
+
+/*
+ * A bar along the left edge of a row, in any of the borders' colours, such as
+ * `left-edge-own` for what is the reader's own. Its outside follows the row's
+ * rounded corners, and its inside is straight. A left border's inside isn't, if
+ * the corners' radius is more than its width, and it meets a bottom border at a
+ * slant.
+ *
+ * So the bar is the background of a layer over the row, repeated down it. It
+ * takes up no room, and the row's padding has to leave it some: it is as wide
+ * as `pl-1.5`, which is also the radius of `rounded-control`.
+ *
+ * As it says something, it is kept on paper, and in forced colours, such as
+ * those of Windows contrast themes, both of which leave backgrounds out.
+ */
+@utility left-edge-* {
+  position: relative;
+
+  &::before {
+    --tcq-left-edge: --value(--border-color-*);
+
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(var(--tcq-left-edge), var(--tcq-left-edge)) top left / calc(var(--spacing) * 1.5) 100%
+      repeat-y;
+    pointer-events: none;
+    print-color-adjust: exact;
+
+    @media (forced-colors: active) {
+      --tcq-left-edge: CanvasText;
+
+      forced-color-adjust: none;
     }
   }
 }

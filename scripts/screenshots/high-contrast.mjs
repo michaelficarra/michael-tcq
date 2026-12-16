@@ -50,7 +50,6 @@ try {
     await switchUser('domenic');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#agenda`);
     await page.getByRole('list', { name: 'Agenda items' }).getByText('Day 1 — Morning').waitFor();
-    await page.waitForFunction(() => [...document.images].every((img) => img.complete));
   });
 } finally {
   chair.close();

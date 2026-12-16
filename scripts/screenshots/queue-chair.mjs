@@ -75,8 +75,6 @@ try {
     // resolved as a chair before we screenshot.
     await page.getByRole('button', { name: /^(Next agenda item|Conclude meeting)$/ }).waitFor();
     await page.getByRole('region', { name: 'Poll requests' }).waitFor();
-    // The avatars come from elsewhere, so they can be slower.
-    await page.waitForFunction(() => [...document.images].every((img) => img.complete));
   });
 } finally {
   chair.close();

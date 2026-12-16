@@ -13,7 +13,7 @@ async function leastForText(page: Page): Promise<number> {
 }
 
 /** What to measure of an element: its text, or an icon in the text's colour, or a part drawn in a colour of its own. */
-type Part = 'text' | 'placeholder' | 'background' | 'border' | 'left border' | 'outline' | 'focus ring';
+type Part = 'text' | 'placeholder' | 'background' | 'border' | 'left border' | 'left edge' | 'outline' | 'focus ring';
 
 /**
  * The contrast ratio between a part of an element and what is behind it.
@@ -29,8 +29,8 @@ type Part = 'text' | 'placeholder' | 'background' | 'border' | 'left border' | '
  *
  * Measures the colours that a change of state, such as a hover, leads to,
  * once the transitions it starts have finished. Throws if the part isn't
- * drawn at all: a border or outline with no width, or a focus ring on an element that
- * neither was focused from the keyboard (see `focusFromKeyboard`) nor holds
+ * drawn at all: a border or outline with no width, a left edge (see `leftEdge` in
+ * helpers.ts) on a row without one, or a focus ring on an element that neither was focused from the keyboard (see `focusFromKeyboard`) nor holds
  * the control that was.
  */
 export async function contrast(element: Locator, part: Part = 'text'): Promise<number> {
@@ -105,9 +105,12 @@ async function measure(
 
   return elements.map((el) => {
     const style = getComputedStyle(el);
+    // The first colour of the gradient that draws it (see `leftEdge` in helpers.ts).
+    const leftEdge = /[a-z]+\([^()]*\)/.exec(getComputedStyle(el, '::before').backgroundImage)?.[0];
     const drawn = {
       border: style.borderBottomStyle !== 'none' && parseFloat(style.borderBottomWidth) > 0,
       'left border': style.borderLeftStyle !== 'none' && parseFloat(style.borderLeftWidth) > 0,
+      'left edge': leftEdge !== undefined,
       outline: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0,
       'focus ring': style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0,
     };
@@ -123,6 +126,7 @@ async function measure(
         background: style.backgroundColor,
         border: style.borderBottomColor,
         'left border': style.borderLeftColor,
+        'left edge': leftEdge ?? 'transparent',
         outline: style.outlineColor,
         'focus ring': style.outlineColor,
       }[part],

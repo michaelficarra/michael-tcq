@@ -24,8 +24,6 @@ try {
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#help`);
     await page.getByRole('tabpanel', { name: 'Help' }).waitFor();
     await page.getByRole('heading', { name: 'How to Use TCQ' }).waitFor();
-    // The avatar in the nav bar comes from elsewhere, so it can be slower.
-    await page.waitForFunction(() => [...document.querySelectorAll('nav img')].every((img) => img.complete));
   });
 } finally {
   chair.close();

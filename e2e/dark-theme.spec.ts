@@ -1,8 +1,10 @@
+import { AA, contrast } from './contrast.js';
 import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   activePoll,
   addAgendaItem,
   advanceAgenda,
+  agendaRows,
   chairDock,
   chooseMenuAction,
   createStartedMeeting,
@@ -110,19 +112,15 @@ test('draws the buttons in both of the bars at the bottom flat', async ({ page }
   }
 });
 
-test('marks your own agenda items with a teal edge, once they are past too', async ({ page }) => {
+test('marks your own agenda items with a teal edge, which is fainter once they are past', async ({ page }) => {
   await createStartedMeeting(page);
   await goToAgendaTab(page);
   await addAgendaItem(page, 'Item 2');
   await advanceAgenda(page);
-  for (const name of ['Item 1', 'Item 2']) {
-    const row = page.getByRole('listitem').filter({ hasText: name }).last();
-    const [edge, line] = await row.evaluate((el) => {
-      const { borderLeftColor, borderBottomColor } = getComputedStyle(el);
-      return [borderLeftColor, borderBottomColor];
-    });
-    expect(edge, name).not.toBe(line);
-  }
+  const row = (name: string) => agendaRows(page).filter({ hasText: name });
+  const past = await contrast(row('Item 1'), 'left edge');
+  expect(past).toBeGreaterThanOrEqual(AA.nonText);
+  expect(await contrast(row('Item 2'), 'left edge')).toBeGreaterThan(past);
 });
 
 test('draws what deletes and what ends something in one red, and what dialogs say in one grey', async ({ page }) => {

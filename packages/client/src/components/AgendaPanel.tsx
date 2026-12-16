@@ -369,7 +369,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
         key="insert-form"
         hidden={formsInSheet}
         data-focus-home=""
-        className={`my-1 rounded-control border-l-4 border-teal-500 bg-white dark:bg-stone-900 pl-3 pr-2 py-2 ${
+        className={`my-1 rounded-control left-edge-teal-500 bg-white dark:bg-stone-900 pl-4 pr-2 py-2 ${
           joinsRun ? 'sm:ml-4 md:ml-6' : ''
         }`}
       >
