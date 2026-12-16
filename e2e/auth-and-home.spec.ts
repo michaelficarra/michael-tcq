@@ -751,6 +751,23 @@ test.describe('Admin Tab', () => {
     await expect(row.getByRole('cell').nth(columns.indexOf('Last activity')).locator('time')).toBeVisible();
   });
 
+  test('a window too narrow for every column of Active meetings can scroll to Delete', async ({ page }) => {
+    const id = await createMeeting(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await waitForHomePage(page);
+    await page.getByRole('tab', { name: 'Admin' }).click();
+
+    const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: id }) });
+    const remove = row.getByRole('button', { name: 'Delete' });
+    await row.getByRole('link', { name: id }).hover();
+    await expect(remove).not.toBeInViewport();
+    // By hand, as `click` would scroll even what its reader can't.
+    await page.mouse.wheel(400, 0);
+    await expect(remove).toBeInViewport({ ratio: 1 });
+    // Only the table scrolls, and not the page.
+    expect(await page.getByRole('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
   test('losing admin status while on Admin tab falls back to Home', async ({ page }) => {
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
