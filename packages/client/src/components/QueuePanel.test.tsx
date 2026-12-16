@@ -1031,9 +1031,9 @@ describe('QueuePanel', () => {
 
   // -- Current speaker section --
 
-  it('shows "Nobody speaking yet" when there is no current speaker', () => {
+  it('shows "Nobody is speaking" when there is no current speaker', () => {
     renderQueue(makeMeeting({ agenda: STARTABLE_AGENDA, current: RUNNING_CURRENT }));
-    expect(screen.getByText(/nobody speaking yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/nobody is speaking/i)).toBeInTheDocument();
   });
 
   it('shows the current speaker when set', () => {

@@ -40,7 +40,7 @@ type MenuItemTone = 'default' | 'danger' | 'quiet';
 const TONE_CLASSES: Record<MenuItemTone, string> = {
   default: 'text-label',
   danger: 'text-red-700 dark:text-red-400',
-  quiet: 'text-body italic',
+  quiet: 'text-body',
 };
 
 /**

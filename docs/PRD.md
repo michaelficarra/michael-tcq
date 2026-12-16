@@ -375,7 +375,7 @@ For regular chairs: they cannot remove themselves from the list (their own row h
 
 Chairs' controls for adding sit where what they add appears. Below the agenda, an **Add item** button opens the form for a new item at the end of the agenda, which takes the button's place until it closes; the ▾ menu attached to the button offers **Add session**, **Import from URL…**, and **Import from file…**. While the prologue or epilogue is unset, a button to add it takes its place, above the agenda or below **Add item** (see **Agenda Prologue and Epilogue**). An **Export** button at the end of the chairs' row exports the agenda while it is non-empty (see **Agenda Import & Export**).
 
-An empty agenda, as a new meeting has, offers chairs **Start the agenda** in place of **Add item** and its menu, so that a chair with an agenda already written finds the imports straight away. It sets 3 ways to begin side by side, each saying what it takes: **Add an item** opens the form for a first item, **Import a TC39 agenda** opens the URL import form, and **Import a JSON file** opens the file picker. A **+ Session** button below them adds a session instead. The options give way to the form for a first entry while it is open, and to the usual controls once the agenda has an entry. Everyone else, and chairs in presentation mode, see "No agenda items yet." instead.
+An empty agenda, as a new meeting has, offers chairs **Start the agenda** in place of **Add item** and its menu, so that a chair with an agenda already written finds the imports straight away. It sets 3 ways to begin side by side, each saying what it takes: **Add an item** opens the form for a first item, **Import a TC39 agenda** opens the URL import form, and **Import a JSON file** opens the file picker. A **+ Session** button below them adds a session instead. The options give way to the form for a first entry while it is open, and to the usual controls once the agenda has an entry. Everyone else, and chairs in presentation mode, see "The agenda is empty." instead.
 
 Each agenda item and session header has a ⋯ menu offering **Edit**, **Add item below**, **Add session below**, **Move to…**, and **Delete**, which reads **Delete…** once the meeting has started, as it then asks for confirmation. An item's menu also offers **Add saved queue…**, or **Edit saved queue…** if it has one (see **Saved Queues**), and moves to the top and the bottom of its session.
 
@@ -808,7 +808,7 @@ The currently speaking person is the most prominent thing on the Queue tab. The 
 
 This part of the card is headed "Speaking", or, on the speaker's own screen, "You’re speaking". There it is also marked as theirs, as their entries in the queue are, so that they notice they have been called. Presentation mode does neither (see **Presentation Mode**). An EOM entry has headings of its own, and no timer, as its author isn't speaking (see **EOM Entries**).
 
-While an agenda item is current but nobody holds the floor, the card reads "Nobody speaking yet… enter the queue to get started". Only 1 person speaks at a time.
+While an agenda item is current but nobody holds the floor, the card reads "Nobody is speaking. Enter the queue to get started.". Only 1 person speaks at a time.
 
 ### Current Topic
 
@@ -816,7 +816,7 @@ When a speaker introduces a new topic, that topic becomes the "current topic". W
 
 ### Up Next
 
-The card ends with who is up next: the type and author of the entry at the head of the queue, or "Nobody in the queue". While no agenda item is current, the card leaves it out. Everyone sees it, chairs included. Presentation mode leaves it out, as the queue below the card starts with the same entry (see **Presentation Mode**).
+The card ends with who is up next: the type and author of the entry at the head of the queue, or "Nobody is in the queue.". While no agenda item is current, the card leaves it out. Everyone sees it, chairs included. Presentation mode leaves it out, as the queue below the card starts with the same entry (see **Presentation Mode**).
 
 ### Timers
 

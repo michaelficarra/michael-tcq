@@ -47,11 +47,11 @@ test.describe('Presentation Mode', () => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await expect(page.getByRole('region', { name: 'Start the agenda' })).toBeVisible();
-    await expect(page.getByText('No agenda items yet.')).not.toBeVisible();
+    await expect(page.getByText('The agenda is empty.', { exact: true })).not.toBeVisible();
 
     await page.locator('body').press('f');
     await expect(page.getByRole('region', { name: 'Start the agenda' })).not.toBeVisible();
-    await expect(page.getByText('No agenda items yet.')).toBeVisible();
+    await expect(page.getByText('The agenda is empty.')).toBeVisible();
   });
 
   test('pressing "f" enters presentation mode and hides the nav bar and chrome controls', async ({ page }) => {

@@ -199,7 +199,7 @@ describe('PresentedAgenda', () => {
 
   it('says when the agenda is empty', () => {
     render(scene({ agenda: [], current: { topicSpeakers: [] } }));
-    expect(screen.getByText('No agenda items yet.')).toBeInTheDocument();
+    expect(screen.getByText('The agenda is empty.')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Agenda items' })).not.toBeInTheDocument();
   });
 

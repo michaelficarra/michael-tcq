@@ -143,7 +143,7 @@ describe('AdminPanel', () => {
     });
   });
 
-  it('shows "No active meetings" when list is empty', async () => {
+  it('shows "There are no active meetings" when list is empty', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve([]),

@@ -31,6 +31,7 @@ import { InlineMarkdown } from './InlineMarkdown.js';
 import { PresentedBottomLine } from './PresentedStage.js';
 import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserName } from './UserBadge.js';
+import { emptyText } from './ui/textStyles.js';
 
 export function PresentedQueue() {
   const { meeting, user } = useMeetingState();
@@ -54,7 +55,7 @@ export function PresentedQueue() {
         Speaker queue
       </h2>
       {entries.length === 0 ? (
-        <p className="flex-1 text-sm text-body italic">The queue is empty.</p>
+        <p className={`flex-1 ${emptyText}`}>The queue is empty.</p>
       ) : (
         <ol ref={listRef} aria-label="Queued speakers" className="min-h-0 flex-1 overflow-hidden">
           {entries.map((entry, index) => (

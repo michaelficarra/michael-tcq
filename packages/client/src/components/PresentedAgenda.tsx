@@ -38,6 +38,7 @@ import { PointsOfOrderCard } from './PointsOfOrder.js';
 import { PresentedBottomLine, PresentedStage } from './PresentedStage.js';
 import { SessionTime } from './SessionTime.js';
 import { stageHeading } from './ui/headingStyles.js';
+import { emptyText } from './ui/textStyles.js';
 
 export function PresentedAgenda() {
   const { meeting } = useMeetingState();
@@ -140,7 +141,7 @@ function PresentedList({ meeting }: { meeting: MeetingState }) {
           <EditableMarkdownSection kind="prologue" value={prologue} isChair={false} ariaLabel="Agenda prologue" />
 
           {agenda.length === 0 ? (
-            <p className="mb-4 text-body italic">No agenda items yet.</p>
+            <p className={`mb-4 ${emptyText}`}>The agenda is empty.</p>
           ) : (
             <ol aria-label="Agenda items" className="mb-4">
               {agenda.map((entry, index) => {

@@ -78,6 +78,7 @@ import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { nameIn } from '../lib/userNames.js';
 import { ActionButton } from './ui/ActionButton.js';
+import { emptyText } from './ui/textStyles.js';
 import { AgendaProgress } from './AgendaProgress.js';
 import { AgendaSwitch } from './AgendaSwitch.js';
 import { CountUpTimer } from './CountUpTimer.js';
@@ -247,9 +248,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                 <h2 id="speaking-heading" className={`select-none ${subheading}`}>
                   Speaking
                 </h2>
-                <p className="text-stone-500 dark:text-stone-400">
-                  Nobody speaking yet&hellip; enter the queue to get started
-                </p>
+                <p className={emptyText}>Nobody is speaking. Enter the queue to get started.</p>
               </>
             )}
           </section>
@@ -314,7 +313,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
               <UserBadge user={users[head.userId]} size={spacing(4.5)} />
             </>
           ) : (
-            <span className="text-stone-500 dark:text-stone-400">Nobody in the queue</span>
+            <span className={emptyText}>Nobody is in the queue.</span>
           )}
         </section>
       )}

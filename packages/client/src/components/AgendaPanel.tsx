@@ -15,7 +15,7 @@
  *   "Add item", with its menu of other ways to add (`AgendaAddBar`), and in
  *   place of an unset prologue or epilogue, a box that opens its editor
  *   (`EditableMarkdownSection`). An empty agenda offers them its ways to
- *   begin instead of "No agenda items yet.";
+ *   begin instead of "The agenda is empty.";
  * - a ⋯ menu on each row to edit, move, or delete it, which asks first once
  *   the meeting has started (`DeleteAgendaEntryDialog`), or to add an item or
  *   session just below it, whose form opens in place, or on phones, in a sheet
@@ -54,6 +54,7 @@ import { AT_START, agendaGroups, agendaMoves } from '../lib/agendaMoves.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { AGENDA_SECTION_ID_PREFIX, sessionSectionId } from '../lib/agendaSections.js';
 import { subheadingType } from './ui/headingStyles.js';
+import { emptyText } from './ui/textStyles.js';
 import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { downloadFile } from '../lib/download.js';
 import type { GroupEnd } from '../lib/moves.js';
@@ -518,7 +519,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
 
           {rows.length === 0 ? (
             // Chairs see AgendaAddBar's ways to begin instead.
-            !isChair && <p className="text-body italic mb-4">No agenda items yet.</p>
+            !isChair && <p className={`mb-4 ${emptyText}`}>The agenda is empty.</p>
           ) : (
             <DndContext
               sensors={sensors}

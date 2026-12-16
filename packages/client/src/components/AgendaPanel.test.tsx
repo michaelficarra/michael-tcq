@@ -155,9 +155,9 @@ function precedes(a: Element, b: Element): boolean {
 }
 
 describe('AgendaPanel', () => {
-  it('shows "No agenda items yet" when the agenda is empty', () => {
+  it('shows "The agenda is empty" when the agenda is empty', () => {
     renderAgenda(makeMeeting());
-    expect(screen.getByText(/no agenda items yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/the agenda is empty/i)).toBeInTheDocument();
   });
 
   it('displays agenda items as a numbered list', () => {
@@ -783,7 +783,7 @@ describe('AgendaPanel', () => {
 
     it('shows a participant only that there are no items yet', () => {
       renderAgenda(emptyMeeting({ chairIds: [] }), chairUser);
-      expect(screen.getByText(/no agenda items yet/i)).toBeInTheDocument();
+      expect(screen.getByText(/the agenda is empty/i)).toBeInTheDocument();
       expect(screen.queryByRole('region', { name: 'Start the agenda' })).not.toBeInTheDocument();
     });
   });

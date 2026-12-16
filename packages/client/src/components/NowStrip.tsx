@@ -66,9 +66,7 @@ function SpeakerLine({ meeting }: { meeting: MeetingState }) {
           )}
         </>
       ) : (
-        <span className="text-stone-500 dark:text-stone-400">
-          {status ? IDLE_STATUS_HEADINGS[status] : 'Nobody speaking'}
-        </span>
+        <span className="text-body">{status ? IDLE_STATUS_HEADINGS[status] : 'Nobody is speaking'}</span>
       )}
     </div>
   );

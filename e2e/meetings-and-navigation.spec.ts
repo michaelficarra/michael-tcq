@@ -167,7 +167,7 @@ test.describe('Meeting Flow', () => {
     await expect(card.getByLabel('Estimate: 5m')).toBeVisible();
     await expect(card).not.toContainText('Iterator helpers');
     // Nothing invites them into a queue that they can't join.
-    await expect(page.getByText('Nobody speaking yet')).toHaveCount(0);
+    await expect(page.getByText('Nobody is speaking')).toHaveCount(0);
     await expect(page.getByText('The queue is empty.')).toHaveCount(0);
   });
 
@@ -177,7 +177,7 @@ test.describe('Meeting Flow', () => {
 
     await expect(page.getByText('No agenda yet')).toBeVisible();
     await expect(page.getByText('Add agenda items, then start the meeting.')).toBeVisible();
-    await expect(page.getByText('Nobody speaking yet')).not.toBeVisible();
+    await expect(page.getByText('Nobody is speaking')).not.toBeVisible();
     await expect(page.getByRole('button', { name: 'Start meeting' })).toHaveCount(0);
 
     // The link takes the chair to the Agenda tab, from which they import one.
@@ -205,7 +205,7 @@ test.describe('Meeting Flow', () => {
     await expect(page.getByRole('link', { name: 'Go to the Agenda' })).toHaveCount(0);
 
     await goToAgendaTab(page);
-    await expect(page.getByText('No agenda items yet.')).toBeVisible();
+    await expect(page.getByText('The agenda is empty.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Start the agenda' })).toHaveCount(0);
   });
 
