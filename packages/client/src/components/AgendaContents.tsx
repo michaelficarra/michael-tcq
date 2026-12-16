@@ -55,8 +55,9 @@ export const AgendaContents = memo(function AgendaContents({
 
   return (
     // Lowered to bring its heading level with that of the chairs, whose avatars
-    // make for a taller row.
-    <ContentsList current={current} className="pt-1">
+    // make for a taller row. It is hidden as soon as there is no room for it, a
+    // moment before AgendaPanel takes it away.
+    <ContentsList current={current} className="pt-1 max-lg:hidden">
       <ContentsGroup heading="Sessions">
         {sessions.map(({ id, name, items }) => {
           const sectionId = sessionSectionId(id);

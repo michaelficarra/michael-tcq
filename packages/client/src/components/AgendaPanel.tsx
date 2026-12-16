@@ -180,7 +180,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // The list of sessions beside the agenda, and the element that holds the
   // agenda, for the list to find which session is being read.
   const roomForContents = useMediaQuery(CONTENTS_MEDIA_QUERY);
-  const showContents = roomForContents && sessionItems.size >= MIN_SESSIONS_TO_LIST;
+  const hasContents = sessionItems.size >= MIN_SESSIONS_TO_LIST;
   const [body, setBody] = useState<HTMLElement | null>(null);
 
   // The group that each item's menu can send it to an end of.
@@ -473,9 +473,15 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   return (
     <>
       {/* These elements stay as the list comes and goes, as when the window is
-          resized, so that a form open inside them keeps its draft. */}
-      <div className={showContents ? 'grid grid-cols-[clamp(13rem,18vw,16rem)_minmax(0,1fr)] gap-x-6 print:block' : ''}>
-        {showContents && (
+          resized, so that a form open inside them keeps its draft. They also
+          keep the reader's place, with CSS making the list's column, as in the
+          Log (see LogPanel). */}
+      <div
+        className={`grid grid-cols-1 print:block ${
+          hasContents ? 'lg:grid-cols-[clamp(13rem,18vw,16rem)_minmax(0,1fr)] lg:gap-x-6' : ''
+        }`}
+      >
+        {roomForContents && hasContents && (
           <AgendaContents
             agenda={meeting.agenda}
             runItems={sessionItems}
@@ -485,7 +491,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           />
         )}
 
-        <div ref={setBody}>
+        <div ref={setBody} className={hasContents ? 'lg:col-start-2' : ''}>
           {/* Export shares the chairs' row, as the Log's shares its heading's. */}
           <div className="mb-4 flex items-center justify-between gap-4">
             <ChairsSection />
