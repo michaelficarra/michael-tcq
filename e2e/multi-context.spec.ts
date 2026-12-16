@@ -32,6 +32,7 @@ import {
   openSecondContext,
   meetingIdOf,
   createStartedMeeting,
+  deleteEntry,
   startDefaultPoll,
   openManageChairs,
   queueSection,
@@ -208,6 +209,36 @@ test.describe('reading along while others make changes', () => {
     }
   });
 
+  test('the Agenda tab stays where it is as an item is added out of view, between it and the form being written in', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createMeeting(page);
+    await importAgenda(page, importedItems(40));
+    await goToAgendaTab(page);
+    // Another window of the chair's.
+    const second = await openSecondContext(browser, meetingId);
+    try {
+      await goToAgendaTab(second.page);
+      await second.page.getByRole('button', { name: 'Add item', exact: true }).click();
+      const field = second.page.getByLabel('Agenda item name');
+      await field.fill('Half of a na');
+      const item = second.page.getByRole('listitem').filter({ has: second.page.getByText('Item 10', { exact: true }) });
+      await readFrom(item);
+      await expect(field).not.toBeInViewport();
+      const place = await placeOf(item);
+
+      await chooseMenuAction(page, 'Actions for Item 35', 'Add item below');
+      await page.getByLabel('Agenda item name').fill('Added');
+      await page.getByRole('button', { name: 'Create', exact: true }).click();
+      await expect(second.page.getByText('Added', { exact: true })).toBeAttached();
+      await expectStillAt(item, place);
+      await expect(field).toBeFocused();
+    } finally {
+      await second.context.close();
+    }
+  });
+
   test('the Queue tab stays where it is as a chair turns an entry in view into a Clarifying Question', async ({
     browser,
     page,
@@ -231,6 +262,43 @@ test.describe('reading along while others make changes', () => {
       await entryAction(rowOf(page, 'Queued 14'), 'Clarifying Question');
       await expect(second.page.locator('[data-queue-group]').first()).toHaveText('Clarifying Questions · 1');
       await expectStillAt(rowOf(second.page, 'Queued 12'), place);
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('the Queue tab stays where it is as an entry is deleted out of view, between it and the one being written', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createStartedMeeting(page);
+    const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
+    await chooseFromQueueMenu(page, 'Restore queue');
+    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByRole('button', { name: 'Add to queue' }).click();
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      const rowOf = (on: Page, topic: string) =>
+        on
+          .getByRole('list', { name: 'Queued speakers' })
+          .getByRole('listitem')
+          .filter({ has: on.getByText(topic, { exact: true }) });
+      await expect(rowOf(second.page, 'Queued 24')).toBeAttached();
+      await second.page
+        .getByRole('group', { name: 'Queue entry types' })
+        .getByRole('button', { name: 'New Topic' })
+        .click();
+      const field = second.page.getByLabel('Topic description');
+      await field.fill('Half of a to');
+      await readFrom(rowOf(second.page, 'Queued 5'));
+      await expect(field).not.toBeInViewport();
+      const place = await placeOf(rowOf(second.page, 'Queued 5'));
+
+      await deleteEntry(rowOf(page, 'Queued 22'));
+      await expect(rowOf(second.page, 'Queued 22')).toHaveCount(0);
+      await expectStillAt(rowOf(second.page, 'Queued 5'), place);
+      await expect(field).toBeFocused();
     } finally {
       await second.context.close();
     }

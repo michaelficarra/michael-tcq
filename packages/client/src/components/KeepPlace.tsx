@@ -15,6 +15,7 @@
 import { Component, type ReactNode, type RefObject } from 'react';
 import { useDndContext } from '@dnd-kit/core';
 import { focusOnce } from '../lib/focusOnce.js';
+import { isPartlyInView } from '../lib/isPartlyInView.js';
 import { unmoved } from '../lib/unmoved.js';
 
 interface KeepPlaceProps {
@@ -45,6 +46,8 @@ type Places = ReadonlyMap<Element, number>;
 interface Before {
   /** What in the list had the keyboard focus, if anything did. */
   focused: Element | null;
+  /** Whether the viewer was writing in a field that was in view, and not one that they had scrolled away from. */
+  writingInView: boolean;
   places: Places;
   /** How far the tab was scrolled, and how far down its content the list started, if the top of the list was in view. */
   top?: { scrollTop: number; listStart: number };
@@ -75,6 +78,7 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
     const listStart = startOf(list, scroller);
     return {
       focused: list.contains(document.activeElement) ? document.activeElement : null,
+      writingInView: isTextField() && isPartlyInView(document.activeElement!, scroller),
       places,
       top: listStart >= scrollTop ? { scrollTop, listStart } : undefined,
     };
@@ -84,13 +88,13 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
     const list = this.props.listRef.current;
     const scroller = this.scroller();
     if (!before || !list || !scroller) return;
-    const { focused, places, top } = before;
+    const { focused, writingInView, places, top } = before;
     reopenPopovers(list);
     if (focused) giveFocusBack(focused);
 
-    // A row being written in stays put, even if it is the one that moved. One
-    // that has only just appeared, for the viewer to write in, scrolls itself
-    // into view.
+    // A row being written in stays put, if that was in view, even if it is the
+    // one that moved. One that has only just appeared, for the viewer to write
+    // in, scrolls itself into view.
     const writingIn = [...list.children].find((row) => row.contains(document.activeElement) && isTextField());
     if (writingIn && !places.has(writingIn)) return;
 
@@ -102,7 +106,8 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
       return;
     }
 
-    const row = writingIn ?? firstInView(places, unmoved([...places.keys()], [...list.children]), scroller);
+    const row =
+      (writingInView && writingIn) || firstInView(places, unmoved([...places.keys()], [...list.children]), scroller);
     if (!row) return;
     const moved = row.getBoundingClientRect().top - places.get(row)!;
     if (moved !== 0) scroller.scrollTop += moved;
