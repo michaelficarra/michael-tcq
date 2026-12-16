@@ -16,6 +16,7 @@ import { Component, type ReactNode, type RefObject } from 'react';
 import { useDndContext } from '@dnd-kit/core';
 import { focusOnce } from '../lib/focusOnce.js';
 import { isPartlyInView } from '../lib/isPartlyInView.js';
+import { refocusInPlace } from '../lib/refocusInPlace.js';
 import { unmoved } from '../lib/unmoved.js';
 
 interface KeepPlaceProps {
@@ -51,6 +52,8 @@ interface Before {
   places: Places;
   /** How far the tab was scrolled, and how far down its content the list started, if the top of the list was in view. */
   top?: { scrollTop: number; listStart: number };
+  /** Ends what `refocusInPlace` does. */
+  refocused: () => void;
 }
 
 /** How far down the content of `scroller` the list starts, wherever it is scrolled to. */
@@ -81,10 +84,12 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
       writingInView: isTextField() && isPartlyInView(document.activeElement!, scroller),
       places,
       top: listStart >= scrollTop ? { scrollTop, listStart } : undefined,
+      refocused: refocusInPlace(),
     };
   }
 
   override componentDidUpdate(_props: unknown, _state: unknown, before: Before | null) {
+    before?.refocused();
     const list = this.props.listRef.current;
     const scroller = this.scroller();
     if (!before || !list || !scroller) return;
