@@ -81,7 +81,7 @@ try {
     // before capturing.
     const list = (name) => page.getByRole('region', { name });
     await list('In progress').getByText('Live · 3 connected').waitFor();
-    await list('Coming up').getByText('2 hr ago').waitFor();
+    await list('Coming up').getByText('2h ago').waitFor();
     await list('Concluded').getByText('62d ago').waitFor();
   });
 } finally {

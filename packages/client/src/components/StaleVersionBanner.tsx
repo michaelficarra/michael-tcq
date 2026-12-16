@@ -56,8 +56,7 @@ export function StaleVersionBanner() {
       // eslint-disable-next-line no-restricted-syntax -- on an amber that is the same in both themes
       className="tcq-stale-banner fixed top-0 left-0 right-0 bg-amber-500 text-stone-900 px-4 py-2 text-sm text-center shadow"
     >
-      A new version of TCQ is available. Reloading in {displayed} second{displayed === 1 ? '' : 's'}
-      &hellip;{' '}
+      A new version of TCQ is available. Reloading in {displayed}s&hellip;{' '}
       <ActionButton
         look="custom"
         onClick={() => window.location.reload()}

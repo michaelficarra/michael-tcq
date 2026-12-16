@@ -245,7 +245,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
                 checked={importSlotIntoSessions}
                 onChange={(e) => setImportSlotIntoSessions(e.target.checked)}
               />
-              Slot into sessions with available capacity
+              Slot into sessions with time free
             </label>
           )}
         </form>

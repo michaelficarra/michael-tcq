@@ -120,7 +120,7 @@ describe('PresentedAgenda', () => {
   it('marks what is past a session’s capacity, unless the session is over', () => {
     const { rerender } = render(scene());
     expect(rowOf('Morning')).toHaveTextContent('15m over 1h');
-    expect(within(rowOf('Decimal')).getByLabelText("Estimate: 20m, past the session's capacity")).toBeInTheDocument();
+    expect(within(rowOf('Decimal')).getByLabelText('Estimate: 20m, over the session’s capacity')).toBeInTheDocument();
     expect(within(rowOf('Amount')).getByLabelText('Estimate: 15m')).toBeInTheDocument();
 
     rerender(scene({ current: on('structs') }));
@@ -133,7 +133,7 @@ describe('PresentedAgenda', () => {
     render(scene({ current: { ...on('join'), agendaItemStartTime } }));
     expect(rowOf('Morning')).toHaveTextContent('30m over 1h');
     // It leaves no room for an item that its estimate did.
-    expect(within(rowOf('Amount')).getByLabelText("Estimate: 15m, past the session's capacity")).toBeInTheDocument();
+    expect(within(rowOf('Amount')).getByLabelText('Estimate: 15m, over the session’s capacity')).toBeInTheDocument();
     // The item itself is still measured against its estimate.
     expect(rowOf('Iterator join')).toHaveTextContent('45:00 of 30m');
     expect(rowOf('Iterator join')).toHaveTextContent('15m over');

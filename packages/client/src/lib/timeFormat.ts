@@ -209,16 +209,16 @@ export function isSameDay(isoA: string, isoB: string): boolean {
   return localDayDiff(new Date(isoA), new Date(isoB)) === 0;
 }
 
-/** Compute a relative time string like "5 min ago". */
+/** Compute a relative time string like "5m ago". */
 export function relativeTime(iso: string, now: number): string {
   const diff = now - new Date(iso).getTime();
   const seconds = Math.round(diff / 1000);
   if (seconds < 5) return 'just now';
   if (seconds < 60) return `${seconds}s ago`;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hr ago`;
+  if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
 }

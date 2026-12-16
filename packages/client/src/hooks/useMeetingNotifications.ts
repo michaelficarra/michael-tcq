@@ -19,7 +19,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { MeetingState, QueueEntry } from '@tcq/shared';
-import { currentAgendaItem, nextAgendaItem, roundToMinutes, userKey } from '@tcq/shared';
+import { currentAgendaItem, formatShortDuration, nextAgendaItem, roundToMinutes, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { showNotification } from '../lib/notifications.js';
@@ -245,8 +245,8 @@ export function useMeetingNotifications(): void {
       notify(
         meetingId,
         `overrun:${currentAgendaId}:${currentItemStartTime}`,
-        'Time limit reached',
-        `“${currentItemName}” has passed its ${roundToMinutes(currentEstimateMs)}-minute estimate.`,
+        'Over its estimate',
+        `“${currentItemName}” is over its ${formatShortDuration(roundToMinutes(currentEstimateMs))} estimate.`,
       );
     }, delay);
 

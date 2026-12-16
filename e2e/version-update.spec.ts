@@ -44,7 +44,7 @@ test.describe('New version', () => {
 
     const reloaded = page.waitForEvent('load');
     await server.redeploy();
-    await expect(banner(page)).toContainText(/Reloading in \d+ seconds?/);
+    await expect(banner(page)).toContainText(/Reloading in \d+s/);
     await reloaded;
 
     // The reloaded page is up to date.
@@ -68,7 +68,7 @@ test.describe('New version', () => {
     expect(await contrast(reloadNow, 'focus ring')).toBeGreaterThanOrEqual(AA.nonText);
 
     // Well before the countdown would reload the page by itself.
-    await expect(banner(page)).toContainText(/Reloading in ([6-9]|10) seconds/);
+    await expect(banner(page)).toContainText(/Reloading in ([6-9]|10)s/);
     const reloaded = page.waitForEvent('load', { timeout: 5_000 });
     await reloadNow.click();
     await reloaded;

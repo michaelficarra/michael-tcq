@@ -150,7 +150,7 @@ describe('where points of order are', () => {
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toHaveTextContent('No sound');
     expect(rows()[0]).toHaveTextContent('Alice');
-    expect(rows()[0]).toHaveTextContent('2 min ago');
+    expect(rows()[0]).toHaveTextContent('2m ago');
     expect(follows(region(), screen.getByRole('region', { name: 'Speaking' }))).toBe(true);
   });
 

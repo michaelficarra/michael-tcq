@@ -4800,9 +4800,7 @@ describe('Socket.IO integration', () => {
       const { chair, writer, watcher, shown } = await openMeeting();
       const tooOften = {
         ok: false,
-        error: expect.stringMatching(
-          /^You’re raising points of order too often\. Try again in \d+ (minute|second)s?\.$/,
-        ),
+        error: expect.stringMatching(/^You’re raising points of order too often\. Try again in \d+[ms]\.$/),
       };
       const raiseAndFinish = async () => {
         const { ok, pointOfOrderId } = await raise(writer);
@@ -4832,9 +4830,7 @@ describe('Socket.IO integration', () => {
       const { writer, watcher, shown } = await openMeeting();
       const tooOften = {
         ok: false,
-        error: expect.stringMatching(
-          /^You’re editing your point of order too often\. Try again in \d+ (minute|second)s?\.$/,
-        ),
+        error: expect.stringMatching(/^You’re editing your point of order too often\. Try again in \d+[ms]\.$/),
       };
       const reword = (client: TypedClientSocket, id: string, reason: string) =>
         client.emitWithAck('pointOfOrder:edit', { id, reason });
@@ -6432,7 +6428,7 @@ describe('Socket.IO integration', () => {
       const ack = await addToQueue(client, 'One too many');
 
       expect(ack.ok).toBe(false);
-      expect(ack.error).toMatch(/^You’re making changes too quickly\. Try again in \d+ seconds?\.$/);
+      expect(ack.error).toMatch(/^You’re making changes too quickly\. Try again in \d+s\.$/);
       // Only the first rejection of the run raises an error toast.
       expect(errors).toEqual([expect.stringMatching(/too quickly/)]);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);

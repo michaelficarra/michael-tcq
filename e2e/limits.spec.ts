@@ -38,9 +38,7 @@ test.describe('Rate limits', () => {
     const popover = await openNewMeeting(page);
     await popover.getByRole('button', { name: 'Create meeting' }).click();
 
-    await expect(page.getByRole('alert')).toContainText(
-      'You can create at most 5 meetings a day. Try again in 24 hours.',
-    );
+    await expect(page.getByRole('alert')).toContainText('You can create at most 5 meetings a day. Try again in 24h.');
     await expect(page).not.toHaveURL(/\/meeting\//);
     // The popover stays open, keeping what the user typed.
     await expect(popover).toBeVisible();

@@ -602,8 +602,8 @@ function OverflowHeader() {
   return (
     <li
       data-list-divider=""
-      aria-label="Overflow"
-      // Inline divider: ── overflow ──. Two flex-grown rules flank the
+      aria-label="Over capacity"
+      // Inline divider: ── over capacity ──. Two flex-grown rules flank the
       // label so it reads as a section break that *belongs to* the items
       // below it, not as a heavy banner.
       className="sm:ml-4 md:ml-6 flex items-center gap-2 px-2 text-red-700 dark:text-red-400"
@@ -611,11 +611,11 @@ function OverflowHeader() {
       <span aria-hidden="true" className="flex-1 border-t border-quiet contrast-more:border-current" />
       <span
         // Down-arrows flank the label so the divider also reads as a
-        // directional signal: the items below are the overflow.
+        // directional signal: the items below are those over it.
         className={`flex items-center gap-1 ${subheadingType}`}
       >
         <span aria-hidden="true">↓</span>
-        overflow
+        over capacity
         <span aria-hidden="true">↓</span>
       </span>
       <span aria-hidden="true" className="flex-1 border-t border-quiet contrast-more:border-current" />

@@ -60,10 +60,10 @@ describe('JoinMeetingForm', () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
       status: 429,
-      json: () => Promise.resolve({ error: 'Too many meeting lookups. Try again in 5 minutes.' }),
+      json: () => Promise.resolve({ error: 'Too many meeting lookups. Try again in 5m.' }),
     });
     join();
-    expect(await screen.findByText('Too many meeting lookups. Try again in 5 minutes.')).toBeInTheDocument();
+    expect(await screen.findByText('Too many meeting lookups. Try again in 5m.')).toBeInTheDocument();
   });
 
   it.each([

@@ -280,7 +280,7 @@ test.describe('Notifications — events', () => {
     const prefs = page.getByRole('dialog', { name: 'Preferences' });
     await prefs.getByLabel('Notifications', { exact: true }).check();
     await expect(prefs.getByLabel('When a point of order is raised')).not.toBeChecked();
-    await expect(prefs.getByLabel('When the current agenda item exceeds its time estimate')).not.toBeChecked();
+    await expect(prefs.getByLabel('When the current agenda item goes over its estimate')).not.toBeChecked();
   });
 
   test('point-of-order notification fires when enabled and another user raises one', async ({ page, browser }) => {

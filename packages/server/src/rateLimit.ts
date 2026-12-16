@@ -178,18 +178,14 @@ function dropExpired(hits: number[], cutoff: number): void {
 
 /**
  * Describe a wait for a user-facing message, rounded up to the largest
- * whole unit: "30 seconds", "12 minutes", "4 hours".
+ * whole unit, as the app writes every duration: "30s", "12m", "4h".
  */
 export function formatRetryAfter(ms: number): string {
   const seconds = Math.max(1, Math.ceil(ms / SECOND));
-  if (seconds < 60) return plural(seconds, 'second');
+  if (seconds < 60) return `${seconds}s`;
   const minutes = Math.ceil(ms / MINUTE);
-  if (minutes < 60) return plural(minutes, 'minute');
-  return plural(Math.ceil(ms / HOUR), 'hour');
-}
-
-function plural(n: number, unit: string): string {
-  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+  if (minutes < 60) return `${minutes}m`;
+  return `${Math.ceil(ms / HOUR)}h`;
 }
 
 /**
