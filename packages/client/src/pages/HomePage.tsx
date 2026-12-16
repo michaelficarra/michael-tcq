@@ -172,7 +172,7 @@ export function HomePage() {
 /**
  * One row for joining a meeting or starting a new one, above the user's
  * meetings, which are what most visits come for. On narrow screens the row
- * wraps, putting New meeting at full width beneath the join field.
+ * wraps, putting Create meeting at full width beneath the join field.
  */
 function HomeTabContent() {
   return (
@@ -199,7 +199,7 @@ function AdminTab() {
   );
 }
 
-// -- New meeting --
+// -- Create meeting --
 
 /**
  * Starts a meeting with the current user as its only chair. The button opens
@@ -308,7 +308,7 @@ function NewMeetingButton() {
         size="field"
       >
         <PlusIcon className="h-4 w-4" />
-        New meeting
+        Create meeting
       </ActionButton>
       {open && (
         // Rendered right after its button, so Tab moves from the button into the form. On
@@ -326,7 +326,7 @@ function NewMeetingButton() {
         >
           <form onSubmit={handleCreate}>
             <h2 id={headingId} className="mb-3 text-base font-semibold text-title">
-              New meeting
+              Create meeting
             </h2>
             <Field label="Title" optional hint="You'll be its first chair, and can rename it later.">
               {(field) => (
@@ -354,7 +354,7 @@ function NewMeetingButton() {
                 unavailable={loading ? 'Your meeting is being created' : undefined}
                 look="primary"
               >
-                {loading ? 'Creating…' : 'Start meeting'}
+                {loading ? 'Creating…' : 'Create meeting'}
               </ActionButton>
             </div>
           </form>

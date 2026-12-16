@@ -5,7 +5,7 @@
  * same fields (`useSessionFields`).
  *
  * Fields: name (required) and capacity in minutes (required, positive
- * integer). Laid out like `AgendaForm`; Enter saves and Escape cancels.
+ * integer). Laid out like `AgendaForm`; Enter submits and Escape cancels.
  */
 
 import { useState } from 'react';
@@ -68,10 +68,10 @@ export function SessionForm({ afterId, below, onCancel, onSubmit }: SessionFormP
 
   return (
     <EditorForm
-      title="New session"
+      title="Add session"
       note={below !== undefined ? `Below “${below}”` : undefined}
-      label="New session"
-      submitLabel="Create"
+      label="Add session"
+      submitLabel="Add"
       error={error}
       onSubmit={handleSubmit}
       onCancel={onCancel}

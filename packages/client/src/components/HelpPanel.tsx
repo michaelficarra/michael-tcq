@@ -507,11 +507,11 @@ const PARTS: GuidePart[] = [
         body: (
           <>
             <p className={PARAGRAPH}>
-              On the home page, click <strong>New meeting</strong>, give it a title if you like, and click{' '}
-              <strong>Start meeting</strong>. You'll be its first chair, and it opens on the Agenda tab, ready for you
-              to add items. Click the title in the navigation bar to rename the meeting at any time. To add other
-              chairs, or remove them (though not yourself), click <strong>Manage</strong> beside the chairs at the top
-              of the Agenda tab. Invite everyone else with <strong>Share</strong> (see <SectionRef to="joining" />
+              On the home page, click <strong>Create meeting</strong>, give it a title if you like, and click{' '}
+              <strong>Create meeting</strong> again. You'll be its first chair, and it opens on the Agenda tab, ready
+              for you to add items. Click the title in the navigation bar to rename the meeting at any time. To add
+              other chairs, or remove them (though not yourself), click <strong>Manage</strong> beside the chairs at the
+              top of the Agenda tab. Invite everyone else with <strong>Share</strong> (see <SectionRef to="joining" />
               ).
             </p>
             <p className={PARAGRAPH}>
@@ -563,8 +563,8 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               A session groups the agenda into a block of time, such as "Tuesday morning". Choose{' '}
               <strong>Add session</strong> from the <strong>▾</strong> beside <strong>Add item</strong>, or from a row's{' '}
-              <strong>⋯</strong> menu (on an empty agenda, click <strong>+ Session</strong>), and give it a name and a
-              capacity in minutes. The session holds the items after it, up to the next session. Its header says how
+              <strong>⋯</strong> menu (on an empty agenda, click <strong>+ Add session</strong>), and give it a name and
+              a capacity in minutes. The session holds the items after it, up to the next session. Its header says how
               much of the capacity they leave free, over a bar with a piece for each item. When they don't fit, the
               header says by how much they run over, the bar marks where the capacity ends, with the time past it in
               red, and the items that don't fit are marked too.
@@ -697,7 +697,7 @@ const PARTS: GuidePart[] = [
               Click <strong>Create poll</strong> in the dock, and give the poll a question if you like. Its options
               start as a range from strong support to strong opposition, followed by a few non-committal ones: remove
               those that don't fit the question, and edit or add others, each with an emoji and a label. Choose whether
-              people may pick several options or just 1, then click <strong>Start poll</strong>.
+              people may pick several options or just 1, then click <strong>Create poll</strong> again.
             </p>
             <p className={PARAGRAPH}>
               You can carry on calling speakers while a poll runs, and hide it, as anyone can (see{' '}

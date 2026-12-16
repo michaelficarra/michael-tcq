@@ -69,7 +69,7 @@ test.describe('on a phone', () => {
   });
 });
 
-test('pressing Start poll without enough options says so over the dialog, and Esc closes only the bubble', async ({
+test('pressing Create poll without enough options says so over the dialog, and Esc closes only the bubble', async ({
   page,
 }) => {
   await createStartedMeeting(page);
@@ -81,7 +81,7 @@ test('pressing Start poll without enough options says so over the dialog, and Es
   const label = dialog.getByLabel('Option label').first();
   await label.fill('');
 
-  await page.mouse.click(...(await middleOf(dialog.getByRole('button', { name: 'Start poll' }))));
+  await page.mouse.click(...(await middleOf(dialog.getByRole('button', { name: 'Create poll' }))));
   await expect(bubble(page)).toHaveText('Give at least 2 options a label');
   // Nothing covers the bubble, not even the dialog.
   const [x, y] = await middleOf(bubble(page));
@@ -99,7 +99,7 @@ test('pressing Start poll without enough options says so over the dialog, and Es
   await expect(dialog).toBeVisible();
 
   await label.fill('Yes');
-  await dialog.getByRole('button', { name: 'Start poll' }).click();
+  await dialog.getByRole('button', { name: 'Create poll' }).click();
   await expect(dialog).toBeHidden();
 });
 

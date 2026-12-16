@@ -131,7 +131,7 @@ async function fillQueue(page: Page, count: number) {
   await menu.getByRole('menuitem', { name: 'Restore queue' }).click();
   const lines = Array.from({ length: count }, (_, i) => `New Topic: Point number ${i + 1}`);
   await page.getByLabel(/Paste queue items/).fill(lines.join('\n'));
-  await page.getByRole('button', { name: 'Add to queue' }).click();
+  await page.getByRole('button', { name: 'Restore queue' }).click();
   await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(count);
 }
 
@@ -559,7 +559,7 @@ test.describe('Phone layout', () => {
       const menu = await openChairActions(page);
       await menu.getByRole('menuitem', { name: 'Restore queue' }).click();
       await page.getByLabel(/Paste queue items/).fill(`New Topic: ${'a'.repeat(70_000)}`);
-      await page.getByRole('button', { name: 'Add to queue' }).click();
+      await page.getByRole('button', { name: 'Restore queue' }).click();
 
       const toast = page.getByRole('alert').filter({ hasText: 'There is too much to restore at once' });
       await expect(toast).toBeVisible();
@@ -925,9 +925,9 @@ test.describe('Phone layout', () => {
     test('a new item or session says which row it goes below', async ({ page }) => {
       await addAgendaItem(page, 'Decimal');
       await chooseMenuAction(page, 'Actions for Iterator helpers', 'Add session below');
-      const session = sheetFor(page, 'New session');
+      const session = sheetFor(page, 'Add session');
       await expect(session).toContainText('Below “Iterator helpers”');
-      await expectFingerSized(session, 'Create');
+      await expectFingerSized(session, 'Add');
       await page.keyboard.type('Afternoon');
       await session.getByLabel('Capacity').fill('90');
       await page.keyboard.press('Enter');

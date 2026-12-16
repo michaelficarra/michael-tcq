@@ -137,7 +137,7 @@ async function expectDialog(
 const DIALOGS: Record<string, { like?: string[]; unlike?: Record<string, string> }> = {
   'ChairsSection.tsx': { like: ['Chairs'] },
   'ContentsSheet.tsx': { unlike: { Contents: 'a list of links from edge to edge, tested in log.spec.ts' } },
-  'FormSheet.tsx': { like: ['New session'] },
+  'FormSheet.tsx': { like: ['Add session'] },
   'ImportAgendaDialog.tsx': { like: ['Import'] },
   'KeyboardShortcutsDialog.tsx': { like: ['Keyboard shortcuts'] },
   'MeetingBody.tsx': {
@@ -276,7 +276,7 @@ test.describe('At a computer', () => {
     await page.keyboard.press('Escape');
 
     await chooseMenuAction(page, 'More ways to add', 'Add session');
-    await expectFields(tab.getByRole('form', { name: 'New session' }), [
+    await expectFields(tab.getByRole('form', { name: 'Add session' }), [
       { name: 'Session name' },
       { name: 'Capacity' },
     ]);
@@ -332,11 +332,13 @@ test.describe('At a computer', () => {
     }
   });
 
-  test('so does New meeting, on the home page', async ({ page }) => {
+  test('so does Create meeting, on the home page', async ({ page }) => {
     await page.goto('/');
     await waitForHomePage(page);
     const popover = await openNewMeeting(page);
-    await expectDialog(page.getByRole('button', { name: 'New meeting' }), popover, {
+    // Its own button has the same name.
+    const opener = page.locator('button[aria-haspopup="dialog"]', { hasText: 'Create meeting' });
+    await expectDialog(opener, popover, {
       wayOut: 'Cancel',
       check: () => expectFields(popover, [{ name: 'Title (optional)', label: true, hint: true }]),
     });
@@ -374,16 +376,16 @@ test.describe('On a phone', () => {
 
     await goToAgendaTab(page);
     await chooseMenuAction(page, 'More ways to add', 'Add session');
-    await expectTallFields(dialog('New session'));
-    await dismiss(dialog('New session'));
+    await expectTallFields(dialog('Add session'));
+    await dismiss(dialog('Add session'));
     await expectTallFields(await openManageChairs(page));
   });
 
-  test('a poll’s options are no taller than at a computer, so that Start poll is in view', async ({ page }) => {
+  test('a poll’s options are no taller than at a computer, so that Create poll is in view', async ({ page }) => {
     await createStartedMeeting(page);
     await chooseChairAction(page, 'Create poll');
     const form = page.getByRole('dialog', { name: 'Create poll' });
-    await expect(form.getByRole('button', { name: 'Start poll' })).toBeInViewport({ ratio: 1 });
+    await expect(form.getByRole('button', { name: 'Create poll' })).toBeInViewport({ ratio: 1 });
     expect(await fieldsOf(form)).toEqual([
       { name: 'Poll topic', height: 42, text: 16 },
       ...Array.from({ length: 7 }, () => ({ name: 'Option label', height: 34, text: 16 })),

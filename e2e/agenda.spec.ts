@@ -90,12 +90,12 @@ test.describe('Agenda tab', () => {
       // Presenters field starts empty — the chair adds presenters explicitly.
       // Each presenter is a chip beside the field, which a button removes.
       await expect(presentersInput).toHaveValue('');
-      const form = page.getByRole('form', { name: 'New agenda item' });
+      const form = page.getByRole('form', { name: 'Add agenda item' });
       await expect(form.getByRole('button', { name: /^Remove / })).toHaveCount(0);
       await expect(page.getByLabel('Estimate')).toBeVisible();
 
       // Submit and cancel buttons
-      await expect(page.getByRole('button', { name: 'Create' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
     });
 
@@ -175,7 +175,7 @@ test.describe('Agenda tab', () => {
 
     for (const [action, submit] of [
       ['Edit', 'Save'],
-      ['Add item below', 'Create'],
+      ['Add item below', 'Add'],
     ]) {
       test(`${action} on the lowest row in view leaves the whole form in view, buttons and all`, async ({ page }) => {
         await createMeeting(page);

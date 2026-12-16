@@ -167,11 +167,10 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
           look="link"
           onClick={() => onAdd('session')}
           unavailable={fullReason}
-          aria-label="Add session"
           className="inline-flex items-center gap-1"
         >
           <PlusIcon className="w-4 h-4" />
-          Session
+          Add session
         </ActionButton>
       ) : (
         // Split button: the common case on the left, the rest behind ▾.

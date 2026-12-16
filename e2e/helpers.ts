@@ -25,12 +25,12 @@ export async function waitForHomePage(page: Page) {
 }
 
 /**
- * On the home page, open the New meeting popover and return it. Its title
- * field is labelled "Title", and its submit button reads "Start meeting".
+ * On the home page, open the Create meeting popover and return it. Its title
+ * field is labelled "Title", and its submit button reads "Create meeting" too.
  */
 export async function openNewMeeting(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'New meeting' }).click();
-  const popover = page.getByRole('dialog', { name: 'New meeting' });
+  await page.getByRole('button', { name: 'Create meeting' }).click();
+  const popover = page.getByRole('dialog', { name: 'Create meeting' });
   await expect(popover).toBeVisible();
   return popover;
 }
@@ -49,7 +49,7 @@ export function meetingIdOf(page: Page): string {
  * The meeting gets a fixed title unless the caller passes another; an empty
  * one leaves it titled with its ID. A random ID in the nav would make tests
  * flaky: role locators match names by substring, so an ID such as
- * "stale-sheep-create-oddly" also matches `{ name: 'Create' }`. Tests that
+ * "stale-sheep-add-oddly" also matches `{ name: 'Add' }`. Tests that
  * need an ID-titled meeting still call the helpers below, so a helper that
  * finds a control by a single-word name matches it exactly.
  */
@@ -237,7 +237,7 @@ export async function addAgendaItem(page: Page, name: string, presenters?: strin
   const menuButtons = agendaPanel.getByRole('button', { name: /^Actions for / });
   const before = await menuButtons.count();
 
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
 
   await expect(menuButtons).toHaveCount(before + 1);
 }
@@ -263,7 +263,7 @@ export async function addSession(page: Page, name: string, capacity: number) {
   }
   await page.getByLabel('Session name').fill(name);
   await page.getByLabel('Capacity', { exact: true }).fill(String(capacity));
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(menuButtons).toHaveCount(before + 1);
 }
 
@@ -580,7 +580,7 @@ export function closedPoll(page: Page): Locator {
 /** Start a poll with the setup form's defaults, and wait for it to open. */
 export async function startDefaultPoll(page: Page) {
   await chooseChairAction(page, 'Create poll');
-  await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start poll' }).click();
+  await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Create poll' }).click();
   await expect(activePoll(page)).toBeVisible();
 }
 

@@ -260,7 +260,7 @@ test.describe('When somebody else moves the rows around what has the focus', () 
     await chooseFromQueueMenu(page, 'Restore queue');
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
     await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
-    await page.getByRole('button', { name: 'Add to queue' }).click();
+    await page.getByRole('button', { name: 'Restore queue' }).click();
     await expect(queued(participant)).toHaveCount(24);
     await addMine();
     const { menu, expectUnmoved } = await openMenu();

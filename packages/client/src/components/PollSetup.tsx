@@ -253,12 +253,12 @@ export function PollSetup({
         : 'Request poll'
       : 'Create poll';
   const submitLabel = isApprove
-    ? 'Approve & start poll'
+    ? 'Approve and create poll'
     : isRequest
       ? initial
         ? 'Update request'
         : 'Request poll'
-      : 'Start poll';
+      : 'Create poll';
 
   return (
     <form onSubmit={handleSubmit} className="p-6">

@@ -26,7 +26,7 @@ interface EditorFormProps {
   /** The form's accessible name in place, where no heading says what it is. */
   label?: string;
   /** What submitting the form does, as its button says. */
-  submitLabel: 'Create' | 'Save';
+  submitLabel: 'Add' | 'Save';
   /**
    * Whether its field takes a text of several lines. Enter then starts a new
    * line, and Ctrl/Cmd+Enter saves. Such a text can be long, so Esc does nothing

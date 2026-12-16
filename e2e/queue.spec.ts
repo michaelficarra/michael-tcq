@@ -966,7 +966,7 @@ test.describe('Copy and Restore Queue', () => {
 
     const textarea = page.getByLabel(/Paste queue items/);
     await textarea.fill('New Topic: Restored topic\nClarifying Question: Restored question');
-    await page.getByRole('button', { name: 'Add to queue' }).click();
+    await page.getByRole('button', { name: 'Restore queue' }).click();
 
     // Entries should appear in the queue (ordered by priority)
     const queue = page.getByRole('list', { name: 'Queued speakers' });
@@ -980,7 +980,7 @@ test.describe('Copy and Restore Queue', () => {
     await chooseFromQueueMenu(page, 'Restore queue');
 
     await page.getByLabel(/Paste queue items/).fill('New Topic: Theirs (littledan)\nNew Topic: Mine');
-    await page.getByRole('button', { name: 'Add to queue' }).click();
+    await page.getByRole('button', { name: 'Restore queue' }).click();
 
     const queue = page.getByRole('list', { name: 'Queued speakers' });
     await expect(queue.getByRole('listitem')).toHaveCount(2);
@@ -1962,7 +1962,7 @@ test.describe('Chair dock', () => {
     await page
       .getByLabel(/Paste queue items/)
       .fill(Array.from({ length: 15 }, (_, i) => `New Topic: Long queue ${i + 1}`).join('\n'));
-    await page.getByRole('button', { name: 'Add to queue' }).click();
+    await page.getByRole('button', { name: 'Restore queue' }).click();
     await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(15);
 
     // Measured, as headless browsers draw no scrollbars to look for.
@@ -1980,7 +1980,7 @@ test.describe('Chair dock', () => {
     await page
       .getByLabel(/Paste queue items/)
       .fill(Array.from({ length: 15 }, (_, i) => `New Topic: Long queue ${i + 1}`).join('\n'));
-    await page.getByRole('button', { name: 'Add to queue' }).click();
+    await page.getByRole('button', { name: 'Restore queue' }).click();
     const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
     await expect(rows).toHaveCount(15);
 

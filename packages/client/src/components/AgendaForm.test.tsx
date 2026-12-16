@@ -45,7 +45,7 @@ describe('AgendaForm', () => {
     expect(screen.getByLabelText('Agenda item name')).toBeInTheDocument();
     expect(screen.getByLabelText('Presenters')).toBeInTheDocument();
     expect(screen.getByLabelText('Estimate')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 
@@ -75,7 +75,7 @@ describe('AgendaForm', () => {
         afterId,
       );
       fireEvent.change(screen.getByLabelText('Agenda item name'), { target: { value: 'Placed' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }));
       expect(emit).toHaveBeenLastCalledWith('agenda:add', expect.objectContaining({ name: 'Placed', afterId }));
       unmount();
     }
@@ -86,7 +86,7 @@ describe('AgendaForm', () => {
     renderForm(answeringSocket(emit));
 
     fireEvent.change(screen.getByLabelText('Agenda item name'), { target: { value: 'Appended' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(emit.mock.calls[0][1]).not.toHaveProperty('afterId');
   });
@@ -100,7 +100,7 @@ describe('AgendaForm', () => {
     fireEvent.change(presenters, { target: { value: 'bob' } });
     fireEvent.keyDown(presenters, { key: 'Enter' });
     fireEvent.change(presenters, { target: { value: 'carol' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(emit.mock.calls[0][1]).toMatchObject({ presenters: [{ handle: 'bob' }, { handle: 'carol' }] });
   });
@@ -165,7 +165,7 @@ describe('AgendaForm', () => {
     });
 
     // Submit the form
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(emit).toHaveBeenCalledWith('agenda:add', {
       name: 'Test Item',
@@ -195,7 +195,7 @@ describe('AgendaForm', () => {
       fireEvent.keyDown(presentersInput, { key: 'Enter' });
     }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(emit).toHaveBeenCalledWith('agenda:add', {
       name: 'Item',
@@ -218,7 +218,7 @@ describe('AgendaForm', () => {
     fireEvent.change(presentersInput, { target: { value: 'alice' } });
     fireEvent.keyDown(presentersInput, { key: 'Enter' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(emit).toHaveBeenCalledWith('agenda:add', {
       name: 'No estimate',
@@ -240,7 +240,7 @@ describe('AgendaForm', () => {
       target: { value: 'Open floor' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(emit).toHaveBeenCalledWith('agenda:add', {
       name: 'Open floor',

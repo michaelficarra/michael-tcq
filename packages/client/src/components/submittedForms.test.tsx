@@ -111,6 +111,7 @@ interface Form {
   disconnected?: string;
 }
 
+const ADD_LATER = 'You’re disconnected. You can add this once the connection is back.';
 const SAVE_LATER = 'You’re disconnected. You can save this once the connection is back.';
 const DO_LATER = 'You’re disconnected. You can do this once the connection is back.';
 
@@ -200,8 +201,9 @@ const editorForms: Form[] = [
     tab: 'agenda',
     open: () => clickButton('Add item'),
     field: 'Agenda item name',
-    submit: 'Create',
+    submit: 'Add',
     sends: ['agenda:add', { name: TYPED }],
+    disconnected: ADD_LATER,
   },
   {
     name: 'a new session',
@@ -211,8 +213,9 @@ const editorForms: Form[] = [
       fireEvent.change(screen.getByLabelText('Capacity'), { target: { value: '90' } });
     },
     field: 'Session name',
-    submit: 'Create',
+    submit: 'Add',
     sends: ['session:add', { name: TYPED, capacity: 90 }],
+    disconnected: ADD_LATER,
   },
   {
     name: 'an agenda item being edited',
@@ -283,7 +286,7 @@ const forms: Form[] = [
     tab: 'queue',
     open: () => clickButton('Create poll'),
     field: 'Poll topic',
-    submit: 'Start poll',
+    submit: 'Create poll',
     sends: ['poll:start', { topic: TYPED }],
     disconnected: DO_LATER,
   },
@@ -303,7 +306,7 @@ const forms: Form[] = [
     tab: 'queue',
     open: () => clickButton('Review'),
     field: 'Poll topic',
-    submit: 'Approve & start poll',
+    submit: 'Approve and create poll',
     sends: ['poll:approveRequest', { id: 'request', topic: TYPED }],
     disconnected: DO_LATER,
   },

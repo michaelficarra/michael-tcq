@@ -814,7 +814,7 @@ describe('AgendaPanel', () => {
       expect(precedes(form, screen.getByText('Second'))).toBe(true);
 
       fireEvent.change(screen.getByLabelText('Agenda item name'), { target: { value: 'Inserted' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }));
       expect(emit).toHaveBeenCalledWith('agenda:add', expect.objectContaining({ name: 'Inserted', afterId: 'a' }));
     });
 
@@ -865,7 +865,7 @@ describe('AgendaPanel', () => {
       const form = formRow('Agenda item name');
       expect(precedes(screen.getByText('First'), form)).toBe(true);
       expect(precedes(form, screen.getByText('Third'))).toBe(true);
-      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }));
       expect(emit).toHaveBeenCalledWith('agenda:add', expect.objectContaining({ name: 'Draft', afterId: 'a' }));
     });
 
@@ -893,7 +893,7 @@ describe('AgendaPanel', () => {
       );
 
       expect(precedes(formRow('Session name'), screen.getByText('Second'))).toBe(true);
-      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }));
       expect(emit).toHaveBeenCalledWith('session:add', { name: 'Morning', capacity: 90, afterId: null });
     });
   });
@@ -1683,7 +1683,7 @@ describe('AgendaPanel', () => {
 
       rerender(tab(false));
       expect(scrollSpy).toHaveBeenCalledTimes(1);
-      expect(scrollSpy.mock.contexts[0]).toBe(screen.getByRole('form', { name: 'New agenda item' }));
+      expect(scrollSpy.mock.contexts[0]).toBe(screen.getByRole('form', { name: 'Add agenda item' }));
     });
 
     it('does not scroll when there is no current item', () => {
@@ -3941,7 +3941,7 @@ describe('AgendaPanel sessions list', () => {
       rerender(tab(true));
       scrollIntoView.mockClear();
       rerender(tab(false));
-      expect(scrollIntoView.mock.contexts).toEqual([screen.getByRole('form', { name: 'New agenda item' })]);
+      expect(scrollIntoView.mock.contexts).toEqual([screen.getByRole('form', { name: 'Add agenda item' })]);
     });
   });
 });

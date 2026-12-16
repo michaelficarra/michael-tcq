@@ -2746,7 +2746,7 @@ describe('QueuePanel limits', () => {
     fireEvent.click(screen.getByText('Queue: open'));
     fireEvent.click(screen.getByText('Restore queue'));
     fireEvent.change(screen.getByRole('textbox', { name: /Paste queue items/ }), { target: { value: text } });
-    fireEvent.click(screen.getByText('Add to queue'));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore queue' }));
   }
 
   it('restores the whole paste in one queue:restore, closing once the server accepts it', () => {
@@ -2969,7 +2969,7 @@ describe('QueuePanel EOM entries', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue' }));
 
-    const add = screen.getByRole('button', { name: 'Add to queue' });
+    const add = screen.getByRole('button', { name: 'Restore queue' });
     expectUnavailable(add, 'Paste at least 1 entry to add');
     fireEvent.click(add);
     expect(emit).not.toHaveBeenCalled();
@@ -2993,7 +2993,7 @@ describe('QueuePanel EOM entries', () => {
         ].join('\n'),
       },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Add to queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore queue' }));
 
     // The marker stays in the topic for the server to turn into the flag.
     expect(emit.mock.calls[0][1]).toEqual({

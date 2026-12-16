@@ -1684,28 +1684,28 @@ describe('MeetingBody choosing what comes next', () => {
 
 describe('MeetingBody poll setup', () => {
   // Another chair can start one while this chair fills in the form.
-  it('keeps a chair’s filled-in form, but not its Start poll, while another poll runs', async () => {
+  it('keeps a chair’s filled-in form, but not its Create poll, while another poll runs', async () => {
     const body = { tab: 'queue' as const, socket: createMockSocket().socket };
     const { rerender } = render(scene(makeMeeting(), body));
     fireEvent.click(within(chairDock()).getByRole('button', { name: 'Create poll' }));
     const setup = within(await screen.findByRole('dialog', { name: 'Create poll' }));
     const topic = await setup.findByRole('textbox', { name: /topic/i });
     fireEvent.change(topic, { target: { value: 'Ship it?' } });
-    expectAvailable(setup.getByRole('button', { name: 'Start poll' }));
+    expectAvailable(setup.getByRole('button', { name: 'Create poll' }));
 
     rerender(scene(makeMeeting({ poll }), body));
-    expectUnavailable(setup.getByRole('button', { name: 'Start poll' }));
+    expectUnavailable(setup.getByRole('button', { name: 'Create poll' }));
     expect(setup.getByText('Stop the running poll first')).toBeVisible();
 
     rerender(scene(makeMeeting(), body));
-    expectAvailable(setup.getByRole('button', { name: 'Start poll' }));
+    expectAvailable(setup.getByRole('button', { name: 'Create poll' }));
     expect(topic).toHaveValue('Ship it?');
   });
 
   it.each([
     ['is paused', pausedAfter(null)],
     ['has concluded', { topicSpeakers: [], startedAt: RUNNING_CURRENT.startedAt }],
-  ])('keeps a chair’s filled-in form, but not its Start poll, while the meeting %s', async (how, current) => {
+  ])('keeps a chair’s filled-in form, but not its Create poll, while the meeting %s', async (how, current) => {
     const body = { tab: 'queue' as const, socket: createMockSocket().socket };
     const { rerender } = render(scene(makeMeeting(), body));
     fireEvent.click(within(chairDock()).getByRole('button', { name: 'Create poll' }));
@@ -1713,11 +1713,11 @@ describe('MeetingBody poll setup', () => {
     fireEvent.change(await setup.findByRole('textbox', { name: /topic/i }), { target: { value: 'Ship it?' } });
 
     rerender(scene(makeMeeting({ current }), body));
-    expectUnavailable(setup.getByRole('button', { name: 'Start poll' }));
+    expectUnavailable(setup.getByRole('button', { name: 'Create poll' }));
     expect(setup.getByText(`The meeting ${how}`)).toBeVisible();
 
     rerender(scene(makeMeeting(), body));
-    expectAvailable(setup.getByRole('button', { name: 'Start poll' }));
+    expectAvailable(setup.getByRole('button', { name: 'Create poll' }));
     expect(setup.getByRole('textbox', { name: /topic/i })).toHaveValue('Ship it?');
   });
 
