@@ -18,7 +18,7 @@ import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 import { usePreferences, type NotificationPrefs } from '../contexts/PreferencesContext.js';
-import { ADDABLE_EMOJI, ADDABLE_LABELS, ADDABLE_TYPES, type AddableType } from '../lib/addable.js';
+import { ADDABLE_LABELS, ADDABLE_TYPES, type AddableType } from '../lib/addable.js';
 import { THEMES, type Theme } from '../lib/theme.js';
 import { fieldSize, selectSize, textField } from './ui/inputStyles.js';
 import { notificationsSupported } from '../lib/notifications.js';
@@ -206,7 +206,7 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
         Saved topics
       </h3>
       <p className="mt-0.5 mb-3 text-xs text-stone-500 dark:text-stone-400">
-        Pre-written topics to add with 1 press. Choose the type of each beside it.
+        Pre-written topics to add with 1 press. Choose a type for each.
       </p>
       <DndContext
         sensors={sensors}
@@ -325,13 +325,14 @@ function SortableSavedTopicRow({
       ref={setNodeRef}
       style={style}
       onBlur={handleRowBlur}
-      className={`flex items-center gap-1 bg-white dark:bg-stone-900 rounded-control px-1 py-0.5 ${slidesAside} ${
+      // A phone's width has the type below the text, in line with it.
+      className={`flex items-center gap-1 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:py-1.5 bg-white dark:bg-stone-900 rounded-control px-1 py-0.5 ${slidesAside} ${
         isDragging ? `relative z-10 ${liftedRow}` : ''
       }`}
     >
       <DragHandle
         label={`Drag to reorder: ${plainDisplayText(topic.text)}`}
-        className="px-1"
+        className="px-1 max-sm:row-span-2"
         attributes={attributes}
         listeners={listeners}
       />
@@ -347,22 +348,23 @@ function SortableSavedTopicRow({
         maxLength={MAX_QUEUE_TOPIC_LENGTH}
         className={`${textField} ${fieldSize} min-w-0 flex-1`}
       />
-      {/* Type selector. Shows the entry-type emoji only to stay compact;
-          the human label rides along as each option's accessible name/title. */}
       <select
         value={topic.type}
         onChange={(e) => onTypeChange(e.target.value as AddableType)}
         aria-label="Saved topic type"
-        title={ADDABLE_LABELS[topic.type]}
-        className={`${textField} ${selectSize} shrink-0 cursor-pointer`}
+        className={`${textField} ${selectSize} shrink-0 cursor-pointer max-sm:col-start-2`}
       >
         {ADDABLE_TYPES.map((type) => (
-          <option key={type} value={type} aria-label={ADDABLE_LABELS[type]} title={ADDABLE_LABELS[type]}>
-            {ADDABLE_EMOJI[type]}
+          <option key={type} value={type}>
+            {ADDABLE_LABELS[type]}
           </option>
         ))}
       </select>
-      <RemoveButton onClick={onDelete} aria-label="Delete saved topic" />
+      <RemoveButton
+        onClick={onDelete}
+        aria-label="Delete saved topic"
+        className="max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1"
+      />
     </li>
   );
 }

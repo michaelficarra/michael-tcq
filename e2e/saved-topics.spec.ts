@@ -7,8 +7,8 @@
  * - Clicking a saved topic adds a finished topic to the queue immediately,
  *   skipping the pending/initial-edit state.
  * - The editor in Preferences supports add / edit / delete.
- * - Each saved topic has a configurable priority; a saved topic whose
- *   priority isn't currently addable (e.g. a Reply with no active topic) is
+ * - Each saved topic has a type to choose; a saved topic whose
+ *   type isn't currently addable (e.g. a Reply with no active topic) is
  *   disabled in the dropdown, and becomes usable once it is addable.
  * - Per-user isolation: switching to a different mock user shows a fresh
  *   default list, not the previous user's customisations.
@@ -118,7 +118,7 @@ test.describe('Saved topics', () => {
     await expect(dialog).not.toBeVisible();
   });
 
-  test('a new saved topic stays while its priority is chosen, but is removed when left blank', async ({ page }) => {
+  test('a new saved topic stays while its type is chosen, but is removed when left blank', async ({ page }) => {
     await createStartedMeeting(page);
     await goToQueueTab(page);
 
@@ -156,21 +156,21 @@ test.describe('Saved topics', () => {
     await expect(trigger).toBeFocused();
   });
 
-  test('a Reply-priority saved topic is disabled until a topic is active, then enqueues', async ({ page }) => {
+  test('a saved Reply is disabled until a topic is active, then enqueues', async ({ page }) => {
     await createStartedMeeting(page);
     await goToQueueTab(page);
 
-    // Give the seeded default the Reply priority via the editor.
+    // Give the seeded default the type Reply via the editor.
     await page.getByRole('button', { name: 'Saved topics' }).click();
     await page.getByRole('menuitem', { name: /Edit saved topics/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Preferences' });
     const firstRow = dialog.getByRole('list', { name: 'Saved topics' }).getByRole('listitem').nth(0);
-    // The priority <select> exposes types by value ('topic', 'reply', …).
+    // The <select> exposes types by value ('topic', 'reply', …).
     await firstRow.getByLabel('Saved topic type').selectOption('reply');
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
 
-    // With no active topic, the reply-priority entry is disabled.
+    // With no active topic, the saved Reply is disabled.
     await page.getByRole('button', { name: 'Saved topics' }).click();
     const menu = page.getByRole('menu', { name: 'Saved topics' });
     const item = menu.getByRole('menuitem', { name: 'EOM 👍 I support this.' });
@@ -190,7 +190,7 @@ test.describe('Saved topics', () => {
     await page.getByRole('button', { name: 'Next speaker' }).click();
     await expect(page.getByRole('button', { name: 'Reply', exact: true })).toBeEnabled();
 
-    // Now the reply-priority entry is usable and enqueues immediately.
+    // Now the saved Reply is usable and enqueues immediately.
     await page.getByRole('button', { name: 'Saved topics' }).click();
     const item2 = page
       .getByRole('menu', { name: 'Saved topics' })

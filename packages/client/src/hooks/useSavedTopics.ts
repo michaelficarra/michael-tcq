@@ -26,7 +26,7 @@ export interface SavedTopic {
   id: string;
   text: string;
   /**
-   * Queue-entry priority this saved topic posts as, or 'point-of-order' to
+   * Type of queue entry this saved topic posts as, or 'point-of-order' to
    * raise one. Defaults to 'topic' (New Topic) for new and legacy-without-type
    * entries. Used both as the `queue:add` type and to gate the dropdown (e.g. a
    * 'reply' is disabled when there's no active topic).
@@ -37,7 +37,7 @@ export interface SavedTopic {
 /** Maximum number of saved topics a user may save. */
 export const SAVED_TOPICS_MAX = 5;
 
-/** Default priority for a saved topic that has none stored (new or legacy). */
+/** Default type for a saved topic that has none stored (new or legacy). */
 const DEFAULT_SAVED_TOPIC_TYPE: AddableType = 'topic';
 
 /** Default seed used the first time a user opens the dropdown. */
@@ -169,7 +169,7 @@ export interface UseSavedTopicsResult {
   /** Update an entry's text. Trims and ignores empty values — empty edits
    *  do not persist, so the row reverts. */
   update: (id: string, text: string) => void;
-  /** Set an entry's queue-entry priority (type). No-op for unknown ids. */
+  /** Set a saved topic's type. No-op for unknown ids. */
   setType: (id: string, type: AddableType) => void;
   /** Remove an entry by id. */
   remove: (id: string) => void;

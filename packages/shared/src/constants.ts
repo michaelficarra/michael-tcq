@@ -14,23 +14,6 @@ export const QUEUE_ENTRY_LABELS: Record<QueueEntryType, string> = {
   topic: 'New Topic',
 };
 
-/**
- * Decorative emoji for each queue entry type, for the saved-topics menu and
- * the priority selector in Preferences, which lists each saved topic's type
- * in a native `<select>`, whose options can hold text but not icons. The
- * menu uses the same emoji, so a saved topic's type looks the same in both
- * places. Elsewhere the types are drawn with the client's icons (see
- * `ENTRY_TYPE_STYLES`).
- *
- * `question` uses the filled red ❓ rather than the outline white ❔, which
- * vanishes on a light background.
- */
-export const QUEUE_ENTRY_EMOJI: Record<QueueEntryType, string> = {
-  question: '❓',
-  reply: '↩️',
-  topic: '💬',
-};
-
 /** Maps each queue entry type to its numeric priority (lower number = higher priority). */
 export const QUEUE_ENTRY_PRIORITY: Record<QueueEntryType, number> = {
   question: 0,
