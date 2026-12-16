@@ -13,6 +13,8 @@ const SCREEN_HEIGHT = 500;
 const HEIGHTS: Record<string, number> = { one: 100, two: 200, three: 800, four: 150 };
 /** The height of what is above the sections. */
 const ABOVE = 40;
+/** The height of the field in each section, at its top. */
+const FIELD_HEIGHT = 30;
 
 function Minutes({ order }: { order: LogOrder }) {
   const [minutes, setMinutes] = useState<HTMLElement | null>(null);
@@ -43,6 +45,7 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const box = (top: number, height: number) => ({ top, bottom: top + height }) as DOMRect;
     if (this === scroller()) return box(SCREEN_TOP, SCREEN_HEIGHT);
+    if (this.matches('section textarea')) return box(this.parentElement!.getBoundingClientRect().top, FIELD_HEIGHT);
     let top = SCREEN_TOP - scroller().scrollTop;
     if (this === screen.getByTestId('minutes')) return box(top, 5000);
     top += ABOVE;
@@ -84,6 +87,16 @@ describe('KeepSectionInPlace', () => {
     expect(offsetOf('one')).toBe(200);
     turnRound();
     expect(offsetOf('one')).toBe(200);
+  });
+
+  it('keeps the section being read if the reader has scrolled away from the one being written in', () => {
+    // Past `four`, with 10px of what is between, to the top of `three`, which fills the screen.
+    const turnRound = readNewestFirst(ABOVE + 150 - 10);
+    screen.getByRole('textbox', { name: 'one' }).focus();
+    expect(offsetOf('one')).toBeGreaterThan(SCREEN_HEIGHT);
+    expect(offsetOf('three')).toBe(10);
+    turnRound();
+    expect(offsetOf('three')).toBe(10);
   });
 
   it('keeps the section that is being written in from a dialog, whatever has the focus there', () => {
