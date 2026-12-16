@@ -325,6 +325,15 @@ export function agendaRows(page: Page): Locator {
 }
 
 /**
+ * The colour of the edge at the left of a row, which marks it as the viewer's
+ * own, or `null` if it has none. The `left-edge-*` styles in index.css draw it
+ * as a gradient of 1 colour on the row's `::before`.
+ */
+export function leftEdge(row: Locator): Promise<string | null> {
+  return row.evaluate((el) => /[a-z]+\([^()]*\)/.exec(getComputedStyle(el, '::before').backgroundImage)?.[0] ?? null);
+}
+
+/**
  * Open the Manage chairs dialog (must be on the Agenda tab as a chair or
  * admin), returning it.
  */

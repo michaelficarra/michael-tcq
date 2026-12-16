@@ -14,7 +14,7 @@ import { menuButtonIn, useReturnFocus } from '../hooks/useReturnFocus.js';
 import { agendaGroupEnds, type AgendaGroup } from '../lib/agendaMoves.js';
 import { itemSectionId } from '../lib/logSections.js';
 import type { GroupEnd } from '../lib/moves.js';
-import { currentRow, liftedRow, slidesAside } from '../lib/rowStyles.js';
+import { currentRow, liftedRow, rowLine, slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { DragHandle } from './DragHandle.js';
 import { AgendaItemEditor } from './AgendaForm.js';
@@ -196,14 +196,10 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
       ? 'opacity-60 dark:opacity-70 text-stone-500 dark:text-stone-500 contrast-more:opacity-100 contrast-more:dark:opacity-100'
       : '';
   const weightWhenPast = isPast ? 'contrast-more:font-normal' : '';
-  // The left border that marks the viewer's own items, dimmed to match. Its
-  // colour is restated for the dark theme, as the row's other borders have a
-  // `dark:` colour there, which would win over one without.
-  const ownBorder = !isOwnItem
+  // The edge that marks the viewer's own items, dimmed to match.
+  const ownEdge = !isOwnItem
     ? ''
-    : isPast && !isDragging && !editingInPlace
-      ? 'border-l-3 border-l-past dark:border-l-past'
-      : 'border-l-3 border-l-teal-600 dark:border-l-teal-500';
+    : `pl-2.75 ${isPast && !isDragging && !editingInPlace ? 'left-edge-past' : 'left-edge-own'}`;
   // Items belonging to a session run (contained or overflow) are indented
   // so the session visually "contains" them. Overflow items stay indented
   // alongside contained items; the boundary between them is signalled by
@@ -223,7 +219,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
         data-contents-section={sectionId}
         data-focus-home=""
         style={style}
-        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded-control contrast-more:rounded-none ${slidesAside} ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
+        className={`flex items-center gap-3 ${rowLine} border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded-control contrast-more:rounded-none ${slidesAside} ${rowBackground} ${containedClasses} ${currentMarker} ${ownEdge}`}
       >
         {dragHandle}
         <span className="text-lg font-semibold text-body tabular-nums min-w-[1.5rem] text-right select-none">
@@ -244,9 +240,9 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
       data-contents-section={sectionId}
       data-focus-home=""
       style={style}
-      className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded-control contrast-more:rounded-none ${slidesAside} ${
+      className={`tcq-row flex items-center gap-3 ${rowLine} border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded-control contrast-more:rounded-none ${slidesAside} ${
         isDragging ? `relative z-10 bg-white dark:bg-stone-800 ${liftedRow}` : rowBackground
-      } ${containedClasses} ${currentMarker} ${ownBorder}`}
+      } ${containedClasses} ${currentMarker} ${ownEdge}`}
     >
       <div className={`flex min-w-0 flex-1 items-center gap-3 ${dimClasses}`}>
         {dragHandle}

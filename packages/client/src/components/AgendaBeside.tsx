@@ -30,7 +30,7 @@ import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { sectionHeading } from './ui/headingStyles.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
-import { currentRow } from '../lib/rowStyles.js';
+import { currentRow, rowLine } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { AgendaProgress } from './AgendaProgress.js';
 import { AgendaSwitch } from './AgendaSwitch.js';
@@ -215,9 +215,11 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
 // A stable identity for a session without items, so its memoised row holds.
 const NO_ITEMS: readonly AgendaItem[] = [];
 
-/** The edge that marks the viewer's own items, as on the Agenda tab. */
-const ownEdge = (isOwn: boolean) =>
-  `border-l-3 ${isOwn ? 'border-l-teal-600 dark:border-l-teal-500' : 'border-l-transparent'}`;
+/**
+ * The edge that marks the viewer's own items, as on the Agenda tab, and the
+ * room for it, which every item has so that their numbers are in line.
+ */
+const ownEdge = (isOwn: boolean) => `pl-2.75 ${isOwn ? 'left-edge-own' : ''}`;
 
 interface SessionRowProps {
   session: Session;
@@ -278,8 +280,8 @@ interface ItemRowProps {
 const ItemRow = memo(function ItemRow({ item, number, isOwn, isPast, pastCapacity }: ItemRowProps) {
   return (
     <li
-      className={`flex items-start gap-2 rounded-control contrast-more:rounded-none border-b border-b-stone-100 py-1.25 pr-2 pl-1.25 text-sm
-                  dark:border-b-stone-800 ${ownEdge(isOwn)} ${
+      className={`flex items-start gap-2 rounded-control contrast-more:rounded-none ${rowLine} border-stone-100 py-1.25 pr-2 text-sm
+                  dark:border-stone-800 ${ownEdge(isOwn)} ${
                     isPast ? 'text-stone-500 dark:text-stone-400' : 'font-medium text-title'
                   }`}
     >
@@ -315,7 +317,7 @@ function CurrentItemRow({
     <li
       ref={ref}
       aria-current="true"
-      className={`my-1 rounded-control pt-2.5 pr-2 pb-3 pl-1.25 ${currentRow} ${ownEdge(isOwn)}`}
+      className={`my-1 rounded-control contrast-more:rounded-none pt-2.5 pr-2 pb-3 ${currentRow} ${ownEdge(isOwn)}`}
     >
       <section aria-labelledby="agenda-item-heading">
         <h3 id="agenda-item-heading" className="sr-only">

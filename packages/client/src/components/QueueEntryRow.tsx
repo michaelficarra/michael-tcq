@@ -12,7 +12,7 @@
 import type { ReactNode } from 'react';
 import type { QueueEntry, User, UserKey } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS } from '@tcq/shared';
-import { liftedRow, ownQueueRow, queueRowColours } from '../lib/rowStyles.js';
+import { liftedRow, queueRowColours, rowLine } from '../lib/rowStyles.js';
 import { spacing } from '../lib/spacing.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
@@ -71,8 +71,8 @@ export function QueueEntryRow({
       className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded-control ${
         lifted
           ? `bg-white dark:bg-stone-800 ${liftedRow}`
-          : `${queueRowColours(index)} border-b contrast-more:rounded-none`
-      } ${isOwnEntry ? ownQueueRow : ''}`}
+          : `${queueRowColours(index)} ${rowLine} contrast-more:rounded-none`
+      } ${isOwnEntry ? 'left-edge-own pl-2.75' : ''}`}
     >
       {leading}
 

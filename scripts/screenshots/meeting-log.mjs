@@ -81,8 +81,6 @@ try {
     // entry — waiting on it confirms the log fetch via
     // /api/meetings/:id/log has completed.
     await page.getByRole('button', { name: 'Export' }).waitFor({ timeout: 10_000 });
-    // The speakers' avatars come from elsewhere, so they can be slower.
-    await page.waitForFunction(() => [...document.images].every((img) => img.complete));
   });
 } finally {
   chair.close();

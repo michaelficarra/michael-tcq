@@ -18,6 +18,7 @@ import {
   importAgenda,
   importedItems,
   importSessions,
+  leftEdge,
   openSecondContext,
   startMeeting,
 } from './helpers.js';
@@ -92,6 +93,28 @@ test.describe('The agenda beside the queue', () => {
     expect(await look(agendaRows(page).first().getByText('Session 1', { exact: true }))).toEqual(beside);
     await goToLogTab(page);
     expect(await look(page.getByRole('heading', { name: 'Session 1', exact: true }))).toEqual(beside);
+  });
+
+  test('marks the items that the user presents at their left edge, with every number in line', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Under way', 'otheruser');
+    await addAgendaItem(page, 'Mine');
+    await addAgendaItem(page, 'Theirs', 'otheruser');
+    await startMeeting(page);
+    await goToQueueTab(page);
+
+    const row = (name: string) => rows(page).filter({ hasText: name });
+    expect(await leftEdge(row('Mine'))).not.toBeNull();
+    expect(await leftEdge(row('Theirs'))).toBeNull();
+    expect(await leftEdge(row('Under way'))).toBeNull();
+    const numberAt = async (name: string, number: string) =>
+      (await row(name).getByText(number, { exact: true }).boundingBox())!.x;
+    expect(await numberAt('Mine', '2')).toBe(await numberAt('Theirs', '3'));
+
+    await advanceAgenda(page);
+    await expect(current(page)).toContainText('Mine');
+    expect(await leftEdge(row('Mine'))).not.toBeNull();
   });
 
   test('closes from anywhere on its header, and opens from anywhere on the now card’s agenda line', async ({

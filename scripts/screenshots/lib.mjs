@@ -7,7 +7,7 @@
 // `outDir`, as the Help tab's pictures are. Scenarios that need to manage their
 // own screenshot timing (e.g. modal captures using a computed clip
 // rect) can opt out of the automatic shot via `scenarioTakesShot: true`
-// and call `page.screenshot({ path: outPath, clip })` themselves.
+// and call `takeShot(page, { path: outPath, clip })` themselves.
 //
 // URLs come from `TCQ_SERVER_URL` / `TCQ_CLIENT_URL` env vars; missing
 // values default to a standard local dev server. The master script
@@ -85,8 +85,8 @@ export async function switchUser(page, username) {
  *                        long. Only the browser's clock moves: times the
  *                        server recorded, such as the log's durations,
  *                        don't change
- *  - scenarioTakesShot:  true if the scenario calls page.screenshot itself
- *  - clip:               forwarded to page.screenshot (not used when
+ *  - scenarioTakesShot:  true if the scenario calls takeShot itself
+ *  - clip:               forwarded to takeShot (not used when
  *                        scenarioTakesShot is true)
  *  - outDir:             the directory to write `<name>.png` to; defaults to
  *                        `docs/screenshots`
@@ -95,12 +95,10 @@ export async function switchUser(page, username) {
  * outPath, switchUser, dryRun }`.
  *
  * When the `TCQ_SCREENSHOTS_DRY_RUN` env var is `1`, the runner skips
- * the final `page.screenshot` call so no PNG is written. Scenarios that
- * take their own screenshots can check the passed `dryRun` flag (or
- * pass `outPath` to `page.screenshot` unconditionally — it accepts the
- * same dry-run behaviour because we replace `outPath` with `null` in
- * dry-run mode). Use dry-run to validate seeding and rendering paths
- * from a test suite without committing changed images.
+ * the final `takeShot` call so no PNG is written. Scenarios that take
+ * their own screenshots must check the passed `dryRun` flag. Use dry-run
+ * to validate seeding and rendering paths from a test suite without
+ * committing changed images.
  */
 export async function runScreenshot(name, options, scenario) {
   const dryRun = process.env.TCQ_SCREENSHOTS_DRY_RUN === '1';
@@ -150,18 +148,42 @@ export async function runScreenshot(name, options, scenario) {
       clientUrl,
       // In dry-run mode the scenario still receives outPath (so it can
       // log it / use it in log lines) but is expected to honour the
-      // dryRun flag and skip its own page.screenshot call.
+      // dryRun flag and skip its own takeShot call.
       outPath,
       dryRun,
       switchUser: (...args) => switchUser(page, ...args),
     });
     if (!options.scenarioTakesShot && !dryRun) {
-      await page.screenshot({ path: outPath, clip: options.clip });
+      await takeShot(page, { path: outPath, clip: options.clip });
     }
     console.log(`${dryRun ? '✓ (dry-run)' : '✓'} ${name}${dryRun ? '' : ` → ${outPath}`}`);
   } finally {
     await browser.close();
   }
+}
+
+/**
+ * Take a picture of `page` once it has finished drawing. `options` are those
+ * of `page.screenshot`.
+ *
+ * Avatars come from their providers, so they can arrive well after the text
+ * beside them: wait for every image in view, and fail if one never comes,
+ * rather than picture a blank. An image out of view may be lazy, and so never
+ * load. Transitions, such as a dialog's backdrop fading in, are taken to their
+ * end.
+ */
+export async function takeShot(page, options) {
+  await page.waitForFunction(async () => {
+    const inView = [...document.images].filter((img) => {
+      const { top, right, bottom, left } = img.getBoundingClientRect();
+      return img.checkVisibility() && bottom > 0 && right > 0 && top < innerHeight && left < innerWidth;
+    });
+    // `decode` resolves once an image can be drawn. It rejects for one that
+    // failed to load, which the silhouette is about to replace: look again.
+    const decoded = await Promise.allSettled(inView.map((img) => img.decode()));
+    return decoded.every(({ status }) => status === 'fulfilled');
+  });
+  await page.screenshot({ animations: 'disabled', ...options });
 }
 
 /**

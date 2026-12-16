@@ -90,8 +90,6 @@ try {
     // reorder steps have all been applied and the panel has rendered.
     const agenda = page.getByRole('list', { name: 'Agenda items' });
     await agenda.getByText('Day 1 — Afternoon, from').waitFor();
-    // The avatars come from elsewhere, so they can be slower.
-    await page.waitForFunction(() => [...document.images].every((img) => img.complete));
   });
 } finally {
   chair.close();

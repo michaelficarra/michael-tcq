@@ -12,6 +12,7 @@ import {
   importAgenda,
   importedItems,
   importSessions,
+  leftEdge,
   openManageChairs,
   startMeeting,
   goToQueueTab,
@@ -398,19 +399,9 @@ test.describe('Agenda tab', () => {
       await addAgendaItem(page, 'Theirs', 'otheruser');
       await addAgendaItem(page, 'Ours', ['otheruser', 'admin']);
 
-      const leftEdge = (name: string) =>
-        agendaRows(page)
-          .filter({ hasText: name })
-          .evaluate((row) => {
-            const { borderLeftColor, borderLeftStyle, borderLeftWidth } = getComputedStyle(row);
-            return { drawn: borderLeftStyle !== 'none' && parseFloat(borderLeftWidth) > 0, borderLeftColor };
-          });
-      const unmarked = await leftEdge('Theirs');
-      for (const name of ['Mine', 'Ours']) {
-        const marked = await leftEdge(name);
-        expect(marked.drawn).toBe(true);
-        expect(marked).not.toEqual(unmarked);
-      }
+      const row = (name: string) => agendaRows(page).filter({ hasText: name });
+      for (const name of ['Mine', 'Ours']) expect(await leftEdge(row(name)), name).not.toBeNull();
+      expect(await leftEdge(row('Theirs'))).toBeNull();
     });
 
     test('each item’s estimate and presenters sit beneath its name, with the estimates lined up', async ({ page }) => {
@@ -419,8 +410,8 @@ test.describe('Agenda tab', () => {
       await goToAgendaTab(page);
 
       const names = ['Decimal', 'Iterator helpers: whether to ask for Stage 4 at this meeting'];
-      // Presented by someone else, as the left border on the viewer's own
-      // items shifts what's inside them.
+      // Presented by someone else, as the edge of the viewer's own items
+      // shifts what's inside them.
       for (const name of names) await addAgendaItem(page, name, 'otheruser', 30);
 
       const estimateStarts: number[] = [];
