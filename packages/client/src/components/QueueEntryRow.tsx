@@ -66,53 +66,58 @@ export function QueueEntryRow({
   // when false), so its absence means a regular user.
   const isPremium = !!author?.isPremium;
 
-  const row = (
-    <div
-      className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded-control ${
-        lifted
-          ? `bg-white dark:bg-stone-800 ${liftedRow}`
-          : `${queueRowColours(index)} ${rowLine} contrast-more:rounded-none`
-      } ${isOwnEntry ? 'left-edge-own pl-2.75' : ''}`}
-    >
-      {leading}
+  return (
+    // The glow's frame, which is there for every author, as React would otherwise
+    // draw the row afresh when they are given premium, or lose it, and so close a
+    // menu that is open in it.
+    <div className={isPremium ? 'premium-border my-1' : ''}>
+      <div
+        className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded-control ${
+          lifted
+            ? `bg-white dark:bg-stone-800 ${liftedRow}`
+            : `${queueRowColours(index)} ${rowLine} contrast-more:rounded-none`
+        } ${isOwnEntry ? 'left-edge-own pl-2.75' : ''}`}
+      >
+        {leading}
 
-      <span className="text-lg font-semibold text-body tabular-nums min-w-6 text-center select-none">{index + 1}</span>
+        <span className="text-lg font-semibold text-body tabular-nums min-w-6 text-center select-none">
+          {index + 1}
+        </span>
 
-      {children ?? (
-        <div className="flex-1 min-w-0">
-          {/* Sighted users read the type from the group's header, which is
-              hidden from assistive technology; this reads it out instead. */}
-          <span className="sr-only">{QUEUE_ENTRY_LABELS[entry.type]}: </span>
-          {entry.pending ? (
-            <TypingDots disconnected={entry.disconnected} />
-          ) : (
-            <>
-              {entry.eom && <EomPill className="mr-1.5" />}
-              <InlineMarkdown className="text-title">{entry.topic}</InlineMarkdown>
-            </>
-          )}
-
-          <div className="text-sm text-body">
-            <UserBadge user={author} size={spacing(4)} />
-            {entry.eom && !entry.pending && (
-              <EomSupport
-                className="ml-1.5"
-                supporters={entry.supporters}
-                users={users}
-                viewerKey={viewerKey}
-                onToggle={onToggleSupport}
-                topic={plainTopic}
-                atSupportLimit={atSupportLimit}
-                avatarSize={spacing(4.5)}
-              />
+        {children ?? (
+          <div className="flex-1 min-w-0">
+            {/* Sighted users read the type from the group's header, which is
+                hidden from assistive technology; this reads it out instead. */}
+            <span className="sr-only">{QUEUE_ENTRY_LABELS[entry.type]}: </span>
+            {entry.pending ? (
+              <TypingDots disconnected={entry.disconnected} />
+            ) : (
+              <>
+                {entry.eom && <EomPill className="mr-1.5" />}
+                <InlineMarkdown className="text-title">{entry.topic}</InlineMarkdown>
+              </>
             )}
-          </div>
-        </div>
-      )}
 
-      {trailing}
+            <div className="text-sm text-body">
+              <UserBadge user={author} size={spacing(4)} />
+              {entry.eom && !entry.pending && (
+                <EomSupport
+                  className="ml-1.5"
+                  supporters={entry.supporters}
+                  users={users}
+                  viewerKey={viewerKey}
+                  onToggle={onToggleSupport}
+                  topic={plainTopic}
+                  atSupportLimit={atSupportLimit}
+                  avatarSize={spacing(4.5)}
+                />
+              )}
+            </div>
+          </div>
+        )}
+
+        {trailing}
+      </div>
     </div>
   );
-
-  return isPremium ? <div className="premium-border my-1">{row}</div> : row;
 }

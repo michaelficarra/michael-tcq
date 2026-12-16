@@ -2249,6 +2249,29 @@ describe('QueuePanel', () => {
     expect(li).not.toBeNull();
     expect(li!.querySelector('.premium-border')).toBeNull();
   });
+
+  it('keeps an entry’s menu open, with its focus, as the author is given premium, and as they lose it', () => {
+    const meetingWith = (isPremium: boolean) =>
+      makeMeeting({
+        users: { 'github:alice': chairUser, 'github:bob': { ...otherUser, ...(isPremium && { isPremium }) } },
+        chairIds: ['github:alice'],
+        agenda: [{ kind: 'item', id: 'item-1', name: 'Item 1', presenterIds: ['github:alice'] }],
+        current: currentOf({ agendaItemId: 'item-1' }),
+        queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'A pitch', userId: 'github:bob' } }, ['q1']),
+      });
+    const { rerender } = renderQueue(meetingWith(false), chairUser);
+    const menu = openEntryMenu('A pitch');
+    const edit = within(menu).getByRole('menuitem', { name: 'Edit' });
+    expect(edit).toHaveFocus();
+
+    for (const isPremium of [true, false]) {
+      rerender(queueTree(meetingWith(isPremium), chairUser));
+      expect(document.querySelectorAll('.premium-border')).toHaveLength(isPremium ? 1 : 0);
+      expect(menu).toBeVisible();
+      expect(edit).toHaveFocus();
+    }
+  });
+
   // -- The running poll --
 
   describe('the running poll', () => {

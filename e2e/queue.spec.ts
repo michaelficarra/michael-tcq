@@ -528,12 +528,7 @@ test.describe('Queue Display', () => {
 
   test('each user’s own entries are marked at their left edge', async ({ page }) => {
     const row = (topic: string) =>
-      page
-        .getByRole('list', { name: 'Queued speakers' })
-        .getByRole('listitem')
-        .filter({ hasText: topic })
-        .locator('> div')
-        .first();
+      page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').filter({ hasText: topic });
 
     await addQueueEntry(page, 'New Topic', 'From admin');
     expect(await leftEdge(row('From admin'))).not.toBeNull();

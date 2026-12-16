@@ -38,6 +38,14 @@ import {
 } from './helpers.js';
 import { installClipboardMock, installFullscreenMock } from './mocks.js';
 
+/**
+ * What draws the edge of a queue entry that is the viewer's own, and the line
+ * below every entry, wherever in the entry's markup those are: the
+ * `left-edge-*` styles in index.css, and `rowLine` in rowStyles.ts.
+ */
+const OWN_EDGE = '[class*="left-edge-"]';
+const ROW_LINE = '[class*="border-b"]';
+
 /** Have every page that the context opens use a theme. */
 const useTheme = (context: BrowserContext, theme: string) =>
   context.addInitScript((theme) => localStorage.setItem('tcq-theme-preference', theme), theme);
@@ -189,7 +197,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
 
       const entry = page.getByRole('list', { name: 'Queued speakers' }).locator('li', { hasText: 'Second point' });
       await expectVisible(entry.getByLabel(/^Drag to reorder/), 'text');
-      await expectVisible(entry.locator(':scope > div'), 'left edge');
+      await expectVisible(entry.locator(OWN_EDGE), 'left edge');
 
       // Each button's shortcut key is drawn inside it.
       const types = page.getByRole('group', { name: 'Queue entry types' });
@@ -221,7 +229,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
         await expectVisible(row.locator('svg'), 'text');
         await expectReadable(row.getByText('Admin', { exact: true }));
         await expectReadable(row.getByText(`A ${type}`, { exact: true }));
-        await expectVisible(row.locator(':scope > div'), 'left edge');
+        await expectVisible(row.locator(OWN_EDGE), 'left edge');
       }
     });
 
@@ -654,10 +662,10 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
       await expectVisible(beside.filter({ hasText: 'Item 2' }), 'border');
       await addQueueEntry(page, 'New Topic', 'The topic');
       const entry = page.getByRole('list', { name: 'Queued speakers' }).locator('li', { hasText: 'The topic' });
-      await expectVisible(entry.locator(':scope > div'), 'border');
+      await expectVisible(entry.locator(ROW_LINE), 'border');
 
       await page.locator('body').press('f');
-      await expectVisible(page.locator('[data-presented-row] > div'), 'border');
+      await expectVisible(page.locator('[data-presented-row]').locator(ROW_LINE), 'border');
     });
 
     test('keeps all text readable in a meeting under way, and in its minutes once it is over', async ({ page }) => {
@@ -768,8 +776,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
       await addQueueEntry(page, 'New Topic', 'The topic');
       const entry = page.getByRole('list', { name: 'Queued speakers' }).locator('li', { hasText: 'The topic' });
-      await expectVisible(entry.locator(':scope > div'), 'left edge');
-      await expectVisible(entry.locator(':scope > div'), 'border');
+      await expectVisible(entry.locator(OWN_EDGE), 'left edge');
+      await expectVisible(entry.locator(ROW_LINE), 'border');
     });
 
     test('fills the bar of a session’s capacity, with each kind of piece told apart', async ({ page }) => {
