@@ -10,7 +10,7 @@
 import { useId, type FormEvent } from 'react';
 import { currentAgendaItem, type MeetingState } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { agendaStepConfirmLabel } from '../lib/agendaStepLabel.js';
+import { agendaStepConfirmLabel, STEP_PAUSES } from '../lib/agendaStepLabel.js';
 import { useCoarseNow } from '../lib/clock.js';
 import {
   nextStep,
@@ -74,12 +74,12 @@ export function ContinuationStep({
       <DialogHeader title="Add continuation" />
       <div className="mb-4 flex flex-col gap-2 text-sm text-label">
         <p id={summaryId}>
+          This ends{' '}
           <InlineMarkdown className="font-semibold text-title">{currentAgendaItem(meeting)?.name ?? ''}</InlineMarkdown>{' '}
-          will end now, and continue {place.session ? 'in the session you choose' : 'at the end of the agenda'}.
-          {queueCount > 0 &&
-            ` Its ${queueCount} queue ${queueCount === 1 ? 'entry' : 'entries'} will be saved and restored later.`}
+          now. It continues {place.session ? 'in the session you choose' : 'at the end of the agenda'}
+          {queueCount > 0 && `, with its ${queueCount} queue ${queueCount === 1 ? 'entry' : 'entries'}`}.
         </p>
-        {pauses && <p id={pauseNoteId}>The meeting will pause until you resume it.</p>}
+        {pauses && <p id={pauseNoteId}>{STEP_PAUSES}</p>}
       </div>
 
       {place.session && (

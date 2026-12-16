@@ -650,7 +650,7 @@ test.describe('Agenda tab', () => {
       // Each item's name, over its presenters.
       await expect(dialog.getByRole('definition')).toHaveText([/^First Item\s*Admin$/, /^Second Item\s*Admin$/]);
 
-      const warning = '2 entries will be cleared from the queue';
+      const warning = 'This clears 2 entries from the queue.';
       await expect(dialog.getByText(warning)).toBeVisible();
       await expect(dialog.getByRole('button', { name: 'Advance' })).toHaveAccessibleDescription(warning);
 
@@ -670,7 +670,7 @@ test.describe('Agenda tab', () => {
       await page.getByRole('button', { name: 'Conclude meeting' }).click();
       await expect(dialog.getByRole('heading', { name: 'Conclude meeting' })).toBeVisible();
       await expect(dialog.getByRole('term')).toHaveText(['Ending']);
-      await expect(dialog.getByText(/will be cleared/)).toHaveCount(0);
+      await expect(dialog.getByText(/This clears/)).toHaveCount(0);
       await dialog.getByRole('button', { name: 'Conclude meeting' }).click();
       await expect(queuePanel.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
     });

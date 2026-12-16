@@ -955,12 +955,12 @@ describe('MeetingBody next agenda item during a poll', () => {
     return { ...view, dialog: within(screen.getByRole('dialog', { name: 'Confirm agenda advancement' })) };
   }
 
-  it('says that the poll will close, and how it stands, as votes arrive', () => {
+  it('says that this closes the poll, and how it stands, as votes arrive', () => {
     const topical = { ...poll, topic: 'Stage **3**?' };
     const { dialog, rerender } = openDialog(makeMeeting({ poll: { ...topical, reactions: votes.slice(0, 1) } }));
     const advance = dialog.getByRole('button', { name: 'Advance' });
     expect(advance).toHaveAccessibleDescription(
-      'The poll “Stage 3?” will close, and be kept with First. Votes so far: No 1. 1 entry will be cleared from the queue',
+      'This closes the poll “Stage 3?”. The Log keeps its results. Votes so far: No 1. This clears 1 entry from the queue.',
     );
     expect(dialog.getByRole('button', { name: 'Copy results' })).toBeEnabled();
 
@@ -968,15 +968,15 @@ describe('MeetingBody next agenda item during a poll', () => {
     rerender(scene(makeMeeting({ poll: { ...topical, reactions: votes } }), { tab: 'queue' }));
     expect(advance).toHaveAccessibleDescription(/Votes so far: Yes 2, No 1\./);
 
-    // Another chair stops it.
+    // Another chair closes it.
     rerender(scene(makeMeeting(), { tab: 'queue', closedPoll: topical }));
-    expect(advance).toHaveAccessibleDescription('1 entry will be cleared from the queue');
+    expect(advance).toHaveAccessibleDescription('This clears 1 entry from the queue.');
   });
 
   it('says so of a poll with no question and no votes', () => {
     const { dialog } = openDialog(makeMeeting({ poll, queue: { entries: {}, orderedIds: [], closed: false } }));
     expect(dialog.getByRole('button', { name: 'Advance' })).toHaveAccessibleDescription(
-      'The running poll will close, and be kept with First. Nobody has voted.',
+      'This closes the running poll. The Log keeps its results. Nobody has voted.',
     );
   });
 });
@@ -1035,13 +1035,13 @@ describe('MeetingBody coming back to an item later', () => {
   const estimate = () => dialog().getByRole('spinbutton', { name: 'Estimate in minutes' });
   it('is offered while something is queued, below the warning that the queue will go', () => {
     const { emit } = openDialog(meetingOn());
-    expect(dialog().getByText('1 entry will be cleared from the queue')).toBeVisible();
+    expect(dialog().getByText('This clears 1 entry from the queue.')).toBeVisible();
     press('Add continuation…');
 
     expect(dialog().getByRole('heading', { name: 'Add continuation' })).toHaveFocus();
-    expect(dialog().queryByText(/will be cleared/)).not.toBeInTheDocument();
+    expect(dialog().queryByText(/This clears/)).not.toBeInTheDocument();
     expect(dialog().getByRole('button', { name: 'Advance' })).toHaveAccessibleDescription(
-      'First will end now, and continue in the session you choose. Its 1 queue entry will be saved and restored later.',
+      'This ends First now. It continues in the session you choose, with its 1 queue entry.',
     );
     press('Advance');
     expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
@@ -1191,7 +1191,7 @@ describe('MeetingBody coming back to an item later', () => {
     const { emit } = openDialog(makeMeeting());
     press('Add continuation…');
     expect(dialog().queryByRole('radio')).not.toBeInTheDocument();
-    expect(dialog().getByText(/continue at the end of the agenda/)).toBeVisible();
+    expect(dialog().getByText(/continues at the end of the agenda/)).toBeVisible();
     press('Advance');
     expect(emit.mock.calls[0][1].continuation).toEqual({ afterId: 'item-2', duration: 15 });
   });
@@ -1202,7 +1202,7 @@ describe('MeetingBody coming back to an item later', () => {
     press('Add continuation…');
     expect(sessions()).toHaveLength(1);
     expect(dialog().getByRole('button', { name: 'Conclude session' })).toHaveAccessibleDescription(
-      /The meeting will pause until you resume it\.$/,
+      /This pauses the meeting until you resume it\.$/,
     );
     press('Back');
     press('Cancel');
@@ -1210,7 +1210,7 @@ describe('MeetingBody coming back to an item later', () => {
     update(meetingOn({ current: { ...current, agendaItemId: 'item-3' } }));
     open('Conclude meeting');
     expect(add()).not.toBeInTheDocument();
-    expect(dialog().getByText('1 entry will be cleared from the queue')).toBeVisible();
+    expect(dialog().getByText('This clears 1 entry from the queue.')).toBeVisible();
   });
 
   it('concludes the session rather than the meeting, when there is an empty one to come back in', () => {
@@ -1220,7 +1220,7 @@ describe('MeetingBody coming back to an item later', () => {
     );
     expect(dialog().getByRole('heading')).toHaveTextContent('Conclude meeting');
     press('Add continuation…');
-    expect(dialog().getByText(/The meeting will pause/)).toBeVisible();
+    expect(dialog().getByText(/This pauses the meeting/)).toBeVisible();
     press('Conclude session');
     expect(emit.mock.calls[0][1].continuation).toEqual({ afterId: 's2', duration: 15 });
   });
@@ -1275,8 +1275,8 @@ describe('MeetingBody coming back to an item later', () => {
     update(meetingOn({ current: { ...current, agendaItemId: 'item-2' }, queue: noQueue }));
     const closing = document.querySelector<HTMLElement>('dialog[aria-label="Confirm agenda advancement"]')!;
     expect(closing).not.toHaveAttribute('open');
-    expect(closing).toHaveTextContent('First will end now');
-    expect(closing).toHaveTextContent('Its 1 queue entry will be saved and restored later.');
+    expect(closing).toHaveTextContent('This ends First now.');
+    expect(closing).toHaveTextContent('with its 1 queue entry.');
   });
 });
 
@@ -1584,14 +1584,14 @@ describe('MeetingBody choosing what comes next', () => {
 
   it('says that the session will end, and prolongs it with an item chosen instead', () => {
     const { emit } = openDialog(meetingOn(second), 'Conclude session');
-    const pauseNote = 'The meeting will pause until you resume it.';
+    const pauseNote = 'This pauses the meeting until you resume it.';
     expect(terms()).toEqual(['Ending', 'Next']);
     expectNext('End of session');
     expect(list()).toHaveDisplayValue('End of session');
     expect(listed()).toEqual(['End of session', ['Afternoon', '3. Third · 1h 30m', '4. Fourth']]);
     expect(dialog().getByText(pauseNote)).toBeVisible();
     expect(dialog().getByRole('button', { name: 'Conclude session' })).toHaveAccessibleDescription(
-      `${pauseNote} 1 entry will be cleared from the queue`,
+      `${pauseNote} This clears 1 entry from the queue.`,
     );
 
     // The next session's first item is as much of a choice as the rest.

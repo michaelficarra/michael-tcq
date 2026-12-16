@@ -802,7 +802,7 @@ test.describe('editing the prologue at once', () => {
       // warning is the toast carrying the conflict text, which the overwrite
       // confirmation's body repeats, and which can't collide with any other
       // role="status" region on the page.
-      const warning = page.getByRole('status').filter({ hasText: /Another chair has updated the prologue/i });
+      const warning = page.getByRole('status').filter({ hasText: /Another chair has changed the prologue/i });
       await expect(warning).toBeVisible();
 
       // Saving while the warning is showing opens the overwrite confirmation.

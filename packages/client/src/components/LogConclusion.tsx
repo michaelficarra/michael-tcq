@@ -262,10 +262,10 @@ function ConclusionEditor({ finishedId, latest, users, headingId, item, presenti
           {nameIn(users, latest.authorId)} has {latest.text ? 'changed' : 'removed'} this conclusion since you started.{' '}
           {latest.text ? (
             <>
-              Saving will replace their version: <InlineMarkdown>{latest.text}</InlineMarkdown>
+              Saving replaces their version: <InlineMarkdown>{latest.text}</InlineMarkdown>
             </>
           ) : (
-            'Saving will put yours in its place.'
+            'Saving puts yours in its place.'
           )}
         </p>
       )}

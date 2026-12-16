@@ -48,7 +48,7 @@
  */
 
 import { useId, useRef, useState, type ReactNode } from 'react';
-import type { ActivePoll, AgendaItem, MeetingState, NextAgendaItemPayload } from '@tcq/shared';
+import type { ActivePoll, MeetingState, NextAgendaItemPayload } from '@tcq/shared';
 import {
   continuationNameError,
   currentAgendaItem,
@@ -62,7 +62,7 @@ import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { agendaStepConfirmLabel, agendaStepLabel } from '../lib/agendaStepLabel.js';
+import { agendaStepConfirmLabel, agendaStepLabel, STEP_PAUSES } from '../lib/agendaStepLabel.js';
 import { useCoarseNow } from '../lib/clock.js';
 import {
   continuationDue,
@@ -214,7 +214,7 @@ export function AdvanceAgendaConfirm({
               <>
                 <SummaryName>End of session</SummaryName>
                 <p id={pauseNoteId} className="text-label">
-                  The meeting will pause until you resume it.
+                  {STEP_PAUSES}
                 </p>
               </>
             ) : (
@@ -282,12 +282,12 @@ export function AdvanceAgendaConfirm({
               getCopyText={() => pollResultsAsText(poll)}
               copyLabel="Copy results"
             >
-              <PollToClose poll={poll} ending={ending} />
+              <PollToClose poll={poll} />
             </Consequence>
           )}
           {queueCount > 0 && (
             <Consequence id={queueNoteId} icon="⚠" getCopyText={() => queueAsText(meeting)} copyLabel="Copy queue">
-              {queueCount} {queueCount === 1 ? 'entry' : 'entries'} will be cleared from the queue
+              This clears {queueCount} {queueCount === 1 ? 'entry' : 'entries'} from the queue.
             </Consequence>
           )}
         </div>
@@ -427,26 +427,24 @@ function Consequence({ id, icon, children, getCopyText, copyLabel }: Consequence
   );
 }
 
-/** Says that the running poll will close with the item it was about, and how it stands, leaving out options without votes. */
-function PollToClose({ poll, ending }: { poll: ActivePoll; ending: AgendaItem }) {
+/** Says that confirming closes the running poll, and how it stands, leaving out options without votes. */
+function PollToClose({ poll }: { poll: ActivePoll }) {
   const results = pollResults(poll).filter(({ count }) => count > 0);
   return (
     <>
       <p>
+        This closes the{' '}
         {poll.topic ? (
           <>
-            The poll “<InlineMarkdown>{poll.topic}</InlineMarkdown>”
+            poll “<InlineMarkdown>{poll.topic}</InlineMarkdown>”
           </>
         ) : (
-          'The running poll'
-        )}{' '}
-        will close, and be kept with <InlineMarkdown className="font-semibold">{ending.name}</InlineMarkdown>
-        <span className="sr-only">.</span>
+          'running poll'
+        )}
+        . The Log keeps its results.
       </p>{' '}
       {results.length === 0 ? (
-        <p>
-          Nobody has voted<span className="sr-only">.</span>
-        </p>
+        <p>Nobody has voted.</p>
       ) : (
         <p>
           <span aria-hidden="true" className="flex flex-wrap gap-x-3 tabular-nums">

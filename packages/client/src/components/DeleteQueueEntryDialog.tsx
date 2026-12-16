@@ -36,7 +36,7 @@ export function DeleteQueueEntryDialog({ entry, viewerKey, users, onConfirm, onC
         shown && (
           <>
             {question(shown, shown.userId === viewerKey, nameIn(users, shown.userId))} This removes it from the queue
-            for everyone, and can’t be undone.
+            for everyone. You can’t undo it.
           </>
         )
       }

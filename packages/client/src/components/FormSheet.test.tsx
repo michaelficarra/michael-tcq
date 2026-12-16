@@ -505,7 +505,7 @@ describe('the sheet, on phones, for editors other than a topic’s', () => {
   describe('when another chair changes the prologue meanwhile', () => {
     const [prologue] = longEditors;
     const theirs = { ...MEETING, prologue: 'Theirs' };
-    const WARNING = /Another chair has updated the prologue while you were editing/;
+    const WARNING = /Another chair has changed the prologue since you started/;
 
     it('says so in the sheet, as nothing outside it can be read or pressed', async () => {
       const { show } = await openEditor(prologue);

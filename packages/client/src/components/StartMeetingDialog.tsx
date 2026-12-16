@@ -57,7 +57,7 @@ export function StartMeetingDialog({ open, onClose }: StartMeetingDialogProps) {
               </SummaryRow>
             </AgendaStepSummary>
             <p className="mb-4 text-sm text-label">
-              You’ll start it for everyone now. Its clock begins, and the Log records the time.
+              This starts the meeting for everyone, and the Log records the time.
             </p>
           </div>
           <DialogError error={error} />
