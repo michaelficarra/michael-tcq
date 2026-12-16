@@ -6,11 +6,12 @@
  */
 
 import type { RequestHandler } from 'express';
+import { SIGNED_OUT_MESSAGE } from './refusals.js';
 import './session.js';
 
 export const requireAuth: RequestHandler = (req, res, next) => {
   if (!req.session.user) {
-    res.status(401).json({ error: 'Not authenticated' });
+    res.status(401).json({ error: SIGNED_OUT_MESSAGE });
     return;
   }
   next();

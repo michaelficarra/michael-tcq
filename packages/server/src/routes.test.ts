@@ -682,7 +682,7 @@ describe('Meeting REST routes', () => {
         ['## Agenda Items', '', ...Array.from({ length: items }, () => `1. ${name} (5m)`)].join('\n'),
       );
       expect(res.status).toBe(413);
-      expect(await res.json()).toEqual({ error: 'The agenda in the document is too large (limit: 64 KB)' });
+      expect(await res.json()).toEqual({ error: 'Couldn’t import the agenda, as it’s larger than 64 KB.' });
     });
   });
 
@@ -753,7 +753,7 @@ describe('Meeting REST routes', () => {
     beforeEach(() => {
       fixtureBody = '';
       return setPublicFetchForTesting(async (url) => {
-        if (url !== fixtureUrl) throw new PublicFetchError('network', 'the server could not be reached');
+        if (url !== fixtureUrl) throw new PublicFetchError('network', 'the site couldn’t be reached');
         return fixtureBody;
       });
     });
@@ -800,7 +800,7 @@ describe('Meeting REST routes', () => {
 
       const res = await importAgenda(id, '');
       expect(res.status).toBe(403);
-      expect(await res.json()).toMatchObject({ error: 'Only chairs can import an agenda' });
+      expect(await res.json()).toMatchObject({ error: 'Only chairs can import an agenda.' });
       expect(fetched).toEqual([]);
       expect(manager.get(id)!.agenda).toEqual([]);
     });
@@ -1151,16 +1151,24 @@ describe('Meeting REST routes', () => {
     });
 
     it.each([
-      ['disallowed', 400, 'Only public HTTP or HTTPS addresses on the standard ports can be imported'],
-      ['too-large', 413, 'Document is too large (limit: 128 KB)'],
-      ['timeout', 502, 'Failed to fetch URL: the request timed out'],
-      ['bad-status', 502, 'Failed to fetch URL: the server responded with status 500'],
+      ['disallowed', 400, 'You can only import from a public web address, on the standard port.'],
+      ['too-large', 413, 'Couldn’t import the agenda, as it’s larger than 128 KB.'],
+      [
+        'timeout',
+        502,
+        'Couldn’t read the agenda, as the site took too long to answer. Check the address, and try again.',
+      ],
+      [
+        'bad-status',
+        502,
+        'Couldn’t read the agenda, as the site answered with status 500. Check the address, and try again.',
+      ],
     ] as const)('reports a %s failure as %d', async (reason, status, error) => {
       const messages: Record<string, string> = {
-        disallowed: 'Only public HTTP or HTTPS addresses on the standard ports can be imported',
+        disallowed: 'You can only import from a public web address, on the standard port.',
         'too-large': 'the document is too large',
-        timeout: 'the request timed out',
-        'bad-status': 'the server responded with status 500',
+        timeout: 'the site took too long to answer',
+        'bad-status': 'the site answered with status 500',
       };
       fetchResult = async () => {
         throw new PublicFetchError(reason, messages[reason]);
@@ -1180,7 +1188,7 @@ describe('Meeting REST routes', () => {
       const res = await importUrl(meeting.id);
 
       expect(res.status).toBe(422);
-      expect(await res.json()).toEqual({ error: 'The document could not be read as an agenda' });
+      expect(await res.json()).toEqual({ error: 'Couldn’t read that as an agenda.' });
     });
 
     it('names an item whose title is too long', async () => {
@@ -1423,7 +1431,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgendaFile(meetingId, `export default [{ type: 'topic', name: 'Hello' }];`);
       expect(res.status).toBe(400);
       const body = await res.json();
-      expect(body.error).toMatch(/^Invalid JSON:/);
+      expect(body.error).toMatch(/^Couldn’t read the file as JSON:/);
     });
 
     it('returns 413 when the file exceeds the size limit', async () => {
@@ -1518,7 +1526,7 @@ describe('Meeting REST routes', () => {
       const meetingId = createMeetingWith();
       const res = await importAgendaFile(meetingId, 'x'.repeat(64 * 1024 + 1));
       expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({ error: 'Agenda file is too large (limit: 64 KB)' });
+      expect(await res.json()).toEqual({ error: 'Couldn’t import the agenda, as it’s larger than 64 KB.' });
     });
 
     it('names an item with too many presenters', async () => {
@@ -1860,7 +1868,7 @@ describe('Meeting REST routes — import in OAuth mode', () => {
     // The import route's outbound markdown fetch resolves to our fixture
     // body without touching the network.
     restorePublicFetch = setPublicFetchForTesting(async (url) => {
-      if (url !== fixtureUrl) throw new PublicFetchError('network', 'the server could not be reached');
+      if (url !== fixtureUrl) throw new PublicFetchError('network', 'the site couldn’t be reached');
       return fixtureBody;
     });
 

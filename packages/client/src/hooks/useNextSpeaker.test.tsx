@@ -206,11 +206,11 @@ describe('useNextSpeaker', () => {
     const page = setUp(meetingWith(floor('turn-b')));
     for (let i = 0; i < 2; i++) {
       page.undo();
-      page.ack({ ok: false, error: 'Nothing to undo' });
+      page.ack({ ok: false, error: 'There’s nothing to undo.' });
       act(() => vi.advanceTimersByTime(1000));
     }
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(screen.getByRole('alert')).toHaveTextContent('Nothing to undo');
+    expect(screen.getByRole('alert')).toHaveTextContent('There’s nothing to undo.');
   });
 
   it('ignores a double press of undo', () => {

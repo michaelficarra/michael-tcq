@@ -50,7 +50,7 @@ export function AdminPanel() {
       () => false,
     );
     if (!succeeded) {
-      showToast({ message: `Failed to ${deleted ? 'delete' : 'restore'} ${meetingId}` });
+      showToast({ message: `Couldn’t ${deleted ? 'delete' : 'restore'} ${meetingId}. Try again.` });
       return;
     }
     const deletedAt = deleted ? new Date().toISOString() : null;

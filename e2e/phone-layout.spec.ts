@@ -561,7 +561,7 @@ test.describe('Phone layout', () => {
       await page.getByLabel(/Queue entries/).fill(`New Topic: ${'a'.repeat(70_000)}`);
       await page.getByRole('button', { name: 'Restore queue' }).click();
 
-      const toast = page.getByRole('alert').filter({ hasText: 'There is too much to restore at once' });
+      const toast = page.getByRole('alert').filter({ hasText: 'Couldn’t restore this much at once' });
       await expect(toast).toBeVisible();
       await expect
         .poll(async () => {

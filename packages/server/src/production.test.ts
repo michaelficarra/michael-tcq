@@ -3,6 +3,7 @@ import { connect } from 'node:net';
 import { once } from 'node:events';
 import { io as ioClient } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
+import { SIGNED_OUT_MESSAGE } from './refusals.js';
 import { spawnServer, type SpawnedServer } from './test/spawnServer.js';
 
 // Runs the server itself, set up as it is when deployed behind Caddy, which
@@ -47,7 +48,7 @@ describe('the server in production', () => {
     async (path) => {
       const res = await fetch(`${server.url}${path}`, { headers: { 'X-Forwarded-Proto': 'https' } });
       expect(res.status).toBe(401);
-      expect(await res.json()).toEqual({ error: 'Not authenticated' });
+      expect(await res.json()).toEqual({ error: SIGNED_OUT_MESSAGE });
     },
   );
 

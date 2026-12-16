@@ -35,14 +35,14 @@ export function parseAgendaDocument(document: unknown): ParseAgendaImportResult 
 export function loadAgendaJson(source: string): ParseAgendaImportResult {
   const trimmed = source.trim();
   if (!trimmed) {
-    return { ok: false, error: 'File is empty' };
+    return { ok: false, error: 'Couldn’t import the file, as it’s empty.' };
   }
 
   let document: unknown;
   try {
     document = JSON.parse(trimmed);
   } catch (err) {
-    return { ok: false, error: `Invalid JSON: ${(err as Error).message}` };
+    return { ok: false, error: `Couldn’t read the file as JSON: ${(err as Error).message}` };
   }
 
   return parseAgendaDocument(document);

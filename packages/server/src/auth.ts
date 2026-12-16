@@ -94,12 +94,14 @@ export function createAuthRoutes(): Router {
   router.get('/:providerId/callback', async (req, res) => {
     const provider = getProvider(req.params.providerId);
     if (!provider) {
-      res.status(404).send('Unknown authentication provider');
+      res.status(404).send('You can’t sign in that way. Go back, and choose another.');
       return;
     }
     const code = req.query.code as string | undefined;
     if (!code) {
-      res.status(400).send('Missing authorisation code');
+      res
+        .status(400)
+        .send(`Couldn’t sign you in, as ${provider.label} didn’t say who you are. Go back, and try again.`);
       return;
     }
     // CSRF defence: the `state` nonce we generated on GET /auth/:providerId and
@@ -111,13 +113,13 @@ export function createAuthRoutes(): Router {
     const expectedState = req.session.oauthState;
     delete req.session.oauthState;
     if (!state || !expectedState || state !== expectedState) {
-      res.status(400).send('Invalid OAuth state');
+      res.status(400).send('Couldn’t sign you in, as this isn’t the attempt you started. Go back, and try again.');
       return;
     }
     try {
       const profile = await provider.exchangeCode(code, callbackUrl(provider.id));
       if (!profile) {
-        res.status(401).send('Authentication failed');
+        res.status(401).send('Couldn’t sign you in. Go back, and try again.');
         return;
       }
       const sessionUser = toSessionUser(profile.user);
@@ -142,7 +144,7 @@ export function createAuthRoutes(): Router {
       req.session.regenerate((regenErr) => {
         if (regenErr) {
           logError('session_regenerate_failed', { error: serialiseError(regenErr), provider: provider.id });
-          res.status(500).send('Authentication failed');
+          res.status(500).send('Couldn’t sign you in. Go back, and try again.');
           return;
         }
         req.session.user = sessionUser;
@@ -162,7 +164,7 @@ export function createAuthRoutes(): Router {
         req.session.save((saveErr) => {
           if (saveErr) {
             logError('session_save_failed', { error: serialiseError(saveErr), provider: provider.id });
-            res.status(500).send('Authentication failed');
+            res.status(500).send('Couldn’t sign you in. Go back, and try again.');
             return;
           }
           res.redirect(redirectTo);
@@ -170,7 +172,7 @@ export function createAuthRoutes(): Router {
       });
     } catch (err) {
       logError('oauth_error', { error: serialiseError(err), provider: provider.id });
-      res.status(500).send('Authentication failed');
+      res.status(500).send('Couldn’t sign you in. Go back, and try again.');
     }
   });
 
@@ -223,7 +225,7 @@ export function createAuthRoutes(): Router {
 
     const provider = getProvider(req.params.providerId);
     if (!provider) {
-      res.status(404).send('Unknown authentication provider');
+      res.status(404).send('You can’t sign in that way. Go back, and choose another.');
       return;
     }
 

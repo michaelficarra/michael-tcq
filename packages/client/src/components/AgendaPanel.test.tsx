@@ -489,7 +489,7 @@ describe('AgendaPanel', () => {
       [
         'more than a message can hold',
         `Reply: ${'a'.repeat(MAX_QUEUE_TOPIC_LENGTH - 10)}\n`.repeat(MAX_QUEUE_ENTRIES),
-        /too much/,
+        /this much at once/,
       ],
     ])('isn’t saved with %s', (_, value, reason) => {
       const { emit } = openSavedQueue();
@@ -2977,7 +2977,7 @@ describe('AgendaPanel', () => {
       await openDialog([welcome], chairedMeeting(), () => Promise.reject(new TypeError('Failed to fetch')));
       await add('Add 1 item');
       expect(within(importDialog()).getByRole('alert')).toHaveTextContent(
-        'The server didn’t answer, so this may not have been added. Check your agenda before trying again.',
+        'The server didn’t answer, so this may not have been added. Check your agenda before you try again.',
       );
     });
 
@@ -3618,7 +3618,9 @@ describe('AgendaPanel limits', () => {
       await act(async () => {
         fireEvent.change(screen.getByLabelText('Agenda file'), { target: { files: [file] } });
       });
-      expect(await screen.findByRole('alert')).toHaveTextContent('Agenda file is too large (limit: 64 KB)');
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Couldn’t import the agenda, as it’s larger than 64 KB.',
+      );
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

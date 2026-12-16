@@ -616,7 +616,7 @@ describe('Socket.IO integration', () => {
       const meeting = await idleMeeting();
       vi.spyOn(ctx.meetingManager, 'loadLog').mockRejectedValue(new Error('Firestore is unavailable'));
       const client = makeClient({ meetingId: meeting.id });
-      expect(await waitForEvent<string>(client, 'error')).toMatch(/couldn’t load this meeting/);
+      expect(await waitForEvent<string>(client, 'error')).toMatch(/Couldn’t load this meeting/);
       await vi.waitFor(() => expect(client.connected).toBe(false));
       expect(getActiveConnectionCount(meeting.id)).toBe(0);
     });
@@ -950,7 +950,7 @@ describe('Socket.IO integration', () => {
       client.emit('agenda:add', { name: 'Orphan', presenters: [], afterId: 'no-such-entry' });
       const error = await errorPromise;
 
-      expect(error).toMatch(/no longer exists/i);
+      expect(error).toMatch(/just deleted the entry above it/);
       expect(ctx.meetingManager.get(meeting.id)!.agenda).toHaveLength(0);
     });
   });
@@ -990,7 +990,7 @@ describe('Socket.IO integration', () => {
       client.emit('agenda:delete', { id: first.id });
       const msg = await errorPromise;
 
-      expect(msg).toBe('Cannot delete the current agenda item');
+      expect(msg).toBe('You can’t delete the current agenda item.');
       // The agenda is unchanged and `current.agendaItemId` still points at `first`.
       const after = ctx.meetingManager.get(meeting.id)!;
       expect(after.agenda).toHaveLength(2);
@@ -1034,7 +1034,7 @@ describe('Socket.IO integration', () => {
     });
 
     it.each([
-      { why: 'after an entry that has been deleted', chair: 1, afterId: 'deleted', error: /agenda has changed/i },
+      { why: 'after an entry that has been deleted', chair: 1, afterId: 'deleted', error: /agenda just changed/ },
       { why: 'by somebody who is no longer a chair', chair: 2, afterId: null, error: /only chairs/i },
     ])('refuses a move $why, and sends the agenda back as it is', async ({ chair, afterId, error }) => {
       const meeting = ctx.meetingManager.create([githubUser({ id: chair, login: `user-${chair}` })]);
@@ -1067,7 +1067,7 @@ describe('Socket.IO integration', () => {
       const refused = waitForEvent<string>(client, 'error');
       const sentBack = waitForEvent<MeetingState>(client, 'state');
       client.emit('agenda:reorder', { id: c.id, afterId: a.id, currentAgendaItemId: a.id });
-      expect(await refused).toBe('The meeting has moved on — the entry was not moved');
+      expect(await refused).toBe('Couldn’t move that, as the meeting just moved on. Try again.');
       expect((await sentBack).agenda.map((e) => e.id)).toEqual([a.id, d.id, b.id, c.id]);
     });
   });
@@ -1198,7 +1198,7 @@ describe('Socket.IO integration', () => {
       client.emit('session:add', { name: 'Morning', capacity: 90, afterId: 'no-such-entry' });
       const error = await errorPromise;
 
-      expect(error).toMatch(/no longer exists/i);
+      expect(error).toMatch(/just deleted the entry above it/);
       expect(ctx.meetingManager.get(meeting.id)!.agenda).toHaveLength(0);
     });
   });
@@ -1388,7 +1388,7 @@ describe('Socket.IO integration', () => {
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('queue:add', { type: 'reply', topic: 'Stale reply', currentTopicSpeakerId: 'some-other-id' });
 
-      expect(await errorPromise).toMatch(/topic has changed/i);
+      expect(await errorPromise).toMatch(/topic just changed/);
       expect(ctx.meetingManager.get(meetingId)!.queue.orderedIds).toHaveLength(0);
       expect(received).not.toContain('state');
     });
@@ -1399,7 +1399,7 @@ describe('Socket.IO integration', () => {
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('queue:add', { type: 'reply', topic: 'Stale client reply' });
 
-      expect(await errorPromise).toMatch(/topic has changed/i);
+      expect(await errorPromise).toMatch(/topic just changed/);
       expect(ctx.meetingManager.get(meetingId)!.queue.orderedIds).toHaveLength(0);
     });
 
@@ -1435,7 +1435,7 @@ describe('Socket.IO integration', () => {
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('queue:add', { type: 'reply', topic: 'No topic reply', currentTopicSpeakerId: null });
 
-      expect(await errorPromise).toMatch(/no topic is currently active/i);
+      expect(await errorPromise).toMatch(/can’t reply until a topic starts/);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
     });
 
@@ -1673,9 +1673,9 @@ describe('Socket.IO integration', () => {
       const entries = [{ type: 'topic', topic: 'Too late' }] as const;
 
       const current = await saveQueue(client, meeting.current.agendaItemId!, [...entries]);
-      expect(current).toEqual({ ok: false, error: expect.stringContaining('current item') });
+      expect(current).toEqual({ ok: false, error: expect.stringContaining('item just started') });
       const gone = await saveQueue(client, 'gone', [...entries]);
-      expect(gone).toEqual({ ok: false, error: expect.stringContaining('no longer') });
+      expect(gone).toEqual({ ok: false, error: expect.stringContaining('just deleted the item') });
     });
 
     it('can be emptied even when the meeting is full, to make room', async () => {
@@ -1730,7 +1730,7 @@ describe('Socket.IO integration', () => {
       client.emit('queue:add', { type: 'topic' });
       const error = await errorPromise;
 
-      expect(error).toMatch(/topic is required/i);
+      expect(error).toMatch(/without a topic/);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
     });
   });
@@ -1809,7 +1809,7 @@ describe('Socket.IO integration', () => {
       const chairClient = await joinMeeting(meeting.id, chair);
       const refused = waitForEvent<string>(chairClient, 'error');
       chairClient.emit('queue:abandon', { id });
-      expect(await refused).toBe('You can only give up on your own queue entries');
+      expect(await refused).toBe('You can only cancel your own queue entries.');
       expect(meeting.queue.entries[id].pending).toBe(true);
       expect(client.connected).toBe(true);
     });
@@ -1900,7 +1900,7 @@ describe('Socket.IO integration', () => {
       const refused = waitForEvent<string>(client, 'error');
       const sentBack = waitForEvent<MeetingState>(client, 'state');
       client.emit('queue:reorder', { id: b.id, afterId: 'gone', type: 'topic' });
-      expect(await refused).toMatch(/queue has changed/i);
+      expect(await refused).toMatch(/queue just changed/);
       expect((await sentBack).queue.orderedIds).toEqual([a.id, b.id]);
     });
 
@@ -1915,7 +1915,7 @@ describe('Socket.IO integration', () => {
       // A New Topic above a Clarifying Question breaks priority order.
       client.emit('queue:reorder', { id: t.id, afterId: null, type: 'topic' });
 
-      expect(await errorPromise).toMatch(/queue has changed/i);
+      expect(await errorPromise).toMatch(/queue just changed/);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toEqual([q.id, t.id]);
     });
 
@@ -2129,7 +2129,7 @@ describe('Socket.IO integration', () => {
       });
       const error = await errorPromise;
 
-      expect(error).toMatch(/queue has changed/i);
+      expect(error).toMatch(/queue just changed/);
     });
 
     it('rejects reorder with unknown afterId', async () => {
@@ -2151,7 +2151,7 @@ describe('Socket.IO integration', () => {
       });
       const error = await errorPromise;
 
-      expect(error).toMatch(/queue has changed/i);
+      expect(error).toMatch(/queue just changed/);
     });
   });
 
@@ -2170,7 +2170,7 @@ describe('Socket.IO integration', () => {
 
         const refused = waitForEvent<string>(client, 'error');
         client.emit('queue:edit', { id: '__proto__', topic: 'Planted (EOM)' });
-        expect(await refused).toBe('Queue entry not found');
+        expect(await refused).toBe('Couldn’t save this, as the entry is no longer in the queue.');
 
         const other = createRunningMeeting([TEST_USER]);
         const entry = ctx.meetingManager.addQueueEntry(other.id, 'topic', 'Unrelated', TEST_USER)!;
@@ -2484,7 +2484,7 @@ describe('Socket.IO integration', () => {
 
       expect(await send(bystander, 'queue:edit', { id: entry.id, topic: 'Hacked' })).toEqual({
         ok: false,
-        error: 'You can only edit your own queue entries',
+        error: 'You can only edit your own queue entries.',
       });
       expect(currentOf(meeting.id).speaker!.topic).toBe('As queued');
 
@@ -2502,7 +2502,10 @@ describe('Socket.IO integration', () => {
         payload: Parameters<ClientToServerEvents['queue:edit']>[0],
       ) {
         const before = structuredClone(meeting);
-        expect(await send(client, 'queue:edit', payload)).toEqual({ ok: false, error: 'Queue entry not found' });
+        expect(await send(client, 'queue:edit', payload)).toEqual({
+          ok: false,
+          error: 'Couldn’t save this, as the entry is no longer in the queue.',
+        });
         expect(normalise(meeting)).toEqual(normalise(before));
       }
 
@@ -2755,7 +2758,7 @@ describe('Socket.IO integration', () => {
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('queue:support', { id: entry.id, supported: true });
 
-      expect(await errorPromise).toMatch(/only EOM entries/i);
+      expect(await errorPromise).toMatch(/only \+1 an EOM entry/);
       expect(ctx.meetingManager.get(meeting.id)!.queue.entries[entry.id]).not.toHaveProperty('supporters');
     });
 
@@ -2778,7 +2781,7 @@ describe('Socket.IO integration', () => {
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('queue:support', { id: 'no-such-entry', supported: true });
 
-      expect(await errorPromise).toMatch(/not found/i);
+      expect(await errorPromise).toMatch(/no longer in the queue/);
     });
   });
 
@@ -3312,7 +3315,7 @@ describe('Socket.IO integration', () => {
         enqueue(meeting.id, 'topic');
         const client = await joinMeeting(meeting.id);
         await send(client, 'queue:next', meeting.id);
-        await expectRefused(client, meeting.id, /speaker has already changed/i, seen);
+        await expectRefused(client, meeting.id, /speaker has changed since/, seen);
       });
 
       it('a non-chair', async () => {
@@ -3654,7 +3657,9 @@ describe('Socket.IO integration', () => {
         const chair = await joinMeeting(meeting.id);
         const before = structuredClone(meeting);
 
-        expect(await send(participant, event, sent)).toMatch(new RegExp(`^Only chairs.* can ${message.chairsOnly}$`));
+        expect(await send(participant, event, sent)).toMatch(
+          new RegExp(`^Only chairs.* can ${message.chairsOnly}\\.$`),
+        );
         expect(meeting).toEqual(before);
 
         expect(await send(chair, event, sent)).toBeNull();
@@ -3845,7 +3850,7 @@ describe('Socket.IO integration', () => {
     it.each(messages)('%s is answered when its sender is in no meeting', async (event, good) => {
       const client = makeClient();
       expect(await ask(client, event, good(), false)).toEqual({
-        answer: { ok: false, error: 'You are not in a meeting' },
+        answer: { ok: false, error: 'Couldn’t do that, as you’re not in the meeting. Reload the page, and try again.' },
         earlier: [],
         later: [],
       });
@@ -4056,7 +4061,7 @@ describe('Socket.IO integration', () => {
 
       const refused = waitForEvent<string>(client, 'error');
       client.emit('meeting:removeChair', account(TEST_USER));
-      expect(await refused).toMatch(/cannot remove yourself/i);
+      expect(await refused).toMatch(/can’t remove yourself/);
       expect(meeting.chairIds).toEqual([userKey(TEST_USER)]);
     });
 
@@ -4170,7 +4175,7 @@ describe('Socket.IO integration', () => {
       const answer = await new Promise<AdvanceResponse>((resolve) =>
         client.emit('poll:start', { options: samplePollOptions, topic: 'Another' }, resolve),
       );
-      expect(answer).toEqual({ ok: false, error: expect.stringMatching(/already running/i) });
+      expect(answer).toEqual({ ok: false, error: expect.stringMatching(/another is running/) });
       expect(meeting.poll).toEqual(running);
     });
   });
@@ -4235,7 +4240,7 @@ describe('Socket.IO integration', () => {
       client.emit('poll:react', { optionId: 'any', reacted: true });
       const error = await errorPromise;
 
-      expect(error).toMatch(/not active/i);
+      expect(error).toMatch(/as the poll has closed/);
     });
   });
 
@@ -4564,7 +4569,7 @@ describe('Socket.IO integration', () => {
 
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('poll:approveRequest', { id: request.id });
-      expect(await errorPromise).toMatch(/already running/i);
+      expect(await errorPromise).toMatch(/a poll is running/);
       const state = ctx.meetingManager.get(meeting.id)!;
       expect(state.poll!.topic).toBe('Running');
       expect(state.pollRequests).toHaveLength(1);
@@ -4576,7 +4581,7 @@ describe('Socket.IO integration', () => {
 
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('poll:approveRequest', { id: 'nope' });
-      expect(await errorPromise).toMatch(/no longer pending/i);
+      expect(await errorPromise).toMatch(/withdrawn or dismissed/);
     });
 
     it('records the requester on the poll-ran log entry when the poll is stopped', async () => {
@@ -4741,7 +4746,7 @@ describe('Socket.IO integration', () => {
       const { pointOfOrderId: id } = await raise(writer, 'No sound');
       expect(await chair.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'Hacked' })).toEqual({
         ok: false,
-        error: 'You can only edit your own point of order',
+        error: 'You can only edit your own point of order.',
       });
       expect((await shown())![0].reason).toBe('No sound');
 
@@ -4749,17 +4754,17 @@ describe('Socket.IO integration', () => {
       ctx.meetingManager.removePointOfOrder(meeting.id, id!);
       expect(await writer.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'Too late' })).toEqual({
         ok: false,
-        error: 'That point of order is no longer up',
+        error: 'Couldn’t do that, as the point of order is no longer up.',
       });
     });
 
     it('can be +1’d, and un-+1’d, by anyone but its raiser once it has a reason', async () => {
       const { chair, writer, watcher, shown } = await openMeeting();
       const { pointOfOrderId: id } = await raise(writer);
-      expect(await send(watcher, 'pointOfOrder:support', { id, supported: true })).toMatch(/still being written/);
+      expect(await send(watcher, 'pointOfOrder:support', { id, supported: true })).toMatch(/until it’s written/);
 
       await writer.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'No sound' });
-      expect(await send(writer, 'pointOfOrder:support', { id, supported: true })).toMatch(/can't \+1 your own/);
+      expect(await send(writer, 'pointOfOrder:support', { id, supported: true })).toMatch(/can’t \+1 your own/);
       expect(await send(watcher, 'pointOfOrder:support', { id, supported: true })).toBeNull();
       expect(await send(chair, 'pointOfOrder:support', { id, supported: true })).toBeNull();
       expect((await shown())![0].supporters).toEqual([userKey(bystander), CHAIR]);
@@ -4796,7 +4801,7 @@ describe('Socket.IO integration', () => {
       const tooOften = {
         ok: false,
         error: expect.stringMatching(
-          /^You're raising points of order too often\. Try again in \d+ (minute|second)s?\.$/,
+          /^You’re raising points of order too often\. Try again in \d+ (minute|second)s?\.$/,
         ),
       };
       const raiseAndFinish = async () => {
@@ -4828,7 +4833,7 @@ describe('Socket.IO integration', () => {
       const tooOften = {
         ok: false,
         error: expect.stringMatching(
-          /^You're editing your point of order too often\. Try again in \d+ (minute|second)s?\.$/,
+          /^You’re editing your point of order too often\. Try again in \d+ (minute|second)s?\.$/,
         ),
       };
       const reword = (client: TypedClientSocket, id: string, reason: string) =>
@@ -4955,9 +4960,7 @@ describe('Socket.IO integration', () => {
       it('is up to nobody else, chairs included', async () => {
         const { chair, writer, shown } = await openMeeting();
         const { pointOfOrderId: id } = await raise(writer);
-        expect(await send(chair, 'pointOfOrder:abandon', { id })).toBe(
-          'You can only give up on your own point of order',
-        );
+        expect(await send(chair, 'pointOfOrder:abandon', { id })).toBe('You can only cancel your own point of order.');
         expect(await shown()).toMatchObject([{ id, pending: true }]);
       });
     });
@@ -5312,7 +5315,7 @@ describe('Socket.IO integration', () => {
       const response = await ackPromise;
 
       expect(response.ok).toBe(false);
-      expect(response.error).toMatch(/no more agenda items/i);
+      expect(response.error).toMatch(/as its agenda is empty/);
     });
 
     it('accepts advancement after unrelated mutations (queue add)', async () => {
@@ -5355,7 +5358,7 @@ describe('Socket.IO integration', () => {
         client.emit('meeting:nextAgendaItem', { currentAgendaItemId: null }, resolve);
       });
 
-      expect(response).toEqual({ ok: false, error: 'This meeting has concluded' });
+      expect(response).toEqual({ ok: false, error: 'Couldn’t start the meeting, as it has already concluded.' });
       expect((await statePromise).current.startedAt).toBeDefined();
       expect(meeting.current.agendaItemId).toBeUndefined();
     });
@@ -5381,7 +5384,7 @@ describe('Socket.IO integration', () => {
         [client, otherChair].map((chair) => chair.emitWithAck('meeting:nextAgendaItem', { currentAgendaItemId: null })),
       );
       expect(responses.map(({ ok }) => ok).sort()).toEqual([false, true]);
-      expect(responses.find(({ ok }) => !ok)?.error).toBe('Another chair already advanced the agenda');
+      expect(responses.find(({ ok }) => !ok)?.error).toBe('Couldn’t advance the agenda, as another chair just did.');
       expect(meeting.current.agendaItemId).toBe(second.id);
     });
 
@@ -5446,7 +5449,7 @@ describe('Socket.IO integration', () => {
       const ack = await new Promise<AdvanceResponse>((resolve) =>
         client.emit('meeting:nextAgendaItem', { currentAgendaItemId, continuation: { afterId: 'gone' } }, resolve),
       );
-      expect(ack).toEqual({ ok: false, error: expect.stringContaining('agenda has just changed') });
+      expect(ack).toEqual({ ok: false, error: expect.stringContaining('agenda just changed') });
       expect(meeting.current.agendaItemId).toBe(currentAgendaItemId);
     });
 
@@ -5982,7 +5985,7 @@ describe('Socket.IO integration', () => {
     describe('from somebody who isn’t a chair', () => {
       const presenter = githubUser({ id: 3, login: 'presenter', name: 'Presenter', organisation: '' });
       const copresenter = githubUser({ id: 4, login: 'copresenter', name: 'Co-presenter', organisation: '' });
-      const NOT_ALLOWED = { ok: false, error: 'Only chairs or the item’s presenters can edit its conclusion' };
+      const NOT_ALLOWED = { ok: false, error: 'Only chairs or the item’s presenters can edit its conclusion.' };
       let meeting: MeetingState;
       /** The log entry that ended the first item, which `presenter` and `copresenter` presented. */
       let finishedId: string;
@@ -6084,7 +6087,10 @@ describe('Socket.IO integration', () => {
       const edit = (conclusion: string) =>
         client.emitWithAck('conclusion:edit', { finishedId, latestId: finishedId, conclusion });
       expect(await edit('Freeze in July')).toEqual({ ok: true });
-      expect(await edit('Freeze in August')).toEqual({ ok: false, error: expect.stringMatching(/just been changed/) });
+      expect(await edit('Freeze in August')).toEqual({
+        ok: false,
+        error: expect.stringMatching(/just changed the conclusion/),
+      });
       expect(asItem(meeting.agenda[0]).conclusion).toBe('Freeze in July');
     });
 
@@ -6175,7 +6181,7 @@ describe('Socket.IO integration', () => {
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('meeting:setTitle', { title: 'Hijacked' });
 
-      expect(await errorPromise).toBe('Only chairs can rename the meeting');
+      expect(await errorPromise).toBe('Only chairs can rename the meeting.');
       await new Promise((r) => setTimeout(r, 100));
       expect(broadcast).toBe(false);
       expect(ctx.meetingManager.get(meeting.id)!.title).toBe('TC39 plenary');
@@ -6426,7 +6432,7 @@ describe('Socket.IO integration', () => {
       const ack = await addToQueue(client, 'One too many');
 
       expect(ack.ok).toBe(false);
-      expect(ack.error).toMatch(/^You're making changes too quickly\. Try again in \d+ seconds?\.$/);
+      expect(ack.error).toMatch(/^You’re making changes too quickly\. Try again in \d+ seconds?\.$/);
       // Only the first rejection of the run raises an error toast.
       expect(errors).toEqual([expect.stringMatching(/too quickly/)]);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
@@ -8108,7 +8114,7 @@ describe('Socket.IO integration', () => {
       const failures = [r1, r2].filter((r) => !r.ok);
       expect(successes).toHaveLength(1);
       expect(failures).toHaveLength(1);
-      expect(failures[0].error).toMatch(/already advanced|another chair/i);
+      expect(failures[0].error).toMatch(/another chair just did/);
 
       const after = ctx.meetingManager.get(meeting.id)!;
       expect(after.current.agendaItemId).toBe(after.agenda[0].id);

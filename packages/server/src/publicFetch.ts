@@ -69,7 +69,7 @@ const DEFAULT_MAX_REDIRECTS = 5;
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
-const DISALLOWED_MESSAGE = 'Only public HTTP or HTTPS addresses on the standard ports can be imported';
+const DISALLOWED_MESSAGE = 'You can only import from a public web address, on the standard port.';
 
 /**
  * IPv4 ranges that aren't public unicast: unspecified ("this network"),
@@ -218,8 +218,8 @@ async function readBody(response: http.IncomingMessage, maxBytes: number): Promi
 /** Map a failure from the request machinery to a `PublicFetchError`. */
 function toPublicFetchError(err: unknown, signal: AbortSignal): PublicFetchError {
   if (err instanceof PublicFetchError) return err;
-  if (signal.aborted) return new PublicFetchError('timeout', 'the request timed out');
-  return new PublicFetchError('network', 'the server could not be reached');
+  if (signal.aborted) return new PublicFetchError('timeout', 'the site took too long to answer');
+  return new PublicFetchError('network', 'the site couldn’t be reached');
 }
 
 /** Build a fetcher that enforces `policy`. Exported for tests. */
@@ -236,14 +236,14 @@ export function createPublicFetcher(policy: PublicFetchPolicy): PublicFetcher {
         if (REDIRECT_STATUSES.has(status) && location) {
           response.destroy();
           if (redirects >= maxRedirects) {
-            throw new PublicFetchError('too-many-redirects', 'the address redirected too many times');
+            throw new PublicFetchError('too-many-redirects', 'the address redirects too many times');
           }
           url = checkUrl(location, url, policy);
           continue;
         }
         if (status < 200 || status >= 300) {
           response.destroy();
-          throw new PublicFetchError('bad-status', `the server responded with status ${status}`);
+          throw new PublicFetchError('bad-status', `the site answered with status ${status}`);
         }
         return new TextDecoder().decode(await readBody(response, maxBytes));
       }

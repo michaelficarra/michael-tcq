@@ -53,7 +53,7 @@ describe('CopyButton', () => {
     expect(writeText).toHaveBeenCalledWith('second');
   });
 
-  it('shows a "Copy failed" alert when the clipboard write is denied', async () => {
+  it('shows a "Couldn’t copy" alert when the clipboard write is denied', async () => {
     writeText.mockReturnValueOnce(Promise.reject(new Error('denied')));
     render(
       <CopyButton look="neutral" getText={() => 'anything'}>
@@ -66,7 +66,7 @@ describe('CopyButton', () => {
     });
 
     const failure = screen.getByRole('alert');
-    expect(failure).toHaveTextContent('Copy failed');
+    expect(failure).toHaveTextContent('Couldn’t copy');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 

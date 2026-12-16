@@ -32,12 +32,14 @@ export function useRestoreQueue(options?: SubmissionOptions): {
     if (!meeting || sending) return;
     const room = Math.max(0, MAX_QUEUE_ENTRIES - meeting.queue.orderedIds.length);
     if (room === 0) {
-      showToast({ message: `The queue is full (at most ${MAX_QUEUE_ENTRIES} entries).` });
+      showToast({
+        message: `Couldn’t restore the queue, as it already has ${MAX_QUEUE_ENTRIES} entries, the most it can.`,
+      });
       return;
     }
     const entries = all.slice(0, room);
     if (!fitsInOneMessage({ entries })) {
-      showToast({ message: 'There is too much to restore at once. Restore the queue in smaller parts.' });
+      showToast({ message: 'Couldn’t restore this much at once. Restore it in smaller parts.' });
       return;
     }
     const dropped = all.length - entries.length;
@@ -46,7 +48,7 @@ export function useRestoreQueue(options?: SubmissionOptions): {
         variant: 'warning',
         message:
           `The queue only has room for ${room} more ${room === 1 ? 'entry' : 'entries'}, ` +
-          `so the last ${dropped === 1 ? 'one was' : `${dropped} were`} not restored.`,
+          `so the last ${dropped === 1 ? 'one wasn’t' : `${dropped} weren’t`} restored.`,
       });
     }
     submit('queue:restore', { entries }, () => onRestored(entries.length));

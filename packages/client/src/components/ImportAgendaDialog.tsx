@@ -42,7 +42,7 @@ const TITLE = 'Import agenda';
 const NOTHING_TICKED = 'Tick what you want to add';
 
 /** Says that the connection failed as entries were being added, by when the server may have added them. */
-const NO_ANSWER = 'The server didn’t answer, so this may not have been added. Check your agenda before trying again.';
+const NO_ANSWER = 'The server didn’t answer, so this may not have been added. Check your agenda before you try again.';
 
 interface ImportAgendaDialogProps {
   /** What to choose from, or null while the dialog is closed. */

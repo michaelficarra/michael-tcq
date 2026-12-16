@@ -88,7 +88,9 @@ describe('MeetingNotFound', () => {
     renderNotFound();
     fireEvent.change(joinField(), { target: { value: 'bright-pin-lake' } });
     fireEvent.click(screen.getByRole('button', { name: 'Join' }));
-    expect(await screen.findByText('Meeting not found')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Couldn’t find that meeting. Check its link or ID for a typing mistake.'),
+    ).toBeInTheDocument();
     expect(joinField()).toHaveValue('bright-pin-lake');
   });
 

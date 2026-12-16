@@ -99,7 +99,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
     setImportError(null);
     const { signal } = (readRequest.current = new AbortController());
     const { answer, error } = await requestImport<ReadAgendaResponse>(meeting.id, endpoint, body, {
-      noAnswer: 'Network error',
+      noAnswer: 'Couldn’t reach the server. Check your connection, and try again.',
       signal,
     });
     if (signal.aborted) return;
@@ -139,7 +139,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
     // so this can only be stricter by the file's leading and trailing
     // whitespace.
     if (file.size > MAX_AGENDA_FILE_BYTES) {
-      setImportError(`Agenda file is too large (limit: ${MAX_AGENDA_FILE_BYTES / 1024} KB)`);
+      setImportError(`Couldn’t import the agenda, as it’s larger than ${MAX_AGENDA_FILE_BYTES / 1024} KB.`);
       return;
     }
     let source: string;
@@ -147,7 +147,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
       source = await file.text();
     } catch {
       // As when it has been moved or deleted since it was chosen.
-      setImportError('The file could not be read');
+      setImportError('Couldn’t read the file. Choose it again.');
       return;
     }
     await readAgenda('read-agenda-file', { source });

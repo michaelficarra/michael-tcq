@@ -91,7 +91,7 @@ export function useNextSpeaker(): NextSpeaker {
       if (!socket) return;
       lastUndoRef.current = Date.now();
       ask(socket, 'queue:undoNext', { currentSpeakerEntryId: turnId }, (response) => {
-        if (!response.ok) explainUndo(response.error ?? 'Could not undo Next speaker');
+        if (!response.ok) explainUndo(response.error ?? 'Couldn’t undo Next speaker. Try again.');
       });
     },
     [socket, explainUndo],

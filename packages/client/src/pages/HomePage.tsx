@@ -201,6 +201,9 @@ function AdminTab() {
 
 // -- Create meeting --
 
+/** What to say when a meeting couldn't be created, if the server doesn't say why. */
+const CREATE_FAILED = 'Couldn’t create the meeting. Try again.';
+
 /**
  * Starts a meeting with the current user as its only chair. The button opens
  * a small popover asking for the meeting's optional title, so only someone
@@ -279,8 +282,8 @@ function NewMeetingButton() {
       });
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({ error: 'Failed to create meeting' }));
-        showToast({ message: body.error ?? 'Failed to create meeting' });
+        const body = await res.json().catch(() => ({ error: CREATE_FAILED }));
+        showToast({ message: body.error ?? CREATE_FAILED });
         return;
       }
 
@@ -289,7 +292,7 @@ function NewMeetingButton() {
       // co-chairs — the Queue is empty and uninteresting for a fresh meeting.
       navigate(`/meeting/${meeting.id}#agenda`);
     } catch {
-      showToast({ message: 'Failed to create meeting' });
+      showToast({ message: CREATE_FAILED });
     } finally {
       setLoading(false);
     }

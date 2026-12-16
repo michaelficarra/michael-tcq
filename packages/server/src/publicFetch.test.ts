@@ -185,7 +185,7 @@ describe('fetchPublicText against a local server', () => {
     const error = await loopbackOnly(`${base}/`, OPTIONS).catch((err: unknown) => err);
     expect(error).toBeInstanceOf(PublicFetchError);
     expect((error as PublicFetchError).reason).toBe('bad-status');
-    expect((error as PublicFetchError).message).toBe('the server responded with status 500');
+    expect((error as PublicFetchError).message).toBe('the site answered with status 500');
   });
 
   it('times out across all hops', async () => {

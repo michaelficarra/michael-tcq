@@ -115,7 +115,7 @@ The top bar holds the TCQ logo, the tabs, and the user menu. In a window too nar
 
 The **Home** tab leads with a single row for joining or starting a meeting:
 
-- **Join** — a field that takes a pasted meeting link or a meeting ID, and a "Join" button. A link is any address with a `/meeting/{id}` path, from any host and with or without its scheme, query, or fragment; the ID is read from that path. Anything else is taken as an ID. Joining checks that the meeting exists before opening it, and shows a "Meeting not found" toast when it doesn't.
+- **Join** — a field that takes a pasted meeting link or a meeting ID, and a "Join" button. A link is any address with a `/meeting/{id}` path, from any host and with or without its scheme, query, or fragment; the ID is read from that path. Anything else is taken as an ID. Joining checks that the meeting exists before opening it, and shows a toast saying that there is no such meeting when it doesn't.
 - **Create meeting** — a "Create meeting" button that opens a popover holding an optional "Title" input, which takes focus as it opens; a note that the user will be the meeting's first chair and can rename it later; a "Cancel" button; and a "Create meeting" button that creates a meeting with the current user as the sole chair and redirects to it (see **Creating a Meeting**). Pressing Enter in the title input also creates the meeting. Pressing Esc or "Cancel", clicking outside the popover, or pressing the first "Create meeting" again closes it; Esc and "Cancel" return focus to that button. Each time it opens, the title input starts empty. If the meeting can't be created, the popover stays open and an error toast says why.
 
 Below the row, the home page lists every meeting the current user is associated with — as a chair, an agenda-item presenter, a queue speaker, or anyone who has joined via socket — in 3 lists, by how far along the meeting is (see **Meetings → Meeting Flow**). They are shown in this order:
@@ -158,7 +158,7 @@ Any authenticated user can join a meeting by entering its meeting ID or by navig
 If a user navigates to a non-existent meeting, whether through a mistake in the link or because the meeting has been deleted, they see a page that offers a way on:
 
 - the heading "There’s no meeting called “{ID}”", and a line suggesting that they check the link for a typing mistake, and saying that meetings are deleted some time after their last use (see **Persistence**);
-- the home page's join field and "Join" button, with the ID already in the field, ready to correct. It works as on the home page, so an ID that is still wrong shows a "Meeting not found" toast;
+- the home page's join field and "Join" button, with the ID already in the field, ready to correct. It works as on the home page, so an ID that is still wrong shows a toast saying that there is no such meeting;
 - the user's meetings, exactly as the home page lists them (see **Home Page**).
 
 The page has none of the meeting view's tabs, connection status, or keyboard shortcuts, as there is no meeting for them to act on. Its top bar holds only the TCQ logo, which leads to the home page, and the user menu, whose badge shows only the avatar when the bar is short of room, as on the home page (see **Home Page**).
@@ -315,7 +315,7 @@ Every menu (the hamburger menu, **Saved** topics, a queue entry's or agenda row'
 
 ## Copying to the Clipboard
 
-Every control that copies to the clipboard — **Copy link** (see **Meetings → Sharing a Meeting**), **Copy queue** in the chair dock (see **Queue → Copy and Restore Queue**), in the Next agenda item dialog (see **Meetings → Advancing the Agenda**), and in the Log (see **Log → Log Display**), and **Copy results** (see **Polls → Results**) — confirms with a brief "Copied" beside the control, which disappears on its own, or "Copy failed" if the browser denies access to the clipboard. The dock's **Copy queue** closes the menu it sits in, so its confirmation appears beside the menu's button instead.
+Every control that copies to the clipboard — **Copy link** (see **Meetings → Sharing a Meeting**), **Copy queue** in the chair dock (see **Queue → Copy and Restore Queue**), in the Next agenda item dialog (see **Meetings → Advancing the Agenda**), and in the Log (see **Log → Log Display**), and **Copy results** (see **Polls → Results**) — confirms with a brief "Copied" beside the control, which disappears on its own, or "Couldn't copy" if the browser denies access to the clipboard. The dock's **Copy queue** closes the menu it sits in, so its confirmation appears beside the menu's button instead.
 
 ## Dates and Times
 

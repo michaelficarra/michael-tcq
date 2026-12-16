@@ -366,7 +366,7 @@ describe('AdminPanel', () => {
       const dialog = screen.getByRole('dialog', { name: 'Delete meeting' });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
-      expect(await screen.findByText('Failed to delete bright-pine-lake')).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t delete bright-pine-lake. Try again.')).toBeInTheDocument();
       expect(dialog).not.toHaveAttribute('open');
       expect(screen.getByRole('link', { name: 'bright-pine-lake' })).toBeInTheDocument();
     });
@@ -379,7 +379,7 @@ describe('AdminPanel', () => {
       fail();
       fireEvent.click(restore);
 
-      expect(await screen.findByText('Failed to restore bright-pine-lake')).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t restore bright-pine-lake. Try again.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
     });
   });
