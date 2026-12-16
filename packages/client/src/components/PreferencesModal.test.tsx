@@ -372,7 +372,9 @@ describe('PreferencesModal — saved topics', () => {
       const field = addRow();
       const type = screen.getAllByRole('combobox', { name: 'Saved topic type' })[1];
       act(() => type.focus());
+      expect(type).toHaveDisplayValue('New Topic');
       fireEvent.change(type, { target: { value: 'question' } });
+      expect(type).toHaveDisplayValue('Clarifying Question');
       expect(fields()).toHaveLength(2);
 
       act(() => field.focus());

@@ -508,7 +508,6 @@ describe('SpeakerControls — saved topics dropdown', () => {
     const { onSavedTopic, rerender } = await renderControlsWithAuth(makeMeeting());
     fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
     const item = () => screen.getByRole('menuitem', { name: /I can’t hear/ });
-    expect(item()).toHaveTextContent('🚨');
     fireEvent.click(item());
     expect(onSavedTopic).toHaveBeenCalledWith('I can’t hear', 'point-of-order');
 

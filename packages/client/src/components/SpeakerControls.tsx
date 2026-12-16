@@ -46,7 +46,7 @@
  *
  * The saved-topics button opens the user's saved topics (see
  * useSavedTopics). Clicking a saved topic immediately adds a finished entry
- * to the queue at the saved topic's configured priority, skipping the
+ * to the queue at the saved topic's type, skipping the
  * pending/initial-edit state. A saved Reply can't be used while there is no
  * topic to reply to.
  */
@@ -64,7 +64,7 @@ import {
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { ActionButton } from './ui/ActionButton.js';
 import { EomPill } from './EomPill.js';
-import { ENTRY_TYPE_STYLES } from './entryTypes.js';
+import { ENTRY_TYPE_STYLES, EntryTypeIcon } from './entryTypes.js';
 import { ChartBarIcon, ChevronDownIcon, FlagIcon, LockClosedIcon, StarIcon } from './icons.js';
 import { KeyHint } from './ui/KeyHint.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './ui/Menu.js';
@@ -75,7 +75,7 @@ import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
-import { ADDABLE_EMOJI, type AddableType } from '../lib/addable.js';
+import { type AddableType } from '../lib/addable.js';
 import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
 import { entryTitle } from '../lib/entryTitle.js';
 import { POINT_OF_ORDER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
@@ -157,7 +157,7 @@ interface SpeakerControlsProps {
   /** Called to raise a point of order, whose reason the user then writes. */
   onRaisePointOfOrder: () => void;
   /** Called when the user selects one of their saved topics. The parent emits
-   *  a finished add at the saved topic's configured priority, or raises a
+   *  a finished add at the saved topic's type, or raises a
    *  finished point of order (no pending state, no auto-edit). */
   onSavedTopic: (text: string, type: AddableType) => void;
   /** Open the poll setup form, in which a participant requests a poll. */
@@ -546,7 +546,7 @@ function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly }: Save
               return (
                 <MenuItem
                   key={r.id}
-                  // A saved topic can't be used if its priority isn't
+                  // A saved topic can't be used if its type isn't
                   // currently addable (such as a Reply with no active topic), so the
                   // runtime guard in the parent is only ever hit on a
                   // network-delay race.
@@ -554,10 +554,8 @@ function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly }: Save
                   title={r.text}
                   onClick={() => handleSelect(r)}
                 >
-                  {/* Leading priority emoji so the type is visible at a glance. */}
-                  <span aria-hidden="true" className="shrink-0">
-                    {ADDABLE_EMOJI[r.type]}
-                  </span>
+                  {/* The icon of the button that would add it. */}
+                  <EntryTypeIcon type={r.type} />
                   {/* The space is invisible between flex items but keeps the
                       item's accessible name "EOM 👍 …" rather than "EOM👍 …". */}
                   {eom && (

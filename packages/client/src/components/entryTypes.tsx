@@ -2,15 +2,17 @@
  * How each queue entry type looks wherever it appears: the entry buttons
  * (SpeakerControls), the queue's group headers, the type choices in an
  * entry's menu, the cue on a dragged entry, the chips on the now card
- * (NowCard), and the rows of the presented queue (PresentedQueue). Colour and
- * icon are hints, and every use also names the type, except that a presented
- * row has room for the icon alone, and names it only to screen readers.
+ * (NowCard), the Saved menu, and the rows of the presented queue
+ * (PresentedQueue). Colour and icon are hints, and every use also names the
+ * type, except that a presented row and a saved topic have room for the icon
+ * alone. A presented row names it to screen readers.
  */
 
 import type { ComponentType } from 'react';
 import type { QueueEntryType } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS } from '@tcq/shared';
-import { ArrowUturnLeftIcon, PlusIcon, QuestionMarkCircleIcon } from './icons.js';
+import type { AddableType } from '../lib/addable.js';
+import { ArrowUturnLeftIcon, FlagIcon, PlusIcon, QuestionMarkCircleIcon } from './icons.js';
 
 interface EntryTypeStyle {
   Icon: ComponentType<{ className?: string }>;
@@ -44,9 +46,12 @@ export const ENTRY_TYPE_STYLES: Record<QueueEntryType, EntryTypeStyle> = {
   },
 };
 
+/** A Point of Order's icon and colour, beside those of the types that go in the queue. */
+const POINT_OF_ORDER_STYLE = { Icon: FlagIcon, text: 'text-red-700 dark:text-red-400' };
+
 /** The type's icon in its colour, hidden from assistive technology. */
-export function EntryTypeIcon({ type, className = 'w-4 h-4' }: { type: QueueEntryType; className?: string }) {
-  const { Icon, text } = ENTRY_TYPE_STYLES[type];
+export function EntryTypeIcon({ type, className = 'w-4 h-4' }: { type: AddableType; className?: string }) {
+  const { Icon, text } = type === 'point-of-order' ? POINT_OF_ORDER_STYLE : ENTRY_TYPE_STYLES[type];
   return (
     <span aria-hidden="true" className={`inline-flex shrink-0 ${text}`}>
       <Icon className={className} />
