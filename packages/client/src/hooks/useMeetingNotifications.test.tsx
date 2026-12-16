@@ -302,7 +302,7 @@ describe('useMeetingNotifications', () => {
     });
     rerender(<Scene meeting={next} user={alice} />);
 
-    expect(notificationCtor).toHaveBeenCalledWith('Clarifying question', {
+    expect(notificationCtor).toHaveBeenCalledWith('Clarifying Question', {
       body: 'Bob · why?',
       tag: 'm:clarifying-question:q1',
       data: MEETING_DATA,
@@ -350,7 +350,7 @@ describe('useMeetingNotifications', () => {
     const next = makeMeeting({
       queue: {
         entries: {
-          q1: { id: 'q1', type: 'question', topic: 'Clarifying question', userId: 'github:bob', pending: true },
+          q1: { id: 'q1', type: 'question', topic: 'Clarifying Question', userId: 'github:bob', pending: true },
         },
         orderedIds: ['q1'],
         closed: false,
@@ -359,7 +359,7 @@ describe('useMeetingNotifications', () => {
     });
     rerender(<Scene meeting={next} user={alice} />);
 
-    expect(notificationCtor).toHaveBeenCalledWith('Clarifying question', {
+    expect(notificationCtor).toHaveBeenCalledWith('Clarifying Question', {
       body: 'Bob',
       tag: 'm:clarifying-question:q1',
       data: MEETING_DATA,
@@ -391,7 +391,7 @@ describe('useMeetingNotifications', () => {
     });
     rerender(<Scene meeting={next} user={alice} />);
 
-    const qCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Clarifying question');
+    const qCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Clarifying Question');
     expect(qCalls).toHaveLength(0);
   });
 
@@ -562,7 +562,7 @@ describe('useMeetingNotifications', () => {
       raisedAt: at(1),
     };
     rerender(<Scene meeting={makeMeeting({ pointsOfOrder: [point] })} />);
-    expect(notificationCtor).toHaveBeenCalledExactlyOnceWith('Point of order', {
+    expect(notificationCtor).toHaveBeenCalledExactlyOnceWith('Point of Order', {
       body: 'Bob · No sound',
       tag: 'm:point-of-order:p1',
       data: MEETING_DATA,
@@ -581,13 +581,13 @@ describe('useMeetingNotifications', () => {
     const point = {
       id: 'p1',
       userId: asUserKey('github:bob'),
-      reason: 'Point of order',
+      reason: 'Point of Order',
       raisedAt: at(1),
       pending: true,
     };
     rerender(<Scene meeting={makeMeeting({ pointsOfOrder: [point] })} />);
     expect(notificationCtor).toHaveBeenCalledExactlyOnceWith(
-      'Point of order',
+      'Point of Order',
       expect.objectContaining({ body: 'Bob' }),
     );
   });

@@ -59,8 +59,8 @@ const NOTIFICATION_OPTIONS: { key: keyof NotificationPrefs; label: string }[] = 
   { key: 'onMeetingStarted', label: 'When the meeting has started' },
   { key: 'onAgendaAdvance', label: 'When the agenda advances' },
   { key: 'onPollStarted', label: 'When a poll has started' },
-  { key: 'onClarifyingQuestionOnMyTopic', label: 'When a clarifying question is raised on your topic' },
-  { key: 'onPointOfOrder', label: 'When a point of order is raised' },
+  { key: 'onClarifyingQuestionOnMyTopic', label: 'When a Clarifying Question is raised on your topic' },
+  { key: 'onPointOfOrder', label: 'When a Point of Order is raised' },
   { key: 'onPollRequested', label: 'When a poll is requested (chairs only)' },
 
   { key: 'onAgendaItemOverrun', label: 'When the current agenda item goes over its estimate' },

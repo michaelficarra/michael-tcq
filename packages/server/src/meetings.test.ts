@@ -453,9 +453,9 @@ describe('MeetingManager', () => {
     const meeting = manager.create([testUser]);
     manager.addAgendaItem(meeting.id, 'Item', []);
     manager.nextAgendaItem(meeting.id, userKey(testUser));
-    const called = manager.addQueueEntry(meeting.id, 'question', 'Clarifying question', testUser, true)!;
+    const called = manager.addQueueEntry(meeting.id, 'question', 'Clarifying Question', testUser, true)!;
     manager.nextSpeaker(meeting.id, userKey(testUser));
-    const unfinished = manager.addQueueEntry(meeting.id, 'topic', 'New topic', testUser, true)!;
+    const unfinished = manager.addQueueEntry(meeting.id, 'topic', 'New Topic', testUser, true)!;
     const saved = manager.addQueueEntry(meeting.id, 'topic', 'Saved', testUser)!;
     const point = manager.raisePointOfOrder(meeting.id, testUser)!;
     await store.save(meeting);
@@ -1158,7 +1158,7 @@ describe('MeetingManager', () => {
     it('refuses an entry that doesn’t end an agenda item', () => {
       const other = manager.getLog(meeting.id).find((entry) => entry.type === 'agenda-item-started')!;
       for (const id of [other.id, 'no-such-entry']) {
-        expect(edit(id, 'Stage 4')).toEqual({ ok: false, error: expect.stringMatching(/isn’t in the log/) });
+        expect(edit(id, 'Stage 4')).toEqual({ ok: false, error: expect.stringMatching(/isn’t in the Log/) });
       }
       expect(
         manager.editConclusion('no-such-meeting', { finishedId: 'a', latestId: 'a', conclusion: '' }, CHAIR),
@@ -1210,7 +1210,7 @@ describe('MeetingManager', () => {
       while (manager.appendLog(meeting.id, entry));
       expect(edit(finishedIds()[0], 'Freeze in July')).toEqual({
         ok: false,
-        error: expect.stringMatching(/log is full/),
+        error: expect.stringMatching(/Log is full/),
       });
       expect(conclusions()[0]).toBe('Freeze in June');
     });
@@ -1308,9 +1308,9 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       const entry = manager.addQueueEntry(meeting.id, 'topic', 'Old topic', testUser)!;
 
-      const result = manager.editQueueEntry(meeting.id, entry.id, { topic: 'New topic' });
+      const result = manager.editQueueEntry(meeting.id, entry.id, { topic: 'New Topic' });
       expect(result).toBe(true);
-      expect(meeting.queue.entries[meeting.queue.orderedIds[0]].topic).toBe('New topic');
+      expect(meeting.queue.entries[meeting.queue.orderedIds[0]].topic).toBe('New Topic');
     });
 
     it('updates the type', () => {
@@ -1554,8 +1554,8 @@ describe('MeetingManager', () => {
   describe('abandonEntry', () => {
     it('removes an entry that has yet to be written, but leaves one with a saved topic', () => {
       const meeting = manager.create([testUser]);
-      const unwritten = manager.addQueueEntry(meeting.id, 'topic', 'New topic', testUser, true)!;
-      const saved = manager.addQueueEntry(meeting.id, 'topic', 'New topic', testUser, true)!;
+      const unwritten = manager.addQueueEntry(meeting.id, 'topic', 'New Topic', testUser, true)!;
+      const saved = manager.addQueueEntry(meeting.id, 'topic', 'New Topic', testUser, true)!;
       manager.editQueueEntry(meeting.id, saved.id, { topic: 'Saved' });
       expect(manager.abandonEntry(meeting.id, unwritten.id)).toBe('removed');
       expect(manager.abandonEntry(meeting.id, saved.id)).toBeNull();
@@ -1564,7 +1564,7 @@ describe('MeetingManager', () => {
 
     it('lets a called entry go on with the default topic, but leaves one with a saved topic as it is', () => {
       const meeting = manager.create([testUser]);
-      const unwritten = manager.addQueueEntry(meeting.id, 'topic', 'New topic', testUser, true)!;
+      const unwritten = manager.addQueueEntry(meeting.id, 'topic', 'New Topic', testUser, true)!;
       const saved = manager.addQueueEntry(meeting.id, 'topic', 'Saved', testUser)!;
       manager.nextSpeaker(meeting.id, userKey(testUser));
       expect(meeting.current.speaker).toMatchObject({ id: unwritten.id, pending: true });
@@ -1983,7 +1983,7 @@ describe('MeetingManager', () => {
     it('is pending, under the default reason, until it is given one', () => {
       const meeting = manager.create([testUser]);
       const { id } = manager.raisePointOfOrder(meeting.id, raiser)!;
-      expect(manager.getPointOfOrder(meeting.id, id)).toMatchObject({ reason: 'Point of order', pending: true });
+      expect(manager.getPointOfOrder(meeting.id, id)).toMatchObject({ reason: 'Point of Order', pending: true });
 
       manager.editPointOfOrder(meeting.id, id, 'No sound');
       expect(manager.getPointOfOrder(meeting.id, id)).toMatchObject({ reason: 'No sound' });
@@ -2084,7 +2084,7 @@ describe('MeetingManager', () => {
     it('takes them out of the queue, keeping their +1s, and leaves the rest of it as it was', async () => {
       const { meeting, mgr, store } = await restoreWith([
         { type: 'point-of-order', topic: 'No sound', userId: RAISER, eom: true, supporters: [OTHER] },
-        { type: 'point-of-order', topic: 'Point of order', userId: OTHER, pending: true },
+        { type: 'point-of-order', topic: 'Point of Order', userId: OTHER, pending: true },
         { type: 'topic', topic: 'A topic', userId: OTHER },
       ]);
 
@@ -2092,7 +2092,7 @@ describe('MeetingManager', () => {
         { id: 'e0', userId: RAISER, reason: 'No sound', raisedAt: expect.any(String), supporters: [OTHER] },
         // Still being written, by somebody who has yet to connect again.
         {
-          ...{ id: 'e1', userId: OTHER, reason: 'Point of order', raisedAt: expect.any(String) },
+          ...{ id: 'e1', userId: OTHER, reason: 'Point of Order', raisedAt: expect.any(String) },
           ...{ pending: true, disconnected: true },
         },
       ]);
@@ -3195,7 +3195,7 @@ describe('MeetingManager limits', () => {
       expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(testUser) })).toBeNull();
       const own = manager.raisePointOfOrder(meetingId, testUser, 'No sound')!;
       expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(testUser) })).toBe(
-        'You already have a point of order up. Edit that one instead.',
+        'You already have a Point of Order up. Edit that one instead.',
       );
       expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(otherUser) })).toBeNull();
 
@@ -3203,7 +3203,7 @@ describe('MeetingManager limits', () => {
         manager.raisePointOfOrder(meetingId, githubUser({ id: 7000 + i, login: `r${i}` }), 'No sound');
       }
       expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(otherUser) })).toBe(
-        `A meeting can have at most ${MAX_POINTS_OF_ORDER} points of order at a time`,
+        `A meeting can have at most ${MAX_POINTS_OF_ORDER} Points of Order at a time`,
       );
       manager.removePointOfOrder(meetingId, own.id);
       expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(otherUser) })).toBeNull();

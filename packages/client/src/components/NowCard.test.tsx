@@ -370,14 +370,14 @@ describe('NowCard', () => {
     it('tells a chair what to do, with a link to the Agenda tab', () => {
       renderCard(newMeeting(), alice);
       expect(screen.getByText('Add agenda items, then start the meeting.')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Go to Agenda' })).toHaveAttribute('href', '#agenda');
+      expect(screen.getByRole('link', { name: 'Go to the Agenda' })).toHaveAttribute('href', '#agenda');
       expect(screen.queryByText(/preparing the agenda/i)).toBeNull();
     });
 
     it('tells a participant the chairs are preparing it, with no link', () => {
       renderCard(newMeeting(), bob);
       expect(screen.getByText('The chairs are preparing the agenda.')).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Go to Agenda' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Go to the Agenda' })).toBeNull();
     });
 
     it('counts an agenda of only sessions as none, as there is still no item to start on', () => {
@@ -583,7 +583,7 @@ describe('NowCard', () => {
 
     it('can’t export the log until it has loaded', () => {
       renderCard(concludedMeeting(), bob);
-      expectUnavailable(screen.getByRole('button', { name: 'Export' }), 'The log hasn’t loaded yet');
+      expectUnavailable(screen.getByRole('button', { name: 'Export' }), 'The Log hasn’t loaded yet');
     });
 
     it('has concluded even if its items have all been deleted since', () => {
@@ -606,7 +606,7 @@ describe('NowStrip', () => {
     const question: QueueEntry = {
       id: 'turn',
       type: 'question',
-      topic: 'Clarifying question',
+      topic: 'Clarifying Question',
       userId: 'github:bob',
       ...(state === 'saved' ? {} : { [state]: true }),
       ...(state === 'disconnected' ? { pending: true } : {}),
@@ -631,14 +631,14 @@ describe('NowStrip', () => {
 
   it('gives the speaker’s topic, and how long they have been speaking', () => {
     const strip = renderStrip('saved');
-    expect(strip).toHaveTextContent(/Clarifying question\s*\d+:\d\d/);
+    expect(strip).toHaveTextContent(/Clarifying Question\s*\d+:\d\d/);
     expect(within(strip).queryByText('EOM')).toBeNull();
     expect(strip.querySelector('.tcq-typing-dots')).not.toBeInTheDocument();
   });
 
   it('has typing dots in its place until they have saved one', () => {
     const strip = renderStrip('pending');
-    expect(strip).not.toHaveTextContent('Clarifying question');
+    expect(strip).not.toHaveTextContent('Clarifying Question');
     expect(strip.querySelector('.tcq-typing-dots')).toBeInTheDocument();
     expect(strip).not.toHaveTextContent('Disconnected');
   });
@@ -654,7 +654,7 @@ describe('NowStrip', () => {
 
   it('labels an EOM entry, and has no clock for it', () => {
     const strip = renderStrip('eom');
-    expect(strip).toHaveTextContent(/EOM\s*Clarifying question/);
+    expect(strip).toHaveTextContent(/EOM\s*Clarifying Question/);
     expect(strip).not.toHaveTextContent(/\d:\d\d/);
   });
 });

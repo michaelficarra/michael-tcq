@@ -72,7 +72,7 @@ export function MeetingStatus({ status, agendaBeside, log, presenting }: Meeting
           </h2>
           <StatusDetail status={status} meeting={meeting} isChair={isChair} />
         </div>
-        {status === 'no-agenda' && isChair && <TabLink href="#agenda">Go to Agenda</TabLink>}
+        {status === 'no-agenda' && isChair && <TabLink href="#agenda">Go to the Agenda</TabLink>}
         {status === 'concluded' && <LogActions meeting={meeting} log={log} />}
       </div>
       <ItemToCome meeting={meeting} />
@@ -197,8 +197,8 @@ function LogActions({ meeting, log }: { meeting: MeetingState; log: readonly Log
       {/* Shown before it can be used, so that its arrival doesn't move the link. */}
       <ActionButton
         onClick={() => exportLog(meeting, log)}
-        unavailable={loaded ? undefined : 'The log hasn’t loaded yet'}
-        title="Download the log as a Markdown file"
+        unavailable={loaded ? undefined : 'The Log hasn’t loaded yet'}
+        title="Download the Log as a Markdown file"
         look="neutral"
       >
         Export

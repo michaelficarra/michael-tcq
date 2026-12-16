@@ -637,7 +637,7 @@ interface LogPanelProps {
 /** What the panel says in place of the minutes while there is nothing to show in them. */
 const NO_LOG: Record<LogStatus, string> = {
   loading: 'Loading…',
-  failed: 'Couldn’t load the log. Trying again…',
+  failed: 'Couldn’t load the Log. Trying again…',
   loaded: 'No events yet. The log will populate as the meeting progresses.',
 };
 

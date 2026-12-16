@@ -37,7 +37,7 @@ const bob = person('bob', 'Bob');
 const NEW_ENTRY: QueueEntry = {
   id: 'new',
   type: 'question',
-  topic: 'Clarifying question',
+  topic: 'Clarifying Question',
   userId: 'github:alice',
   pending: true,
 };
@@ -139,9 +139,9 @@ describe('the topic sheet, on phones', () => {
       open(meetingWith([NEW_ENTRY]));
       expect(sheet()).toHaveAccessibleName('Clarifying Question');
       expect(within(sheet()).getByRole('heading', { name: 'Clarifying Question' })).toBeInTheDocument();
-      expect(field()).toHaveValue('Clarifying question');
+      expect(field()).toHaveValue('Clarifying Question');
       expect(field()).toHaveFocus();
-      expect(selection()).toEqual([0, 'Clarifying question'.length]);
+      expect(selection()).toEqual([0, 'Clarifying Question'.length]);
       expect(field()).toHaveAccessibleDescription('You’re already in the queue');
       expect(field()).toHaveAttribute('maxLength', String(MAX_QUEUE_TOPIC_LENGTH));
     });
@@ -303,7 +303,7 @@ describe('the topic sheet, on phones', () => {
       settle();
       expect(sheet()).toHaveAttribute('closedby', 'any');
       tap('Save');
-      expect(emit.mock.calls).toEqual([['queue:edit', { id: 'new', topic: 'Clarifying question' }]]);
+      expect(emit.mock.calls).toEqual([['queue:edit', { id: 'new', topic: 'Clarifying Question' }]]);
     });
 
     it('is over once something is typed', () => {
@@ -317,7 +317,7 @@ describe('the topic sheet, on phones', () => {
     it('doesn’t hold up Enter, which can’t be part of one', () => {
       const { emit } = open(meetingWith([NEW_ENTRY]));
       fireEvent.keyDown(field(), { key: 'Enter' });
-      expect(emit.mock.calls).toEqual([['queue:edit', { id: 'new', topic: 'Clarifying question' }]]);
+      expect(emit.mock.calls).toEqual([['queue:edit', { id: 'new', topic: 'Clarifying Question' }]]);
     });
 
     it('is guarded against each time the sheet opens', () => {
@@ -345,7 +345,7 @@ describe('the topic sheet, on phones', () => {
       expect(field()).toHaveFocus();
       expect(selection()).toEqual([2, 5]);
       expect(field()).toHaveAccessibleDescription(
-        'You’ve been called. Finish your question here, or just start speaking.',
+        'You’ve been called. Finish your Clarifying Question here, or just start speaking.',
       );
       const card = within(screen.getByRole('region', { name: /speaking$/i }));
       expect(card.getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
@@ -415,7 +415,7 @@ describe('the topic sheet, on phones', () => {
 
     act(() => sheet().close());
     expect(sheet()).toHaveAttribute('open');
-    expect(field()).toHaveValue('Clarifying question');
+    expect(field()).toHaveValue('Clarifying Question');
     expect(field()).toHaveFocus();
     expect(emit).not.toHaveBeenCalled();
   });
@@ -474,11 +474,11 @@ describe('the topic sheet, on phones', () => {
     const POINT: PointOfOrder = {
       id: 'p1',
       userId: 'github:alice',
-      reason: 'Point of order',
+      reason: 'Point of Order',
       raisedAt: '2026-01-01T00:00:00.000Z',
       pending: true,
     };
-    const reason = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reason for your point of order' });
+    const reason = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reason for your Point of Order' });
     const both = { ...meetingWith([NEW_ENTRY]), pointsOfOrder: [POINT] };
 
     it('turns to it while the entry’s tab is hidden, then goes back to the entry as it was', () => {

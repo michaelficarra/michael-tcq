@@ -49,9 +49,9 @@ export const QUEUE_ENTRY_PRIORITY: Record<QueueEntryType, number> = {
  * instead that the topic wasn't written down.
  */
 export const QUEUE_ENTRY_DEFAULT_TOPICS: Record<QueueEntryType, string> = {
-  question: 'Clarifying question',
+  question: 'Clarifying Question',
   reply: 'Reply',
-  topic: 'New topic',
+  topic: 'New Topic',
 };
 
 /** What a point of order is called wherever one is raised or shown. */
@@ -61,7 +61,7 @@ export const POINT_OF_ORDER_LABEL = 'Point of Order';
  * A point of order's reason until its raiser writes one. They can settle for
  * it, as what is wrong may be plain to everyone, or quicker said aloud.
  */
-export const DEFAULT_POINT_OF_ORDER_REASON = 'Point of order';
+export const DEFAULT_POINT_OF_ORDER_REASON = POINT_OF_ORDER_LABEL;
 
 /**
  * Options the poll setup form is pre-filled with. Whoever fills in the

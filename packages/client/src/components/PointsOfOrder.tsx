@@ -70,7 +70,7 @@ function listedOf(points: readonly PointOfOrder[], user: User | null): readonly 
 }
 
 /** Says how many points of order aren't listed. */
-const moreLabel = (count: number) => `${count} more ${count === 1 ? 'point' : 'points'} of order`;
+const moreLabel = (count: number) => `${count} more ${count === 1 ? 'Point' : 'Points'} of Order`;
 
 /** Heads the points of order, however they are shown. */
 const headingOf = (count: number) => (count === 1 ? POINT_OF_ORDER_LABEL : `Points of Order · ${count}`);
@@ -96,13 +96,13 @@ function Actions({ point, onEdit, tabIndex }: ActionsProps) {
   return (
     <span className="flex shrink-0 gap-2">
       {isOwn && (
-        <ActionButton {...button} aria-label="Edit your point of order" onClick={onEdit}>
+        <ActionButton {...button} aria-label="Edit your Point of Order" onClick={onEdit}>
           Edit
         </ActionButton>
       )}
       <ActionButton
         {...button}
-        aria-label={`${isChair ? 'Done with' : 'Withdraw'} ${whose} point of order`}
+        aria-label={`${isChair ? 'Done with' : 'Withdraw'} ${whose} Point of Order`}
         title={isChair ? 'Take it down, now that it has been dealt with' : undefined}
         onClick={() => takeDown(point.id)}
       >
@@ -140,7 +140,7 @@ function Support({ point, readOnly, ...props }: SupportProps) {
       viewerKey={viewerKey}
       onToggle={canSupport ? (supported) => support(point.id, supported) : undefined}
       topic={plainDisplayText(point.reason)}
-      noun="point of order"
+      noun="Point of Order"
       atSupportLimit={atSupportLimit}
       held={unavailable}
       avatarSize={spacing(4.5)}
@@ -472,7 +472,7 @@ export function PointOfOrderLines({ phone, presenting }: PointOfOrderLinesProps)
                            focus-visible:outline-none max-sm:sr-only dark:text-teal-400"
               >
                 Queue
-                <span className="sr-only">, for {nameIn(meeting.users, point.userId)}’s point of order</span>{' '}
+                <span className="sr-only">, for {nameIn(meeting.users, point.userId)}’s Point of Order</span>{' '}
                 <span aria-hidden="true">→</span>
               </a>
             )}
@@ -565,8 +565,8 @@ export function PointOfOrderStatus() {
   if (meeting && announced) {
     const raiser = nameIn(meeting.users, announced.userId);
     text = announced.pending
-      ? `${raiser} has raised a point of order`
-      : `Point of order from ${raiser}: ${plainDisplayText(announced.reason)}`;
+      ? `${raiser} has raised a Point of Order`
+      : `Point of Order from ${raiser}: ${plainDisplayText(announced.reason)}`;
   }
   return (
     <p role="status" data-point-of-order-status className="sr-only">

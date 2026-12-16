@@ -410,7 +410,7 @@ export function createMeetingRoutes(
     const since = typeof req.query.since === 'string' ? req.query.since : undefined;
     const entries = meetingManager.getLogSince(meetingId, since);
     if (!entries) {
-      res.status(410).json({ error: 'The log has no such entry' });
+      res.status(410).json({ error: 'Couldn’t find that entry in the Log.' });
       return;
     }
 

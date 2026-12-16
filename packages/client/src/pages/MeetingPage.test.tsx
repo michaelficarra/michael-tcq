@@ -804,7 +804,7 @@ describe('MeetingPage queue actions on another tab', () => {
     const elsewhere: QueueEntry = {
       id: 'q2',
       type: 'topic',
-      topic: 'New topic',
+      topic: 'New Topic',
       userId: 'github:alice',
       pending: true,
     };
@@ -815,7 +815,7 @@ describe('MeetingPage queue actions on another tab', () => {
     // The server accepts the new entry just before it sends it to everyone.
     answer(harness, 'queue:add', { ok: true, entryId: 'q3' });
     arrive(theirs, elsewhere, { ...elsewhere, id: 'q3' });
-    expect(screen.getByLabelText('Topic description')).toHaveValue('New topic');
+    expect(screen.getByLabelText('Topic description')).toHaveValue('New Topic');
     expect(screen.getAllByRole('status', { name: 'Composing topic' })).toHaveLength(1);
   });
 
@@ -910,7 +910,7 @@ describe('MeetingPage queue actions on another tab', () => {
     const raised = (harness: MockSocketHarness) =>
       harness.emitted.filter((e) => e.event === 'pointOfOrder:raise').map((e) => e.args[0]);
     const pressP = () => act(() => void fireEvent.keyDown(document, { key: 'p' }));
-    const field = () => screen.queryByRole('textbox', { name: 'Reason for your point of order' });
+    const field = () => screen.queryByRole('textbox', { name: 'Reason for your Point of Order' });
 
     it('pressing "p" on the Agenda tab raises it, and opens its field, without leaving the tab', () => {
       const harness = createMockSocket();
@@ -921,7 +921,7 @@ describe('MeetingPage queue actions on another tab', () => {
         const point: PointOfOrder = {
           id,
           userId: 'github:alice',
-          reason: 'Point of order',
+          reason: 'Point of Order',
           raisedAt: '2026-01-01T00:00:00.000Z',
           pending: true,
         };
@@ -939,7 +939,7 @@ describe('MeetingPage queue actions on another tab', () => {
       mockMeetingState.meeting = { ...mockMeetingState.meeting!, pointsOfOrder: undefined };
       answer(harness, 'pointOfOrder:raise', { ok: true, pointOfOrderId: 'p1' });
       arrive('p1');
-      expect(field()).toHaveValue('Point of order');
+      expect(field()).toHaveValue('Point of Order');
       expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
     });
 

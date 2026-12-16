@@ -142,14 +142,14 @@ test.describe('When somebody else takes away the control that has the focus', ()
       await raisePointOfOrder(page, 'No video');
       await switchUser(page, 'admin');
       await goToTab(page);
-      await takeAway(participant.getByRole('button', { name: '+1 point of order: No sound' }), () =>
-        page.getByRole('button', { name: 'Done with your point of order' }).click(),
+      await takeAway(participant.getByRole('button', { name: '+1 Point of Order: No sound' }), () =>
+        page.getByRole('button', { name: 'Done with your Point of Order' }).click(),
       );
       await expect(pointsOfOrder(participant)).toHaveText(/No video/);
       await expect(pointsOfOrder(participant)).toBeFocused();
       // Tabbing carries on from there.
       await participant.keyboard.press('Tab');
-      await expect(participant.getByRole('button', { name: '+1 point of order: No video' })).toBeFocused();
+      await expect(participant.getByRole('button', { name: '+1 Point of Order: No video' })).toBeFocused();
     });
   }
 
@@ -318,7 +318,7 @@ test.describe('Closing an editor', () => {
       await expect(pointsOfOrder(page)).toHaveText(/No sound/);
       await expect(pointsOfOrder(page)).toBeFocused();
       await page.keyboard.press('Tab');
-      const edit = page.getByRole('button', { name: 'Edit your point of order' });
+      const edit = page.getByRole('button', { name: 'Edit your Point of Order' });
       await expect(edit).toBeFocused();
 
       await edit.press('Enter');

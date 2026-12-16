@@ -1720,7 +1720,7 @@ export class MeetingManager {
   ): EditConclusionResult {
     const meeting = this.meetings.get(meetingId);
     const current = meeting && findConclusion(this.getLog(meetingId), finishedId);
-    if (!current) return { ok: false, error: 'Couldn’t save this, as the item isn’t in the log.' };
+    if (!current) return { ok: false, error: 'Couldn’t save this, as the item isn’t in the Log.' };
 
     const text = conclusion || undefined;
     if (text === current.text) return { ok: true, item: undefined, logged: [] };
@@ -1739,7 +1739,7 @@ export class MeetingManager {
       ...(text !== undefined ? { conclusion: text } : {}),
     });
     if (logged.length === 0) {
-      return { ok: false, error: 'You can’t change conclusions any more, as this meeting’s log is full.' };
+      return { ok: false, error: 'You can’t change conclusions any more, as this meeting’s Log is full.' };
     }
 
     const item = meeting.agenda.filter(isAgendaItem).find((entry) => entry.id === current.itemId);

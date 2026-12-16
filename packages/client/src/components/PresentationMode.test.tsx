@@ -132,7 +132,7 @@ describe('Presentation mode', () => {
           speaker: {
             id: 's1',
             type: 'topic',
-            topic: 'New topic',
+            topic: 'New Topic',
             userId: 'github:alice',
             pending: true,
             source: 'queue',
@@ -143,7 +143,7 @@ describe('Presentation mode', () => {
       renderPresentingQueue(meeting, chairUser);
       const speaking = within(screen.getByRole('region', { name: 'Speaking' }));
       expect(speaking.getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
-      expect(speaking.queryByText('New topic')).toBeNull();
+      expect(speaking.queryByText('New Topic')).toBeNull();
       expect(screen.queryByRole('textbox')).toBeNull();
     });
 

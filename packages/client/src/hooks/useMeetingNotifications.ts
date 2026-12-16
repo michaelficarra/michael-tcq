@@ -196,7 +196,7 @@ export function useMeetingNotifications(): void {
         if (prevIds.has(id) || id === returnedId) continue;
         const entry = meeting.queue.entries[id];
         if (!entry || entry.type !== 'question' || entry.userId === me) continue;
-        notify(meeting.id, `clarifying-question:${id}`, 'Clarifying question', summaryOf(meeting, entry, entry.topic));
+        notify(meeting.id, `clarifying-question:${id}`, 'Clarifying Question', summaryOf(meeting, entry, entry.topic));
       }
     }
 
@@ -210,7 +210,7 @@ export function useMeetingNotifications(): void {
         if (prevIds.has(point.id) || point.userId === me) continue;
         if (point.raisedAt <= prev.operational.lastActivityTime) continue;
         const body = summaryOf(meeting, point, point.reason);
-        notify(meeting.id, `point-of-order:${point.id}`, 'Point of order', body);
+        notify(meeting.id, `point-of-order:${point.id}`, 'Point of Order', body);
       }
     }
   }, [meeting, user, notificationsEnabled, setNotificationsEnabled, notificationPrefs]);
