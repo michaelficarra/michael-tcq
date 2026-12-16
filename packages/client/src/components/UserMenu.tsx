@@ -232,7 +232,7 @@ function DevUserSwitcher({ user, switchUser, onShare, onPresent, compact, avatar
           look="text"
           onClick={() => setOpen(true)}
           className="self-stretch inline-flex items-center"
-          title="Click to switch user (dev mode)"
+          title="Press to switch user (dev mode)"
         >
           <UserBadge user={user} size={20} nameClassName={avatarOnly ? 'sr-only' : ''} />
         </ActionButton>

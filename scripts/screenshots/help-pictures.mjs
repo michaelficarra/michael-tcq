@@ -3,7 +3,7 @@
 // `queue-light.png`, `queue-dark.png`, and their high contrast counterparts
 // in `packages/client/src/assets/help/` (HELP_PICTURES_DIR), the Queue tab in
 // each theme that the app can be drawn in, which the guide's
-// “What's Happening Now” section shows in the theme the reader uses.
+// “What’s happening now” section shows in the theme the reader uses.
 //
 // Each picture is a small window's Queue tab, without the navigation bar:
 // the now card, a short queue, and the entry buttons along the bottom.
