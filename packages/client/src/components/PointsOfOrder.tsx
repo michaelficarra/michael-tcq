@@ -162,7 +162,8 @@ function WritingDots({ point }: { point: PointOfOrder }) {
 /**
  * Cuts each reason short while the meeting is presented, by how many points of
  * order are listed, as the room has to see who is speaking, and who is next,
- * below them all.
+ * below them all. As many as can be listed also share their line with whoever
+ * raised them (see `CardRow`).
  */
 const PRESENTED_REASON_LINES = ['line-clamp-3', 'line-clamp-2', 'line-clamp-1'];
 
@@ -207,30 +208,54 @@ function CardRow({ point, presentedAmong }: CardRowProps) {
   if (!meeting) return null;
   const raiser = meeting.users[point.userId];
   const writing = !presenting && point.id === writingId && !writesInSheet;
+  // All on 1 line, its raiser first, as in the lines above the other tabs. A phone
+  // held upright is too narrow for that, but has the height to do without it.
+  const onOneLine = presentedAmong === MAX_LISTED;
   return (
     // The buttons go below the reason where they would leave it too narrow.
     <li
       ref={rowRef}
       data-focus-home=""
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 first:pt-1 last:pb-0"
+      className={`flex flex-wrap items-center gap-x-3 gap-y-2 py-2 first:pt-1 last:pb-0 ${
+        onOneLine ? 'sm:pt-1 sm:pb-1 sm:last:pb-0' : ''
+      }`}
     >
-      <div className="min-w-0 flex-1 basis-56">
+      <div className={`min-w-0 flex-1 basis-56 ${onOneLine ? 'sm:flex sm:items-center' : ''}`}>
         {writing ? (
           <ReasonEditor point={point} place="card" />
         ) : (
           <p
             className={`text-base font-medium wrap-anywhere text-red-950 sm:text-lg/6 dark:text-red-50 ${
               presentedAmong !== undefined ? PRESENTED_REASON_LINES[presentedAmong - 1] : ''
-            }`}
+            } ${onOneLine ? 'sm:order-1 sm:ml-2.5 sm:font-normal sm:break-all' : ''}`}
           >
             {point.pending ? <WritingDots point={point} /> : <InlineMarkdown>{point.reason}</InlineMarkdown>}
           </p>
         )}
-        <div className={`flex flex-wrap items-center text-sm text-label ${writing ? 'mt-2' : 'mt-0.5'}`}>
-          <UserAvatar user={raiser} size={spacing(4)} />
-          <UserName user={raiser} markSize={spacing(4)} className="ml-1.5" organisationClassName="max-sm:hidden" />
-          <Support point={point} readOnly={presenting} className="ml-1.5" />
-          <Detail className={CARD_DETAIL}>
+        <div
+          className={`flex flex-wrap items-center text-sm text-label ${writing ? 'mt-2' : 'mt-0.5'} ${
+            // Its parts go either side of the reason.
+            onOneLine ? 'sm:contents' : ''
+          }`}
+        >
+          <UserAvatar user={raiser} size={spacing(4)} className={onOneLine ? 'sm:size-5!' : ''} />
+          <UserName
+            user={raiser}
+            markSize={spacing(4)}
+            showOrganisation={!onOneLine}
+            className={`ml-1.5 ${
+              onOneLine
+                ? 'sm:max-w-[40%] sm:shrink-0 sm:truncate sm:text-lg/6 sm:font-semibold sm:text-red-950 sm:dark:text-red-50'
+                : ''
+            }`}
+            organisationClassName="max-sm:hidden"
+          />
+          <Support
+            point={point}
+            readOnly={presenting}
+            className={`ml-1.5 ${onOneLine ? 'sm:order-2 sm:shrink-0' : ''}`}
+          />
+          <Detail className={`${CARD_DETAIL} ${onOneLine ? 'sm:order-2 sm:shrink-0' : ''}`}>
             <RelativeTime timestamp={point.raisedAt} />
           </Detail>
           {chairsOnly && <Detail className={CARD_DETAIL}>{CHAIRS_ONLY_NOTE}</Detail>}
