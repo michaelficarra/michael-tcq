@@ -1604,7 +1604,7 @@ describe('Meeting REST routes', () => {
 
       expect(res.status).toBe(422);
       expect(await res.json()).toEqual({
-        error: `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} people`,
+        error: `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} participants`,
       });
       expect(lookUp).not.toHaveBeenCalled();
       lookUp.mockRestore();

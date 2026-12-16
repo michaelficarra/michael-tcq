@@ -3,7 +3,7 @@ import { addAgendaItem, createMeeting, openSecondContext, waitForHomePage } from
 import { getClipboard, installClipboardMock, stopClock } from './mocks.js';
 
 /**
- * Meeting titles (PRD: Meetings → Meeting Title) and the Invite people
+ * Meeting titles (PRD: Meetings → Meeting Title) and the Invite participants
  * dialog reached from Share in the hamburger menu (PRD: Meetings → Sharing a
  * Meeting).
  */
@@ -12,14 +12,14 @@ function nav(page: Page) {
   return page.getByRole('navigation', { name: 'Main navigation' });
 }
 
-/** Open the Invite people dialog from the hamburger menu. */
+/** Open the Invite participants dialog from the hamburger menu. */
 async function openShare(page: Page) {
   // The menu offers Share only once the meeting has loaded, and the home
   // page's own menu can linger just after the URL changes.
   await expect(nav(page).getByRole('status')).toHaveText('Live');
   await page.getByRole('button', { name: 'Open menu' }).click();
   await page.getByRole('menuitem', { name: 'Share' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Invite people' });
+  const dialog = page.getByRole('dialog', { name: 'Invite participants' });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -111,11 +111,11 @@ test.describe('Sharing a meeting', () => {
   test('Share is in the meeting menu but not the home page menu', async ({ page }) => {
     await waitForHomePage(page);
     await page.getByRole('button', { name: 'Open menu' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Log out' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Share' })).toHaveCount(0);
   });
 
-  test('the Invite people dialog offers the link, a QR code, and the meeting ID', async ({ page }) => {
+  test('the Invite participants dialog offers the link, a QR code, and the meeting ID', async ({ page }) => {
     await installClipboardMock(page);
     const meetingId = await createMeeting(page);
     const dialog = await openShare(page);
@@ -143,6 +143,6 @@ test.describe('Sharing a meeting', () => {
     await createMeeting(page, { title: 'TC39 plenary' });
 
     const dialog = await openShare(page);
-    await expect(dialog.getByRole('heading')).toHaveText('Invite people to TC39 plenary');
+    await expect(dialog.getByRole('heading')).toHaveText('Invite participants to TC39 plenary');
   });
 });

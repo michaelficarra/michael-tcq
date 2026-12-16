@@ -161,7 +161,7 @@ export function NavBar({ activeTab, onTabChange, onShare, onPresent, compact = f
         />
       </div>
 
-      {/* User menu: Log out in real OAuth, user-switcher in dev mode. */}
+      {/* User menu: Sign out in real OAuth, user-switcher in dev mode. */}
       <div className="shrink-0 flex items-stretch">
         <UserMenu
           onShare={onShare}

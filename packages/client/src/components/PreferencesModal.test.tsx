@@ -368,11 +368,11 @@ describe('PreferencesModal — saved topics', () => {
       expect(storedTexts()).toEqual([DEFAULT_TEXT]);
     });
 
-    it('stays while its priority is chosen before its text', () => {
+    it('stays while its type is chosen before its text', () => {
       const field = addRow();
-      const priority = screen.getAllByRole('combobox', { name: 'Saved topic priority' })[1];
-      act(() => priority.focus());
-      fireEvent.change(priority, { target: { value: 'question' } });
+      const type = screen.getAllByRole('combobox', { name: 'Saved topic type' })[1];
+      act(() => type.focus());
+      fireEvent.change(type, { target: { value: 'question' } });
       expect(fields()).toHaveLength(2);
 
       act(() => field.focus());
@@ -381,11 +381,11 @@ describe('PreferencesModal — saved topics', () => {
       expect(storedTexts()).toEqual([DEFAULT_TEXT, 'What about Safari?']);
     });
 
-    it('is removed when its priority is chosen and then no text', () => {
+    it('is removed when its type is chosen and then no text', () => {
       addRow();
-      const priority = screen.getAllByRole('combobox', { name: 'Saved topic priority' })[1];
-      act(() => priority.focus());
-      act(() => priority.blur());
+      const type = screen.getAllByRole('combobox', { name: 'Saved topic type' })[1];
+      act(() => type.focus());
+      act(() => type.blur());
       expect(fields()).toHaveLength(1);
     });
   });

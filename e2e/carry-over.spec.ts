@@ -125,7 +125,7 @@ test('a chair edits the queue that an item will start with', async ({ page }) =>
   await goToAgendaTab(page);
   const bravo = agendaRows(page).filter({ hasText: 'Bravo' });
   const dialog = savedQueueDialog(page);
-  const field = dialog.getByRole('textbox', { name: 'Queue entries, one per line' });
+  const field = dialog.getByRole('textbox', { name: 'Queue entries, 1 per line' });
 
   // The current item's queue is the meeting's.
   await page.getByRole('button', { name: 'Actions for Alpha' }).click();

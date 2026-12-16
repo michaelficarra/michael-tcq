@@ -3594,9 +3594,9 @@ describe('Socket.IO integration', () => {
       'pointOfOrder:abandon': {
         payload: (manager) => ({ id: manager.raisePointOfOrder(meeting.id, PARTICIPANT)!.id }),
       },
-      'poll:start': { chairsOnly: 'start a poll', adds: true, payload: () => pollOf('Ship it?') },
+      'poll:start': { chairsOnly: 'create a poll', adds: true, payload: () => pollOf('Ship it?') },
       'poll:stop': {
-        chairsOnly: 'stop a poll',
+        chairsOnly: 'close a poll',
         payload: (manager) => void manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, true),
       },
       'poll:react': {
@@ -6694,7 +6694,7 @@ describe('Socket.IO integration', () => {
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('agenda:add', { name: 'New presenter', presenters: [{ handle: 'stranger' }] });
       expect(await errorPromise).toBe(
-        `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} people`,
+        `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} participants`,
       );
 
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);

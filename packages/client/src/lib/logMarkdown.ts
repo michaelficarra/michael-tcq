@@ -154,7 +154,7 @@ function serialiseLog(meeting: MeetingState, log: readonly LogEntry[]): string {
             ? userName(users, entry.startChairId)
             : `${userName(users, entry.startChairId)} / ${userName(users, entry.endChairId)}`;
         const requester = entry.requesterId ? `, requested by ${userName(users, entry.requesterId)}` : '';
-        const voters = `${entry.totalVoters} voter${entry.totalVoters !== 1 ? 's' : ''}`;
+        const voters = `${entry.totalVoters} voted`;
         const choices = entry.multiSelect === undefined ? '' : `, ${choicesAllowed(entry.multiSelect)}`;
         lines.push(`${topic} (${formatDuration(entry.duration, 'short')}, ${voters}${choices}) — ${chair}${requester}`);
 

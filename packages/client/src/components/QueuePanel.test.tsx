@@ -2679,7 +2679,7 @@ describe('QueuePanel', () => {
         }
         expect(emit).not.toHaveBeenCalled();
         expect(writeText).not.toHaveBeenCalled();
-        expect(screen.queryByLabelText(/Paste queue items/)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Queue entries/)).not.toBeInTheDocument();
 
         act(() => {
           vi.advanceTimersByTime(2000);
@@ -2745,7 +2745,7 @@ describe('QueuePanel limits', () => {
   function restore(text: string) {
     fireEvent.click(screen.getByText('Queue: open'));
     fireEvent.click(screen.getByText('Restore queue'));
-    fireEvent.change(screen.getByRole('textbox', { name: /Paste queue items/ }), { target: { value: text } });
+    fireEvent.change(screen.getByRole('textbox', { name: /Queue entries/ }), { target: { value: text } });
     fireEvent.click(screen.getByRole('button', { name: 'Restore queue' }));
   }
 
@@ -2770,10 +2770,10 @@ describe('QueuePanel limits', () => {
         { type: 'question', topic: 'Mine' },
       ],
     });
-    expect(screen.getByLabelText(/Paste queue items/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Queue entries/)).toBeInTheDocument();
 
     act(() => answers[0](null, { ok: true }));
-    expect(screen.queryByLabelText(/Paste queue items/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Queue entries/)).not.toBeInTheDocument();
   });
 
   it('brings back a paste left open as the meeting concluded, with its text, once a new item is current', () => {
@@ -2781,7 +2781,7 @@ describe('QueuePanel limits', () => {
     const { rerender } = renderQueue(chairMeeting(), chairUser, socket);
     fireEvent.click(screen.getByText('Queue: open'));
     fireEvent.click(screen.getByText('Restore queue'));
-    fireEvent.change(screen.getByRole('textbox', { name: /Paste queue items/ }), {
+    fireEvent.change(screen.getByRole('textbox', { name: /Queue entries/ }), {
       target: { value: 'New Topic: Kept' },
     });
 
@@ -2796,7 +2796,7 @@ describe('QueuePanel limits', () => {
         socket,
       ),
     );
-    expect(screen.getByRole('textbox', { name: /Paste queue items/ })).toHaveValue('New Topic: Kept');
+    expect(screen.getByRole('textbox', { name: /Queue entries/ })).toHaveValue('New Topic: Kept');
   });
 
   it('keeps the paste and shows why when the server refuses it', () => {
@@ -2810,7 +2810,7 @@ describe('QueuePanel limits', () => {
     restore('New Topic: First (bob)');
 
     expect(screen.getByRole('alert')).toHaveTextContent('This meeting has reached its size limit.');
-    expect(screen.getByLabelText(/Paste queue items/)).toHaveValue('New Topic: First (bob)');
+    expect(screen.getByLabelText(/Queue entries/)).toHaveValue('New Topic: First (bob)');
   });
 
   it('restores only as many entries as the queue has room for, saying so', () => {
@@ -2974,7 +2974,7 @@ describe('QueuePanel EOM entries', () => {
     fireEvent.click(add);
     expect(emit).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByLabelText(/Paste queue items/), { target: { value: 'New Topic: Agreed' } });
+    fireEvent.change(screen.getByLabelText(/Queue entries/), { target: { value: 'New Topic: Agreed' } });
     expectAvailable(add);
   });
 
@@ -2984,7 +2984,7 @@ describe('QueuePanel EOM entries', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue' }));
-    fireEvent.change(screen.getByLabelText(/Paste queue items/), {
+    fireEvent.change(screen.getByLabelText(/Queue entries/), {
       target: {
         value: [
           'New Topic: +1 for Stage 1 (EOM) (bob)',
@@ -3401,11 +3401,11 @@ describe('QueuePanel chair dock', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue' }));
 
     expect(screen.queryByRole('menu', { name: 'Queue' })).not.toBeInTheDocument();
-    const textarea = screen.getByLabelText(/Paste queue items/);
+    const textarea = screen.getByLabelText(/Queue entries/);
     expect(textarea).toHaveFocus();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByLabelText(/Paste queue items/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Queue entries/)).not.toBeInTheDocument();
   });
 
   it('disables Copy queue while the queue is empty, saying why', () => {

@@ -234,7 +234,7 @@ export function createAuthRoutes(): Router {
         res,
         loginStartLimiter,
         req.ip ?? 'unknown',
-        (retryIn) => `Too many login attempts. Try again in ${retryIn}.`,
+        (retryIn) => `Too many attempts to sign in. Try again in ${retryIn}.`,
         { plainText: true, logFields: { ip: req.ip, provider: provider.id } },
       )
     ) {

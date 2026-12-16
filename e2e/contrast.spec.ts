@@ -643,7 +643,7 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
       await page.mouse.move(0, 0);
       await expectVisible(options.first(), 'outline');
       await expect(options.last()).toHaveCSS('outline-style', 'none');
-      await activePoll(page).getByRole('button', { name: 'Stop poll' }).click();
+      await activePoll(page).getByRole('button', { name: 'Close poll' }).click();
       const results = page.getByRole('list', { name: 'Poll results' }).getByRole('listitem');
       await expectVisible(results.filter({ hasText: '(your choice)' }), 'outline');
       await expect(results.last()).toHaveCSS('outline-style', 'none');
@@ -685,7 +685,7 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
       await nextSpeaker.click();
       await startDefaultPoll(page);
       await activePoll(page)
-        .getByRole('button', { name: /Stop poll/ })
+        .getByRole('button', { name: /Close poll/ })
         .click();
       // A finished item, a current one, and one beyond the session's capacity.
       await advanceAgenda(page, 'A conclusion');

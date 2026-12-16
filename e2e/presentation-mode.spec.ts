@@ -171,7 +171,7 @@ test.describe('Presentation Mode', () => {
       ...Array.from({ length: 11 }, (_, i) => `New Topic: Topic ${i + 2}`),
     ];
     await chooseFromQueueMenu(page, 'Restore queue');
-    await page.getByLabel(/Paste queue items/).fill(entries.join('\n'));
+    await page.getByLabel(/Queue entries/).fill(entries.join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     const queue = page.getByRole('list', { name: 'Queued speakers' });
     await expect(queue.getByRole('listitem')).toHaveCount(entries.length);

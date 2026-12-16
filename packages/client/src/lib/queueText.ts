@@ -8,6 +8,12 @@
 import type { MeetingState, QueueEntryType, QueueRestorePayload, SavedQueueEntry } from '@tcq/shared';
 import { isEomMarker, MAX_QUEUE_TOPIC_LENGTH, normaliseGithubUsername, queueEntryAsText } from '@tcq/shared';
 
+/** What labels a field for a queue as text. */
+export const QUEUE_TEXT_LABEL = 'Queue entries, 1 per line';
+
+/** How to write one, for the hint below the field. */
+export const QUEUE_TEXT_HINT = 'Write each as “Type: topic (author)”. An entry without an author is yours.';
+
 /** An example of the format, for an empty field to show. */
 export const QUEUE_TEXT_EXAMPLE =
   'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker';

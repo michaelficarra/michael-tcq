@@ -75,7 +75,7 @@ test('draws every field as a well, darker than what it is in', async ({ page }) 
   await page.keyboard.press('Escape');
 
   // A link to copy, which can't be typed in.
-  await expectWells(await openFromMenu(page, 'Share', 'Invite people'), 1);
+  await expectWells(await openFromMenu(page, 'Share', 'Invite participants'), 1);
   await page.keyboard.press('Escape');
 
   // The theme, and the saved topics that everybody starts with, each with its type.
@@ -141,5 +141,5 @@ test('draws what deletes and what ends something in one red, and what dialogs sa
 
   await goToQueueTab(page);
   await startDefaultPoll(page);
-  expect(await fill(activePoll(page).getByRole('button', { name: 'Stop poll' }))).toBe(red);
+  expect(await fill(activePoll(page).getByRole('button', { name: 'Close poll' }))).toBe(red);
 });

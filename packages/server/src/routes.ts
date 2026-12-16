@@ -26,7 +26,7 @@ import {
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
 import { canonicaliseMeetingId } from './meetingId.js';
-import { TOO_MANY_PEOPLE_MESSAGE, type MeetingManager } from './meetings.js';
+import { TOO_MANY_PARTICIPANTS_MESSAGE, type MeetingManager } from './meetings.js';
 import { isMockAuthEnabled } from './mockAuth.js';
 import { providerById } from './auth/registry.js';
 import { resolveSelections } from './resolveUser.js';
@@ -150,7 +150,7 @@ export function createMeetingRoutes(
     const error =
       importLimitError(entries) ??
       meetingManager.capacityError(meetingId, { agendaEntries: entries.length }) ??
-      (namesTooManyPresenters(entries) ? TOO_MANY_PEOPLE_MESSAGE : null);
+      (namesTooManyPresenters(entries) ? TOO_MANY_PARTICIPANTS_MESSAGE : null);
     if (error) {
       res.status(422).json({ error });
       return false;

@@ -32,7 +32,7 @@ function renderNav(ui: ReactElement) {
 }
 
 beforeEach(() => {
-  // Default: real OAuth mode (shows Log out link)
+  // Default: real OAuth mode (shows Sign out link)
   mockUseAuth.mockReturnValue({
     user: {
       provider: 'github',
@@ -75,12 +75,12 @@ describe('NavBar', () => {
     expect(onTabChange).toHaveBeenCalledWith('agenda');
   });
 
-  it('exposes a Log out link via the hamburger menu in OAuth mode', () => {
+  it('exposes a Sign out link via the hamburger menu in OAuth mode', () => {
     renderNav(<NavBar activeTab="queue" onTabChange={() => {}} />);
-    // The Log out link lives behind a hamburger dropdown; open it first.
+    // The Sign out link lives behind a hamburger dropdown; open it first.
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
-    const logOut = screen.getByRole('menuitem', { name: 'Log out' });
-    expect(logOut).toHaveAttribute('href', '/auth/logout');
+    const signOut = screen.getByRole('menuitem', { name: 'Sign out' });
+    expect(signOut).toHaveAttribute('href', '/auth/logout');
   });
 
   it('renders the username button and hamburger menu in mock auth mode', () => {
@@ -100,9 +100,9 @@ describe('NavBar', () => {
     renderNav(<NavBar activeTab="queue" onTabChange={() => {}} />);
     // UserBadge displays user.name, not ghUsername
     expect(screen.getByText('Test User')).toBeInTheDocument();
-    // The hamburger is rendered alongside the user-switcher button; Log out appears once it's clicked.
+    // The hamburger is rendered alongside the user-switcher button; Sign out appears once it's clicked.
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
-    expect(screen.getByRole('menuitem', { name: 'Log out' })).toHaveAttribute('href', '/auth/logout');
+    expect(screen.getByRole('menuitem', { name: 'Sign out' })).toHaveAttribute('href', '/auth/logout');
   });
 
   it('has an accessible navigation landmark', () => {

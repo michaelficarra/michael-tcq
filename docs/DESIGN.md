@@ -41,8 +41,20 @@ A dialog has 1 button to leave it by:
 
 ## Wording
 
-- A control is capitalised like a sentence: “Create poll”, not “Create Poll”. The kinds of queue entry are names, and keep their capitals: “New Topic”.
+- A control is capitalised like a sentence: “Create poll”, not “Create Poll”. The types of queue entry are names, and keep their capitals: “New Topic”.
 - What stands alone is created, such as a meeting or a poll, and what goes in a list is added, such as an agenda item. 1 verb goes all the way through: “Add item” opens “Add agenda item”, which ends in **Add** and its hint, “Enter to add”.
+- Each thing has 1 name, so that nobody wonders whether 2 names are for 2 things:
+
+  | Say                  | For                                                               | Not                      |
+  | -------------------- | ----------------------------------------------------------------- | ------------------------ |
+  | **entry**            | what is in the queue                                              | queue item               |
+  | **type**             | New Topic, Reply, Clarifying Question, or Point of Order          | priority, kind           |
+  | **close**            | ending a poll                                                     | stop, end                |
+  | **participant**      | anybody in a meeting; each of their open tabs is a **connection** | person, people, attendee |
+  | **voted**            | how many participants took part in a poll, as in “5 voted”        | voters                   |
+  | **sign in**, **out** | connecting TCQ to an account, or not                              | log in, log out          |
+  | **Cancel**           | leaving something as it was                                       | Keep, No                 |
+
 - Text speaks to whoever reads it: “You can only raise…”, not “Participants can only raise…”.
 
 ## Checking a change

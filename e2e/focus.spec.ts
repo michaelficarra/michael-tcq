@@ -57,7 +57,7 @@ test.describe('When somebody else takes away the control that has the focus', ()
 
   test('a poll that stops, open or hidden, passes the focus on to the rest of the page', async ({ page }) => {
     await startDefaultPoll(page);
-    const stop = () => activePoll(page).getByRole('button', { name: 'Stop poll' }).click();
+    const stop = () => activePoll(page).getByRole('button', { name: 'Close poll' }).click();
     await takeAway(activePoll(participant).getByRole('button', { name: /^Support:/ }), stop);
     // While the poll shows how it ended, it keeps the focus, and then gives it
     // back to wherever it came from.
@@ -259,7 +259,7 @@ test.describe('When somebody else moves the rows around what has the focus', () 
   test('a menu stays open as the tab scrolls to keep its place', async ({ page }) => {
     await chooseFromQueueMenu(page, 'Restore queue');
     const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
-    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByLabel(/Queue entries/).fill(topics.join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     await expect(queued(participant)).toHaveCount(24);
     await addMine();

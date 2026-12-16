@@ -21,7 +21,7 @@ test.describe('Multi-tab auth sync (same browser context)', () => {
     await waitForHomePage(tabB);
 
     await tabA.getByRole('button', { name: 'Open menu' }).click();
-    await tabA.getByRole('menuitem', { name: 'Log out' }).click();
+    await tabA.getByRole('menuitem', { name: 'Sign out' }).click();
     await expect(tabA.getByText('Welcome to TCQ')).toBeVisible();
 
     // Nobody touches tab B, which hears of it from tab A.

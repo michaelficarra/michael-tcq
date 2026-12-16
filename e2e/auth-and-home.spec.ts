@@ -29,7 +29,7 @@ test.describe('Authentication / Login', () => {
   });
 
   test('unauthenticated users see the login page', async ({ page }) => {
-    // Log out first to clear mock auth
+    // Sign out first to clear mock auth
     await page.goto('/auth/logout');
     await page.waitForURL('/');
     await expect(page.getByText('Welcome to TCQ')).toBeVisible();
@@ -58,7 +58,7 @@ test.describe('Authentication / Login', () => {
   });
 
   test('logging in from a meeting deep-link returns to that meeting', async ({ page }) => {
-    // Create a meeting while logged in so we have a real id, then log out
+    // Create a meeting while logged in so we have a real id, then sign out
     // and deep-link back to it — the LoginPage should preserve the URL so
     // clicking the dev-mode login button returns us to the same meeting page
     // instead of the home page.
@@ -910,11 +910,11 @@ test.describe('Admin chair-list bypass and diagnostics', () => {
 test('Escape, a click outside, and the menu button again each dismiss the menu', async ({ page }) => {
   await waitForHomePage(page);
   const trigger = page.getByRole('button', { name: 'Open menu' });
-  const logOut = page.getByRole('menuitem', { name: 'Log out' });
+  const signOut = page.getByRole('menuitem', { name: 'Sign out' });
   for (const dismiss of [() => page.keyboard.press('Escape'), () => page.mouse.click(8, 300), () => trigger.click()]) {
     await trigger.click();
-    await expect(logOut).toBeVisible();
+    await expect(signOut).toBeVisible();
     await dismiss();
-    await expect(logOut).toHaveCount(0);
+    await expect(signOut).toHaveCount(0);
   }
 });

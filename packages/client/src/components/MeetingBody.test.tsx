@@ -306,7 +306,7 @@ describe('MeetingBody footer', () => {
     fireEvent.click(within(chairDock()).getByRole('button', { name: 'Queue: open' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue' }));
     expect(openTab()).toHaveAccessibleName('Queue');
-    expect(screen.getByLabelText(/Paste queue items/)).toHaveFocus();
+    expect(screen.getByLabelText(/Queue entries/)).toHaveFocus();
   });
 });
 
@@ -509,7 +509,7 @@ describe('MeetingBody leaving a tab with something typed in it', () => {
     renderTabs(makeMeeting());
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Second' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Add saved queue…' }));
-    const field = () => screen.getByRole('textbox', { name: 'Queue entries, one per line' });
+    const field = () => screen.getByRole('textbox', { name: 'Queue entries, 1 per line' });
     fireEvent.change(field(), { target: { value: 'Reply: Half a tho' } });
 
     // As by going back, since the tabs themselves are out of reach.
@@ -870,7 +870,7 @@ describe('MeetingBody poll once it has closed', () => {
     const { rerender } = render(scene(makeMeeting({ poll }), chair));
     const topicButton = within(entryButtons()).getByRole('button', { name: 'New Topic' });
     topicButton.focus();
-    screen.getByRole('button', { name: 'Stop poll' }).focus();
+    screen.getByRole('button', { name: 'Close poll' }).focus();
 
     rerender(scene(makeMeeting(), { ...chair, closedPoll: poll }));
     expect(within(result()!).getByRole('heading', { name: 'Poll' })).toHaveFocus();
@@ -885,10 +885,10 @@ describe('MeetingBody poll once it has closed', () => {
     vi.useFakeTimers();
     const { rerender } = render(scene(makeMeeting({ poll }), chair));
     within(entryButtons()).getByRole('button', { name: 'New Topic' }).focus();
-    const stop = screen.getByRole('button', { name: 'Stop poll' });
-    stop.focus();
+    const close = screen.getByRole('button', { name: 'Close poll' });
+    close.focus();
     // As by clicking on an empty part of the page.
-    stop.blur();
+    close.blur();
     rerender(scene(makeMeeting(), { ...chair, closedPoll: poll }));
     wait(UNDO_TOAST_MS);
     expect(result()).not.toBeInTheDocument();
@@ -915,7 +915,7 @@ describe('MeetingBody poll once it has closed', () => {
     expect(result()).not.toBeInTheDocument();
   });
 
-  // The link comes up in the place of Stop poll, and, for a participant, of the
+  // The link comes up in the place of Close poll, and, for a participant, of the
   // last option, as the others move up to make room for it.
   it('doesn’t take a press meant for what was there before for one on the Log’s link', () => {
     closeOpenPoll();
@@ -1695,7 +1695,7 @@ describe('MeetingBody poll setup', () => {
 
     rerender(scene(makeMeeting({ poll }), body));
     expectUnavailable(setup.getByRole('button', { name: 'Create poll' }));
-    expect(setup.getByText('Stop the running poll first')).toBeVisible();
+    expect(setup.getByText('Close the running poll first')).toBeVisible();
 
     rerender(scene(makeMeeting(), body));
     expectAvailable(setup.getByRole('button', { name: 'Create poll' }));

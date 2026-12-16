@@ -17,7 +17,7 @@ import { UserBadge } from './UserBadge.js';
 import { LazyPollSetup } from './LazyPollSetup.js';
 import { sectionHeading } from './ui/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
-import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
+import { CLOSE_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import type { Unavailable } from '../lib/unavailable.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
@@ -132,7 +132,7 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
               }
               // A meeting runs one poll at a time, so the server refuses to
               // approve a second.
-              submitDisabledReason={isChair && meeting.poll ? STOP_RUNNING_POLL_REASON : holdReason}
+              submitDisabledReason={isChair && meeting.poll ? CLOSE_RUNNING_POLL_REASON : holdReason}
               // Route the submit through the guard so a double-click (or a
               // click during another user's change) can't approve twice
               // or approve a revision the chair hasn't seen.

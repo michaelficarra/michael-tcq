@@ -133,7 +133,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                     Remove
                   </ActionButton>
                   <ActionButton look="text" onClick={() => setConfirming(null)}>
-                    Keep
+                    Cancel
                   </ActionButton>
                 </>
               ) : (

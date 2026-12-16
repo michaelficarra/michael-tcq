@@ -1,5 +1,5 @@
 /**
- * The "Invite people" dialog, opened from Share in the hamburger menu. It
+ * The "Invite participants" dialog, opened from Share in the hamburger menu. It
  * offers the meeting's link with a Copy link button, the meeting ID in large
  * type for anyone joining by hand, and a QR code for people in the room.
  */
@@ -42,11 +42,12 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
   const link = meetingUrl(meetingId);
 
   return (
-    <Dialog open={open} onClose={onClose} label="Invite people" size="2xl">
+    <Dialog open={open} onClose={onClose} label="Invite participants" size="2xl">
       <DialogHeader
         title={
           <>
-            Invite people <span className="text-sm font-normal text-stone-500 dark:text-stone-400">to {title}</span>
+            Invite participants{' '}
+            <span className="text-sm font-normal text-stone-500 dark:text-stone-400">to {title}</span>
           </>
         }
         onClose={onClose}

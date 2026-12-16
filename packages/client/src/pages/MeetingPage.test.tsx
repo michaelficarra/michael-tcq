@@ -1119,13 +1119,13 @@ describe('MeetingPage at an ID in another letter case', () => {
 });
 
 describe('MeetingPage sharing', () => {
-  it('opens the Invite people dialog from Share in the menu', () => {
+  it('opens the Invite participants dialog from Share in the menu', () => {
     mockMeetingState.meeting = makeMeeting({ title: 'TC39 plenary' });
     renderMeetingPage();
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
 
-    expect(screen.getByRole('dialog', { name: 'Invite people' })).toHaveAttribute('open');
+    expect(screen.getByRole('dialog', { name: 'Invite participants' })).toHaveAttribute('open');
     expect(screen.getByLabelText('Meeting link')).toHaveValue(`${window.location.origin}/meeting/test-meeting`);
   });
 
@@ -1172,11 +1172,11 @@ describe('MeetingPage on a phone', () => {
     expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('opens the Invite people dialog from Share under More', () => {
+  it('opens the Invite participants dialog from Share under More', () => {
     renderMeetingPage();
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
-    expect(screen.getByRole('dialog', { name: 'Invite people' })).toHaveAttribute('open');
+    expect(screen.getByRole('dialog', { name: 'Invite participants' })).toHaveAttribute('open');
   });
 
   it('opens Help from More, and marks More while it is open', () => {

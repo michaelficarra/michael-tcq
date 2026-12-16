@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// share-dialog.png — the "Invite people" dialog, opened from Share in the
+// share-dialog.png — the "Invite participants" dialog, opened from Share in the
 // hamburger menu: the meeting link with Copy link, the QR code, and the
 // meeting ID in large type, with the meeting's title in the heading.
 //
@@ -26,7 +26,7 @@ try {
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
     await page.getByRole('button', { name: 'Open menu' }).click();
     await page.getByRole('menuitem', { name: 'Share' }).click();
-    await page.getByRole('dialog', { name: 'Invite people' }).waitFor();
+    await page.getByRole('dialog', { name: 'Invite participants' }).waitFor();
   });
 } finally {
   chair.close();

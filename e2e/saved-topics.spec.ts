@@ -131,7 +131,7 @@ test.describe('Saved topics', () => {
     await dialog.getByRole('button', { name: 'Add saved topic' }).click();
     const added = rows.nth(1);
     await expect(added.getByRole('textbox')).toBeFocused();
-    await added.getByLabel('Saved topic priority').click();
+    await added.getByLabel('Saved topic type').click();
     await expect(added.getByRole('textbox')).not.toBeFocused();
     await expect(rows).toHaveCount(2);
 
@@ -166,7 +166,7 @@ test.describe('Saved topics', () => {
     const dialog = page.getByRole('dialog', { name: 'Preferences' });
     const firstRow = dialog.getByRole('list', { name: 'Saved topics' }).getByRole('listitem').nth(0);
     // The priority <select> exposes types by value ('topic', 'reply', …).
-    await firstRow.getByLabel('Saved topic priority').selectOption('reply');
+    await firstRow.getByLabel('Saved topic type').selectOption('reply');
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
 

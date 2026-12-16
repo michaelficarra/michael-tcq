@@ -9,16 +9,16 @@ export function pollResultsAsText(poll: ActivePoll): string {
 }
 
 /**
- * How many options each person can choose in a poll, in the words that the poll
- * and the log both give beside the number of voters. In the log, they explain
- * counts that add up to more than that number.
+ * How many options each participant can choose in a poll, in the words that the poll
+ * and the log both give beside how many voted. In the log, they explain
+ * counts that add up to more than that.
  */
 export function choicesAllowed(multiSelect: boolean): string {
   return multiSelect ? 'choose any that apply' : 'choose 1';
 }
 
 /** Why a chair can't start or approve a poll while one is running. */
-export const STOP_RUNNING_POLL_REASON = 'Stop the running poll first';
+export const CLOSE_RUNNING_POLL_REASON = 'Close the running poll first';
 
 /** Why nobody can vote for a moment after a poll opens (see `MeetingBody`). */
 export const POLL_JUST_OPENED = 'The poll just opened. You can vote in a moment.';
