@@ -239,6 +239,46 @@ test.describe('reading along while others make changes', () => {
     }
   });
 
+  test('the Agenda tab stays where it is as its list of sessions comes and goes with the width of the window, and as the prologue then grows', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createMeeting(page);
+    await importAgenda(page, [
+      { type: 'session', name: 'Morning', capacity: 600 },
+      ...importedItems(20),
+      { type: 'session', name: 'Afternoon', capacity: 600 },
+      ...importedItems(20, 20),
+    ]);
+    await goToAgendaTab(page);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToAgendaTab(second.page);
+      const list = second.page.getByRole('navigation', { name: 'Contents' });
+      await expect(list).toBeVisible();
+      const item = second.page.getByRole('listitem').filter({ has: second.page.getByText('Item 15', { exact: true }) });
+      const prologue = page.getByRole('textbox', { name: /agenda prologue/i });
+      for (const [width, lists, openEditor, lines] of [
+        [900, 0, () => page.getByRole('button', { name: 'Add an agenda prologue' }).click(), 5],
+        [1280, 1, () => chooseMenuAction(page, 'Prologue actions', 'Edit'), 10],
+      ] as const) {
+        await readFrom(item);
+        const place = await placeOf(item);
+        await second.page.setViewportSize({ width, height: 720 });
+        await expect(list).toHaveCount(lists);
+        await expectStillAt(item, place);
+
+        await openEditor();
+        await prologue.fill(Array.from({ length: lines }, (_, i) => `Line ${i + 1}`).join('\n\n'));
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(second.page.getByText(`Line ${lines}`, { exact: true })).toBeAttached();
+        await expectStillAt(item, place);
+      }
+    } finally {
+      await second.context.close();
+    }
+  });
+
   test('the Queue tab stays where it is as a chair turns an entry in view into a Clarifying Question', async ({
     browser,
     page,
