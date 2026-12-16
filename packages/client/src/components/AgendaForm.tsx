@@ -6,7 +6,7 @@
  *
  * Fields: name (required), presenter(s) — chip input backed by the
  * user-selector autocomplete, zero or more (optional), estimated duration
- * in minutes (optional). Enter saves and Escape cancels.
+ * in minutes (optional). Enter submits and Escape cancels.
  */
 
 import { useState } from 'react';
@@ -113,10 +113,10 @@ export function AgendaForm({ afterId, below, onCancel, onSubmit }: AgendaFormPro
 
   return (
     <EditorForm
-      title="New agenda item"
+      title="Add agenda item"
       note={below !== undefined ? `Below “${below}”` : undefined}
-      label="New agenda item"
-      submitLabel="Create"
+      label="Add agenda item"
+      submitLabel="Add"
       error={error}
       grownBy={fields.presenters}
       onSubmit={handleSubmit}

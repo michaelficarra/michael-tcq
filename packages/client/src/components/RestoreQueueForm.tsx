@@ -65,7 +65,7 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
           }
           look="primary"
         >
-          Add to queue
+          Restore queue
         </ActionButton>
         <ActionButton onClick={onClose} look="text">
           Cancel

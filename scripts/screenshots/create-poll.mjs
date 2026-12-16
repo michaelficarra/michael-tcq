@@ -5,7 +5,7 @@
 //
 // Captures the full viewport (no clip), with the dialog floating over
 // the dimmed queue. Height ~900 fits all the default option rows plus
-// the topic input and the Start poll footer.
+// the topic input and the footer with Create poll.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';

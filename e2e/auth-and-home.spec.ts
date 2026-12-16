@@ -257,21 +257,21 @@ function joinField(page: Page) {
   return page.getByRole('textbox', { name: 'Meeting link or ID' });
 }
 
-/** The home page's button that opens the New meeting popover. */
+/** The home page's button that opens the Create meeting popover, whose own button has the same name. */
 function newMeetingButton(page: Page) {
-  return page.getByRole('button', { name: 'New meeting' });
+  return page.locator('button[aria-haspopup="dialog"]', { hasText: 'Create meeting' });
 }
 
 test.describe('Home Page', () => {
-  test('joins or starts a meeting from one row', async ({ page }) => {
+  test('joins or creates a meeting from one row', async ({ page }) => {
     await waitForHomePage(page);
     const join = page.getByRole('button', { name: 'Join' });
     await expect(join).toBeVisible();
     await expect(newMeetingButton(page)).toBeVisible();
-    // The title is asked for only once New meeting is pressed.
+    // The title is asked for only once Create meeting is pressed.
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    // The field, Join, and New meeting share one row.
+    // The field, Join, and Create meeting share one row.
     const [field, joinBox, newBox] = await Promise.all(
       [joinField(page), join, newMeetingButton(page)].map((locator) => locator.boundingBox()),
     );
@@ -282,7 +282,7 @@ test.describe('Home Page', () => {
     expect(newBox!.x).toBeGreaterThan(joinBox!.x);
   });
 
-  test('on a phone, New meeting moves below the field without widening the page', async ({ page }) => {
+  test('on a phone, Create meeting moves below the field without widening the page', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await waitForHomePage(page);
     const join = page.getByRole('button', { name: 'Join' });
@@ -336,7 +336,7 @@ test.describe('Home Page', () => {
     await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
   });
 
-  test.describe('New meeting popover', () => {
+  test.describe('Create meeting popover', () => {
     test('opens with its title field focused', async ({ page }) => {
       await waitForHomePage(page);
       const popover = await openNewMeeting(page);
@@ -362,7 +362,7 @@ test.describe('Home Page', () => {
       await expect(page.getByRole('navigation').getByText('E2E plenary')).toBeVisible();
     });
 
-    test('Esc closes it and returns focus to New meeting', async ({ page }) => {
+    test('Esc closes it and returns focus to Create meeting', async ({ page }) => {
       await waitForHomePage(page);
       const popover = await openNewMeeting(page);
       await page.keyboard.press('Escape');
@@ -371,7 +371,7 @@ test.describe('Home Page', () => {
       await expect(newMeetingButton(page)).toHaveAttribute('aria-expanded', 'false');
     });
 
-    test('Cancel closes it and returns focus to New meeting', async ({ page }) => {
+    test('Cancel closes it and returns focus to Create meeting', async ({ page }) => {
       await waitForHomePage(page);
       const popover = await openNewMeeting(page);
       await popover.getByRole('button', { name: 'Cancel' }).click();
@@ -386,7 +386,7 @@ test.describe('Home Page', () => {
       await expect(popover).toHaveCount(0);
     });
 
-    test('pressing New meeting again closes it rather than reopening it', async ({ page }) => {
+    test('pressing Create meeting again closes it rather than reopening it', async ({ page }) => {
       await waitForHomePage(page);
       const popover = await openNewMeeting(page);
       await newMeetingButton(page).click();

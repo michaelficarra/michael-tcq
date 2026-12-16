@@ -128,7 +128,7 @@ const shortEditors: Editor[] = [
     name: 'a new agenda item',
     tab: 'agenda',
     opener: 'Add item',
-    title: 'New agenda item',
+    title: 'Add agenda item',
     field: 'Agenda item name',
     startsWith: '',
     sends: ['agenda:add', { name: TYPED }],
@@ -138,7 +138,7 @@ const shortEditors: Editor[] = [
     tab: 'agenda',
     opener: 'Actions for A current item',
     action: 'Add item below',
-    title: 'New agenda item',
+    title: 'Add agenda item',
     note: 'Below “A current item”',
     field: 'Agenda item name',
     startsWith: '',
@@ -379,7 +379,7 @@ describe('the sheet, on phones, for editors other than a topic’s', () => {
     const [editor] = shortEditors;
     const { answers, show } = await openEditor(editor);
     typeIn(editor);
-    fireEvent.click(inSheet('Create'));
+    fireEvent.click(inSheet('Add'));
     show(MEETING, 'queue');
     act(() => answers[0](null, { ok: false, error: 'The agenda is full' }));
     const toasts = () => screen.queryAllByText('The agenda is full').filter((text) => !text.closest('dialog'));
@@ -398,14 +398,14 @@ describe('the sheet, on phones, for editors other than a topic’s', () => {
     const [editor] = shortEditors;
     const { emit, answers } = await openEditor(editor);
     typeIn(editor);
-    const create = inSheet('Create');
-    tap(create);
+    const add = inSheet('Add');
+    tap(add);
     act(() => answers[0](null, { ok: true }));
     expectClosed();
     // Still on the page, as the sheet slides away.
-    expect(create).toBeInTheDocument();
-    tap(create);
-    fireEvent.click(create);
+    expect(add).toBeInTheDocument();
+    tap(add);
+    fireEvent.click(add);
     expect(emit).toHaveBeenCalledOnce();
   });
 

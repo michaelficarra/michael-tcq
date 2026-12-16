@@ -42,6 +42,7 @@ A dialog has 1 button to leave it by:
 ## Wording
 
 - A control is capitalised like a sentence: “Create poll”, not “Create Poll”. The kinds of queue entry are names, and keep their capitals: “New Topic”.
+- What stands alone is created, such as a meeting or a poll, and what goes in a list is added, such as an agenda item. 1 verb goes all the way through: “Add item” opens “Add agenda item”, which ends in **Add** and its hint, “Enter to add”.
 - Text speaks to whoever reads it: “You can only raise…”, not “Participants can only raise…”.
 
 ## Checking a change

@@ -119,7 +119,7 @@ test.describe('Premium users admin panel', () => {
     const presentersInput = page.getByLabel('Presenters');
     await presentersInput.fill(otherUser);
     await presentersInput.press('Enter');
-    await page.getByRole('button', { name: 'Create' }).click();
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(agendaPanel.getByText('Premium broadcast probe')).toBeVisible();
 
     // Second context: open the same meeting in a separate browser

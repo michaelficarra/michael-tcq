@@ -112,7 +112,7 @@ describe('PollSetup', () => {
 
       fireEvent.click(screen.getByText('+ Add option'));
       fireEvent.change(screen.getAllByLabelText('Option label').at(-1)!, { target: { value: 'Custom' } });
-      fireEvent.click(screen.getByText('Start poll'));
+      fireEvent.click(screen.getByRole('button', { name: 'Create poll' }));
 
       // An option with no emoji would be dropped from the payload, and its
       // button would show a placeholder rather than the submitted emoji.
@@ -191,7 +191,7 @@ describe('PollSetup', () => {
     renderSetup(mockSocket, () => {}, onStarted);
 
     // Click start with the default options
-    fireEvent.click(screen.getByText('Start poll'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create poll' }));
 
     expect(emit).toHaveBeenCalledWith('poll:start', {
       multiSelect: true,
@@ -224,7 +224,7 @@ describe('PollSetup', () => {
       },
     );
     const buttons = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(buttons.slice(-3)).toEqual(['Dismiss request', 'Cancel', 'Approve & start poll']);
+    expect(buttons.slice(-3)).toEqual(['Dismiss request', 'Cancel', 'Approve and create poll']);
   });
 
   it('can’t start a poll with fewer than 2 labelled options, and says so', () => {
@@ -237,11 +237,11 @@ describe('PollSetup', () => {
       if (!btn) break;
       fireEvent.click(btn);
     }
-    expectAvailable(screen.getByText('Start poll'));
+    expectAvailable(screen.getByRole('button', { name: 'Create poll' }));
 
     fireEvent.change(screen.getAllByLabelText('Option label')[0], { target: { value: '' } });
 
-    const start = screen.getByText('Start poll');
+    const start = screen.getByRole('button', { name: 'Create poll' });
     expectUnavailable(start, 'Give at least 2 options a label');
     fireEvent.click(start);
     expectExplained('Give at least 2 options a label');
@@ -257,7 +257,7 @@ describe('PollSetup', () => {
     // Enter a topic
     fireEvent.change(screen.getByLabelText('Poll topic'), { target: { value: 'Should we advance?' } });
 
-    fireEvent.click(screen.getByText('Start poll'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create poll' }));
 
     expect(emit).toHaveBeenCalledWith(
       'poll:start',
@@ -276,7 +276,7 @@ describe('PollSetup', () => {
     // Uncheck the multi-select checkbox
     fireEvent.click(screen.getByLabelText(/allow selecting multiple/i));
 
-    fireEvent.click(screen.getByText('Start poll'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create poll' }));
 
     expect(emit).toHaveBeenCalledWith(
       'poll:start',
@@ -291,7 +291,7 @@ describe('PollSetup', () => {
     const mockSocket = answeringSocket(emit);
 
     renderSetup(mockSocket);
-    fireEvent.click(screen.getByText('Start poll'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create poll' }));
 
     const payload = emit.mock.calls.find((c: unknown[]) => c[0] === 'poll:start')?.[1];
     expect(payload.topic).toBeUndefined();
@@ -308,7 +308,7 @@ describe('PollSetup', () => {
 
       expect(screen.getByRole('heading', { name: 'Request poll' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Request poll' })).toBeInTheDocument();
-      expect(screen.queryByText('Start poll')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create poll' })).not.toBeInTheDocument();
     });
 
     it('emits poll:request (not poll:start) with the same payload shape', () => {
@@ -349,7 +349,7 @@ describe('PollSetup', () => {
       const labels = screen.getAllByLabelText('Option label') as HTMLInputElement[];
       expect(labels.map((l) => l.value)).toEqual(['Yes', 'No', 'Abstain']);
       expect(screen.getAllByLabelText('Choose emoji').map((b) => b.textContent)).toEqual(['👍', '👎', '🤷']);
-      expectAvailable(screen.getByRole('button', { name: 'Approve & start poll' }));
+      expectAvailable(screen.getByRole('button', { name: 'Approve and create poll' }));
     });
 
     it('emits poll:approveRequest with the request id and the (edited) configuration', () => {
@@ -363,7 +363,7 @@ describe('PollSetup', () => {
       // Chair tweaks the topic and drops the last option before approving.
       fireEvent.change(screen.getByLabelText('Poll topic'), { target: { value: 'Ship it today?' } });
       fireEvent.click(screen.getAllByLabelText('Remove option')[2]);
-      fireEvent.click(screen.getByRole('button', { name: 'Approve & start poll' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Approve and create poll' }));
 
       expect(emit).toHaveBeenCalledTimes(1);
       expect(emit).toHaveBeenCalledWith('poll:approveRequest', {
@@ -389,7 +389,7 @@ describe('PollSetup', () => {
           submitDisabledReason: 'Stop the running poll before approving another.',
         },
       );
-      const submit = screen.getByRole('button', { name: 'Approve & start poll' });
+      const submit = screen.getByRole('button', { name: 'Approve and create poll' });
       expectUnavailable(submit, 'Stop the running poll before approving another.');
       expect(screen.getByText('Stop the running poll before approving another.')).toBeInTheDocument();
     });
@@ -449,7 +449,7 @@ describe('PollSetup', () => {
           notice: { text: 'The requester has revised this request.', actionLabel: 'Load revision', onAction: () => {} },
         },
       );
-      const approve = screen.getByRole('button', { name: 'Approve & start poll' });
+      const approve = screen.getByRole('button', { name: 'Approve and create poll' });
       expectAvailable(approve);
       fireEvent.click(approve);
       expect(emit).toHaveBeenCalledWith(
@@ -467,7 +467,7 @@ describe('PollSetup', () => {
         initial: pendingRequest,
         beforeSubmit: () => false,
       });
-      fireEvent.click(screen.getByRole('button', { name: 'Approve & start poll' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Approve and create poll' }));
       expect(emit).not.toHaveBeenCalled();
       expect(onSubmitted).not.toHaveBeenCalled();
     });
@@ -475,8 +475,8 @@ describe('PollSetup', () => {
     it('ignores a rapid second submit (double-click)', () => {
       const emit = vi.fn();
       renderSetup(answeringSocket(emit));
-      fireEvent.click(screen.getByText('Start poll'));
-      fireEvent.click(screen.getByText('Start poll'));
+      fireEvent.click(screen.getByRole('button', { name: 'Create poll' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Create poll' }));
       expect(emit).toHaveBeenCalledTimes(1);
     });
 

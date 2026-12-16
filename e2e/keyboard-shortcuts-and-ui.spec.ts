@@ -476,7 +476,7 @@ test.describe('Error Handling', () => {
 
     await page.getByRole('navigation').getByRole('link', { name: 'TCQ' }).click();
     await page.waitForURL('/');
-    await expect(page.getByRole('button', { name: 'New meeting' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Create meeting' })).toBeVisible();
   });
 
   test('a refused form keeps what was typed, to correct and send again', async ({ page }) => {

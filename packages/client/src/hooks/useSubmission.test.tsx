@@ -85,7 +85,7 @@ describe('useSubmission', () => {
     const answers: Answer[] = [];
     function Form() {
       const { submit } = useSubmission();
-      return <button onClick={() => submit('session:add', { name: 'Lunch', capacity: 60 }, () => {})}>Create</button>;
+      return <button onClick={() => submit('session:add', { name: 'Lunch', capacity: 60 }, () => {})}>Add</button>;
     }
     const page = (form: ReactNode) => (
       <SocketContext value={answeringSocket(vi.fn(), (answer) => answers.push(answer))}>
@@ -93,7 +93,7 @@ describe('useSubmission', () => {
       </SocketContext>
     );
     const { rerender } = render(page(<Form />));
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     rerender(page(null));
     act(() => answers[0](null, { ok: false, error: 'No room' }));
     expect(screen.getByRole('alert')).toHaveTextContent('No room');

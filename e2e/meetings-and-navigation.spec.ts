@@ -29,10 +29,10 @@ import {
 } from './helpers.js';
 
 test.describe('Creating a Meeting', () => {
-  test('clicking "Start meeting" creates a meeting with a word-based ID and redirects to it', async ({ page }) => {
+  test('clicking "Create meeting" creates a meeting with a word-based ID and redirects to it', async ({ page }) => {
     await waitForHomePage(page);
     const popover = await openNewMeeting(page);
-    await popover.getByRole('button', { name: 'Start meeting' }).click();
+    await popover.getByRole('button', { name: 'Create meeting' }).click();
 
     await page.waitForURL(/\/meeting\//);
 
@@ -743,7 +743,7 @@ test.describe('Navigation', () => {
     // carries the #agenda hash.
     await waitForHomePage(page);
     const popover = await openNewMeeting(page);
-    await popover.getByRole('button', { name: 'Start meeting' }).click();
+    await popover.getByRole('button', { name: 'Create meeting' }).click();
     await page.waitForURL(/\/meeting\//);
     const meetingId = meetingIdOf(page);
     // Meeting IDs are `[a-z]+(-[a-z]+)+` and encodeURIComponent is a

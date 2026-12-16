@@ -4,8 +4,8 @@ import { ActionButton } from './ui/ActionButton.js';
 
 interface InlineFormActionsProps {
   /** What submitting the form does, as its button says. */
-  submitLabel: 'Create' | 'Save';
-  /** Whether Enter starts a new line in the form's field, so that saving takes another key with it. */
+  submitLabel: 'Add' | 'Save';
+  /** Whether Enter starts a new line in the form's field, so that submitting takes another key with it. */
   multiline?: boolean;
   /** Whether submitting sends nothing, and so needs no connection. */
   sendsNothing?: boolean;
@@ -29,7 +29,8 @@ export function InlineFormActions({
   onCancel,
 }: InlineFormActionsProps) {
   const inSheet = useFormsInSheet();
-  const disconnected = useDisconnectedReason('save this');
+  const verb = submitLabel === 'Add' ? 'add' : 'save';
+  const disconnected = useDisconnectedReason(`${verb} this`);
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-3 max-sm:gap-2">
       <ActionButton
@@ -51,7 +52,7 @@ export function InlineFormActions({
         </ActionButton>
       )}
       <span className="ml-auto text-xs text-body max-sm:hidden">
-        {multiline ? 'Ctrl/Cmd+Enter to save' : 'Enter to save · Esc to cancel'}
+        {multiline ? `Ctrl/Cmd+Enter to ${verb}` : `Enter to ${verb} · Esc to cancel`}
       </span>
     </div>
   );

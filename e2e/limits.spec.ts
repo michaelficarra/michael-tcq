@@ -36,7 +36,7 @@ test.describe('Rate limits', () => {
     }
 
     const popover = await openNewMeeting(page);
-    await popover.getByRole('button', { name: 'Start meeting' }).click();
+    await popover.getByRole('button', { name: 'Create meeting' }).click();
 
     await expect(page.getByRole('alert')).toContainText(
       'You can create at most 5 meetings a day. Try again in 24 hours.',
