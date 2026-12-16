@@ -11,7 +11,9 @@
  * the focus leaves, but only once the reader next scrolls down, as it would
  * otherwise move whatever the focus had gone to: a menu closes when its button
  * moves. A tab that was tapped holds focus too, but not the keyboard's, so it
- * doesn't keep the bar in sight.
+ * doesn't keep the bar in sight. Browsers take that for the keyboard's as soon
+ * as any key is pressed, such as a shortcut, but this doesn't bring back a bar
+ * that has gone, as it would move the buttons above the bar.
  *
  * Only a tab's own scroller counts, marked with `data-tab-scroller`, and not
  * a textarea or a list that scrolls within it. Scroll events don't bubble,
