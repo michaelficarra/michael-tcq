@@ -254,7 +254,7 @@ When the control that has the keyboard focus leaves the page, browsers leave the
 
 The observer is called after React has finished changing the page, and only if the focus is still nowhere does the hook do anything. So whatever knows better where the focus belongs moves it there itself, in a ref or layout effect: an editor that takes over from another (see **Submitting forms**), the switch for the agenda beside the queue, the poll's card and bar as they swap, and a row's ⋯ button once the editor that its Edit opened has closed (`hooks/useReturnFocus`).
 
-Moving a row of the agenda or the queue can also take the focus away, though nothing has gone for good. To move a row, React takes some out of the page and puts them back: that row, or those it moves past. This hides a menu open in one, without the `toggle` event that would tell `usePopover`, and a row that had the focus can't take it again. `components/KeepPlace`, which wraps both lists, runs just before and just after the change, so it shows the menu again, where it was, and gives the focus back.
+Moving a row of the agenda or the queue can also take the focus away, though nothing has gone for good. To move a row, React takes some out of the page and puts them back: that row, or those it moves past. This hides a menu open in one, without the `toggle` event that would tell `usePopover`, and a row that had the focus can't take it again. `components/KeepPlace`, which wraps both lists, and the agenda beside the queue, runs just before and just after the change, so it shows the menu again, where it was, and gives the focus back.
 
 ### Failures to render: `ErrorBoundary`
 
@@ -342,7 +342,7 @@ Meetings saved when a point of order was a type of queue entry are converted as 
 
 ### The agenda beside the queue
 
-In a wide window, the Queue tab can show an abbreviated agenda (`components/AgendaBeside`) beside the queue. The tabpanel is a row of 2 elements of its own height, each with its own scroller, so neither scrolls the other or the page.
+In a wide window, the Queue tab can show an abbreviated agenda (`components/AgendaBeside`) beside the queue. The tabpanel is a row of 2 elements of its own height, each with its own scroller, so neither scrolls the other or the page. Only the queue's is marked as the tab's scroller (`data-tab-scroller`), as the room for the poll's card goes by that, so the panel tells `KeepPlace` of its own.
 
 `hooks/useAgendaBeside`, called by `MeetingPage`, owns the panel's only state, a boolean that starts as `true` and is never stored. Everything else is derived: the hook returns `null` unless the window matches `AGENDA_BESIDE_MEDIA_QUERY`, the page isn't presenting, and `lib/currentAgenda` finds something to list. That one value, passed down to the now card, says which form the card's agenda line takes: plain text (`null`), the switch that opens the panel, or left out because the panel has it. Before the meeting starts, `MeetingStatus` takes the line's place, with the switch while the panel is closed. Keeping the width out of the state is what lets a narrow window hide the panel without closing it.
 

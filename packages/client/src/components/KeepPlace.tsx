@@ -27,13 +27,15 @@ interface KeepPlaceProps {
   listRef: RefObject<HTMLElement | null>;
   /** Anything that changes whenever the rows come, go, or move. */
   order: unknown;
+  /** What the list scrolls in, if that isn't its tab. */
+  scrollerRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
 
 /**
- * Wrap a list in this, within its `DndContext`. Rows being dragged are left
- * alone, as the list then follows the pointer, and dropping one changes
- * nothing that the drag hadn't already shown.
+ * Wrap a list in this, within its `DndContext` if its rows can be dragged. Rows
+ * being dragged are left alone, as the list then follows the pointer, and
+ * dropping one changes nothing that the drag hadn't already shown.
  */
 export function KeepPlace(props: KeepPlaceProps) {
   const { active } = useDndContext();
@@ -50,7 +52,7 @@ interface Before {
   /** Whether the viewer was writing in a field that was in view, and not one that they had scrolled away from. */
   writingInView: boolean;
   places: Places;
-  /** How far the tab was scrolled, and how far down its content the list started, if the top of the list was in view. */
+  /** How far the scroller was scrolled, and how far down its content the list started, if the list's top was in view. */
   top?: { scrollTop: number; listStart: number };
   /** Ends what `refocusInPlace` does. */
   refocused: () => void;
@@ -64,7 +66,9 @@ function startOf(list: HTMLElement, scroller: HTMLElement): number {
 /** A class, as hooks have no counterpart to `getSnapshotBeforeUpdate`, which runs just before the page changes. */
 class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
   private scroller(): HTMLElement | null {
-    return this.props.listRef.current?.closest<HTMLElement>('[data-tab-scroller]') ?? null;
+    const { listRef, scrollerRef } = this.props;
+    if (scrollerRef) return scrollerRef.current;
+    return listRef.current?.closest<HTMLElement>('[data-tab-scroller]') ?? null;
   }
 
   override getSnapshotBeforeUpdate(prev: KeepPlaceProps & { dragging: boolean }): Before | null {
@@ -104,7 +108,7 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
     if (writingIn && !places.has(writingIn)) return;
 
     // While the top of the list is in view, what is added there should be too,
-    // so the tab stays where it is. If it has been scrolled, though everything
+    // so the scroller stays where it is. If it has been scrolled, though everything
     // above the list is as tall as it was, the browser followed a row that moved.
     if (top) {
       if (Math.abs(startOf(list, scroller) - top.listStart) < 1) scroller.scrollTop = top.scrollTop;

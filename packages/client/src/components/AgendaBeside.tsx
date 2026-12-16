@@ -14,8 +14,9 @@
  * scrolled, so that the first item in view isn't taken for the next one.
  *
  * It opens with the current item in view, and returns to it when the agenda
- * moves on. Other changes to the agenda leave it where it was scrolled to,
- * unless they take the current item out of view, as moving it can.
+ * moves on. Other changes to the agenda leave what is being read where it is
+ * (see `KeepPlace`), unless they take the current item out of view, as moving it
+ * can.
  *
  * Until the meeting starts, and while it is paused, a line above the list says
  * what it is waiting for.
@@ -37,6 +38,7 @@ import { AgendaSwitch } from './AgendaSwitch.js';
 import { DurationPill } from './DurationPill.js';
 import { ChevronDownIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { KeepPlace } from './KeepPlace.js';
 import { NowChip } from './NowChip.js';
 import { SessionCapacityBar } from './SessionCapacityBar.js';
 import { SessionTime } from './SessionTime.js';
@@ -78,6 +80,7 @@ interface AgendaBesideProps {
 export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
   const { meeting, user } = useMeetingState();
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const currentRef = useRef<HTMLLIElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
@@ -91,7 +94,8 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
   // was scrolled.
   const currentInViewRef = useRef(false);
   const currentItemId = meeting?.current.agendaItemId;
-  // Both before paint, so the list is never seen in the wrong place.
+  // Both before paint, so the list is never seen in the wrong place, and after
+  // `KeepPlace`, inside this, has put it where it was.
   useLayoutEffect(() => {
     if (scrollerRef.current) scrollToCurrent(scrollerRef.current, currentRef.current);
   }, [currentItemId]);
@@ -171,40 +175,42 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
                 Waiting for the meeting to {meeting.current.paused ? 'resume' : 'start'}&hellip;
               </p>
             )}
-            <ol aria-label="Agenda items">
-              {entries.map((entry, index) => {
-                if (isSession(entry)) {
-                  const runItems = containment.runItems.get(entry.id) ?? NO_ITEMS;
-                  const hasCurrent = runItems.some((item) => item.id === currentItemId);
-                  return (
-                    <SessionRow
+            <KeepPlace listRef={listRef} scrollerRef={scrollerRef} order={agenda}>
+              <ol ref={listRef} aria-label="Agenda items">
+                {entries.map((entry, index) => {
+                  if (isSession(entry)) {
+                    const runItems = containment.runItems.get(entry.id) ?? NO_ITEMS;
+                    const hasCurrent = runItems.some((item) => item.id === currentItemId);
+                    return (
+                      <SessionRow
+                        key={entry.id}
+                        session={entry}
+                        runTotal={containment.runTotal.get(entry.id) ?? 0}
+                        runItems={runItems}
+                        pastCount={Math.min(runItems.length, Math.max(0, passed - index - 1))}
+                        currentItemId={hasCurrent ? currentItemId : undefined}
+                        currentEstimateMs={hasCurrent ? currentItem?.durationMs : undefined}
+                      />
+                    );
+                  }
+                  if (!isAgendaItem(entry)) return null;
+                  const number = itemNumbers.get(entry.id) ?? 0;
+                  const isOwn = viewerKey !== null && entry.presenterIds.includes(viewerKey);
+                  return index === currentIndex ? (
+                    <CurrentItemRow key={entry.id} ref={currentRef} item={entry} number={number} isOwn={isOwn} />
+                  ) : (
+                    <ItemRow
                       key={entry.id}
-                      session={entry}
-                      runTotal={containment.runTotal.get(entry.id) ?? 0}
-                      runItems={runItems}
-                      pastCount={Math.min(runItems.length, Math.max(0, passed - index - 1))}
-                      currentItemId={hasCurrent ? currentItemId : undefined}
-                      currentEstimateMs={hasCurrent ? currentItem?.durationMs : undefined}
+                      item={entry}
+                      number={number}
+                      isOwn={isOwn}
+                      isPast={index < passed}
+                      pastCapacity={containment.overflowBy.has(entry.id)}
                     />
                   );
-                }
-                if (!isAgendaItem(entry)) return null;
-                const number = itemNumbers.get(entry.id) ?? 0;
-                const isOwn = viewerKey !== null && entry.presenterIds.includes(viewerKey);
-                return index === currentIndex ? (
-                  <CurrentItemRow key={entry.id} ref={currentRef} item={entry} number={number} isOwn={isOwn} />
-                ) : (
-                  <ItemRow
-                    key={entry.id}
-                    item={entry}
-                    number={number}
-                    isOwn={isOwn}
-                    isPast={index < passed}
-                    pastCapacity={containment.overflowBy.has(entry.id)}
-                  />
-                );
-              })}
-            </ol>
+                })}
+              </ol>
+            </KeepPlace>
           </div>
         </div>
       </div>
