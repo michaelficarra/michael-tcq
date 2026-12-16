@@ -654,7 +654,7 @@ describe('Meeting REST routes', () => {
 
     it('refuses a document with more entries than any agenda can have', async () => {
       const meeting = manager.create([TEST_USER]);
-      const error = `The document has more than ${MAX_AGENDA_ENTRIES} entries, the most that an agenda can have`;
+      const error = `The document has more than ${MAX_AGENDA_ENTRIES} entries, the most that an agenda can have.`;
       const names = (count: number) => Array.from({ length: count }, (_, i) => `Item ${i}`);
       const file = (count: number) =>
         readFile(
@@ -716,18 +716,18 @@ describe('Meeting REST routes', () => {
     });
 
     it.each([
-      ['no entries', { entries: [] }, 400, 'At least one entry is required'],
+      ['no entries', { entries: [] }, 400, 'At least 1 entry is required.'],
       [
         'an unknown field',
         { entries: [{ type: 'topic', name: 'Item', extra: true }] },
         400,
-        '“extra” isn’t a field of a topic',
+        '“extra” isn’t a field of a topic.',
       ],
       [
         'a name that is too long',
         { entries: [{ type: 'session', name: 'n'.repeat(301), capacity: 10 }] },
         422,
-        /^Entry 1 .* has a name longer than 300 characters$/,
+        /^Entry 1 .* has a name longer than 300 characters\.$/,
       ],
     ])('refuses %s, adding nothing', async (_, body, status, error) => {
       const meeting = manager.create([TEST_USER]);
@@ -1199,7 +1199,7 @@ describe('Meeting REST routes', () => {
 
       expect(res.status).toBe(422);
       expect((await res.json()).error).toBe(
-        `Entry 2 (“${'n'.repeat(40)}…”) has a name longer than ${MAX_AGENDA_ITEM_NAME_LENGTH.toLocaleString('en-US')} characters`,
+        `Entry 2 (“${'n'.repeat(40)}…”) has a name longer than ${MAX_AGENDA_ITEM_NAME_LENGTH.toLocaleString('en-US')} characters.`,
       );
       expect(manager.get(meeting.id)!.agenda).toHaveLength(0);
     });
@@ -1212,7 +1212,7 @@ describe('Meeting REST routes', () => {
       const res = await importUrl(meeting.id);
 
       expect(res.status).toBe(422);
-      expect(await res.json()).toEqual({ error: `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries` });
+      expect(await res.json()).toEqual({ error: `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries.` });
       expect(manager.get(meeting.id)!.agenda).toHaveLength(MAX_AGENDA_ENTRIES - 1);
     });
 
@@ -1541,7 +1541,7 @@ describe('Meeting REST routes', () => {
       );
       expect(res.status).toBe(422);
       expect(await res.json()).toEqual({
-        error: `Entry 2 (“Crowded”) has more than ${MAX_PRESENTERS_PER_ITEM} presenters`,
+        error: `Entry 2 (“Crowded”) has more than ${MAX_PRESENTERS_PER_ITEM} presenters.`,
       });
     });
 
@@ -1553,7 +1553,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgendaFile(meetingId, JSON.stringify([{ type: 'topic', name: 'Fine' }, entry]));
       expect(res.status).toBe(422);
       expect(await res.json()).toEqual({
-        error: `Entry 2 (“Endless”) is longer than ${MAX_AGENDA_MINUTES.toLocaleString('en-US')} minutes`,
+        error: `Entry 2 (“Endless”) is longer than ${MAX_AGENDA_MINUTES.toLocaleString('en-US')} minutes.`,
       });
       expect(manager.get(meetingId)!.agenda).toHaveLength(0);
     });
@@ -1566,7 +1566,7 @@ describe('Meeting REST routes', () => {
       );
       expect(res.status).toBe(422);
       expect(await res.json()).toEqual({
-        error: `Entry 1 (“Wordy”) has a presenter name longer than ${MAX_USER_HANDLE_LENGTH} characters`,
+        error: `Entry 1 (“Wordy”) has a presenter name longer than ${MAX_USER_HANDLE_LENGTH} characters.`,
       });
     });
 
@@ -1581,7 +1581,7 @@ describe('Meeting REST routes', () => {
         ]),
       );
       expect(res.status).toBe(422);
-      expect(await res.json()).toEqual({ error: `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries` });
+      expect(await res.json()).toEqual({ error: `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries.` });
       expect(manager.get(meetingId)!.agenda).toHaveLength(MAX_AGENDA_ENTRIES - 1);
     });
 
@@ -1612,7 +1612,7 @@ describe('Meeting REST routes', () => {
 
       expect(res.status).toBe(422);
       expect(await res.json()).toEqual({
-        error: `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} participants`,
+        error: `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} participants.`,
       });
       expect(lookUp).not.toHaveBeenCalled();
       lookUp.mockRestore();

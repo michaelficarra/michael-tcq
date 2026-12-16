@@ -42,7 +42,7 @@ export function loadAgendaJson(source: string): ParseAgendaImportResult {
   try {
     document = JSON.parse(trimmed);
   } catch (err) {
-    return { ok: false, error: `Couldn’t read the file as JSON: ${(err as Error).message}` };
+    return { ok: false, error: `Couldn’t read the file as JSON: ${(err as Error).message}.` };
   }
 
   return parseAgendaDocument(document);

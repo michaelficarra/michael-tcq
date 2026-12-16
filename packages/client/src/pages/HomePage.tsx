@@ -331,7 +331,7 @@ function NewMeetingButton() {
             <h2 id={headingId} className="mb-3 text-base font-semibold text-title">
               Create meeting
             </h2>
-            <Field label="Title" optional hint="You'll be its first chair, and can rename it later.">
+            <Field label="Title" optional hint="You’ll be its first chair, and can rename it later.">
               {(field) => (
                 <input
                   {...field}
@@ -354,7 +354,7 @@ function NewMeetingButton() {
               </ActionButton>
               <ActionButton
                 type="submit"
-                unavailable={loading ? 'Your meeting is being created' : undefined}
+                unavailable={loading ? 'Your meeting is being created.' : undefined}
                 look="primary"
               >
                 {loading ? 'Creating…' : 'Create meeting'}

@@ -197,7 +197,7 @@ function LogActions({ meeting, log }: { meeting: MeetingState; log: readonly Log
       {/* Shown before it can be used, so that its arrival doesn't move the link. */}
       <ActionButton
         onClick={() => exportLog(meeting, log)}
-        unavailable={loaded ? undefined : 'The Log hasn’t loaded yet'}
+        unavailable={loaded ? undefined : 'The Log hasn’t loaded yet.'}
         title="Download the Log as a Markdown file"
         look="neutral"
       >

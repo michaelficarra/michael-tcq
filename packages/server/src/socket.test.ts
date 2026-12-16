@@ -1620,7 +1620,7 @@ describe('Socket.IO integration', () => {
         { type: 'topic', topic: 'Does not fit', asUsername: 'bob' },
       ]);
 
-      expect(ack).toEqual({ ok: false, error: `The queue can have at most ${MAX_QUEUE_ENTRIES} entries` });
+      expect(ack).toEqual({ ok: false, error: `The queue can have at most ${MAX_QUEUE_ENTRIES} entries.` });
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(MAX_QUEUE_ENTRIES - 1);
     });
 
@@ -1630,7 +1630,7 @@ describe('Socket.IO integration', () => {
 
       const ack = await restoreQueue(client, []);
 
-      expect(ack).toEqual({ ok: false, error: 'There is nothing to restore' });
+      expect(ack).toEqual({ ok: false, error: 'There’s nothing to restore.' });
     });
   });
 
@@ -4089,7 +4089,7 @@ describe('Socket.IO integration', () => {
 
       const refused = waitForEvent<string>(client, 'error');
       client.emit('meeting:addChair', { user: { handle: 'one-more' } });
-      expect(await refused).toBe(`A meeting can have at most ${MAX_CHAIRS} chairs`);
+      expect(await refused).toBe(`A meeting can have at most ${MAX_CHAIRS} chairs.`);
       expect(meeting.chairIds).toHaveLength(MAX_CHAIRS);
     });
   });
@@ -4161,7 +4161,7 @@ describe('Socket.IO integration', () => {
         for (let i = 0; i < steps; i++) meetingManager.nextAgendaItem(meeting.id, CHAIR);
         answers.push((await client.emitWithAck('poll:start', { options: samplePollOptions })).error);
       }
-      expect(answers).toEqual(['The meeting has not started', 'The meeting is paused', 'The meeting has concluded']);
+      expect(answers).toEqual(['The meeting hasn’t started.', 'The meeting is paused.', 'The meeting has concluded.']);
       expect(meeting.poll).toBeUndefined();
     });
 
@@ -4304,7 +4304,7 @@ describe('Socket.IO integration', () => {
 
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('poll:request', { options: samplePollOptions });
-      expect(await errorPromise).toBe('The queue is closed');
+      expect(await errorPromise).toBe('The queue is closed.');
       expect(ctx.meetingManager.get(meeting.id)!.pollRequests).toBeUndefined();
     });
 
@@ -4336,7 +4336,7 @@ describe('Socket.IO integration', () => {
 
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('poll:request', { options: samplePollOptions });
-      expect(await errorPromise).toBe('The meeting has not started');
+      expect(await errorPromise).toBe('The meeting hasn’t started.');
       expect(ctx.meetingManager.get(meeting.id)!.pollRequests).toBeUndefined();
     });
   });
@@ -5374,7 +5374,7 @@ describe('Socket.IO integration', () => {
       expect(meeting.current.paused).toBeDefined();
 
       const refused = await client.emitWithAck('queue:add', { type: 'topic', topic: 'Over lunch' });
-      expect(refused).toMatchObject({ ok: false, error: 'The meeting is paused' });
+      expect(refused).toMatchObject({ ok: false, error: 'The meeting is paused.' });
 
       const responses = await Promise.all(
         [client, otherChair].map((chair) => chair.emitWithAck('meeting:nextAgendaItem', { currentAgendaItemId: null })),
@@ -6356,7 +6356,7 @@ describe('Socket.IO integration', () => {
         for (const type of ['topic', 'reply', 'question'] as const) {
           const errorPromise = waitForEvent<string>(client, 'error');
           client.emit('queue:add', { type, topic: 'Should fail' });
-          expect(await errorPromise).toMatch(/meeting has not started/i);
+          expect(await errorPromise).toMatch(/meeting hasn’t started/i);
         }
         expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
       });
@@ -6385,7 +6385,7 @@ describe('Socket.IO integration', () => {
 
       const ack = await restoreQueue(client, [{ type: 'topic', topic: 'Restored entry', asUsername: 'someoneelse' }]);
       expect(ack.ok).toBe(false);
-      expect(ack.error).toMatch(/meeting has not started/i);
+      expect(ack.error).toMatch(/meeting hasn’t started/i);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
     });
   });
@@ -6466,7 +6466,7 @@ describe('Socket.IO integration', () => {
 
       const refused = waitForEvent<string>(client, 'error');
       client.emit('queue:add', { type: 'topic', topic: '>'.repeat(MAX_QUEUE_TOPIC_LENGTH) });
-      expect(await refused).toBe(`Topic: Formatting can be nested at most ${MAX_MARKDOWN_DEPTH} levels deep`);
+      expect(await refused).toBe(`Topic: Formatting can be nested at most ${MAX_MARKDOWN_DEPTH} levels deep.`);
 
       expect((await addToQueue(client, 'An ordinary topic')).ok).toBe(true);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(1);
@@ -6579,7 +6579,7 @@ describe('Socket.IO integration', () => {
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('queue:support', { id: another.id, supported: true });
       expect(await errorPromise).toBe(
-        `A meeting can hold at most ${MAX_SUPPORTERS.toLocaleString('en-US')} +1s at a time`,
+        `A meeting can hold at most ${MAX_SUPPORTERS.toLocaleString('en-US')} +1s at a time.`,
       );
 
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
@@ -6635,7 +6635,7 @@ describe('Socket.IO integration', () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
       for (let i = 0; i < MAX_AGENDA_ENTRIES; i++) ctx.meetingManager.addSession(meeting.id, `S${i}`, 10);
       const client = await joinMeeting(meeting.id);
-      const message = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
+      const message = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries.`;
 
       let errorPromise = waitForEvent<string>(client, 'error');
       client.emit('agenda:add', { name: 'Item', presenters: [] });
@@ -6658,7 +6658,7 @@ describe('Socket.IO integration', () => {
 
       expect(await addToQueue(client, 'One more')).toEqual({
         ok: false,
-        error: `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`,
+        error: `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue.`,
       });
     });
 
@@ -6681,7 +6681,7 @@ describe('Socket.IO integration', () => {
 
       expect(await addToQueue(client, 'One more')).toEqual({
         ok: false,
-        error: `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`,
+        error: `The queue can have at most ${MAX_QUEUE_ENTRIES} entries.`,
       });
     });
 
@@ -6696,7 +6696,7 @@ describe('Socket.IO integration', () => {
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('agenda:add', { name: 'New presenter', presenters: [{ handle: 'stranger' }] });
       expect(await errorPromise).toBe(
-        `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} participants`,
+        `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} participants.`,
       );
 
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);

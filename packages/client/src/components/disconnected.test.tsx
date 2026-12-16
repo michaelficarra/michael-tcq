@@ -180,7 +180,7 @@ const controls: [scene: string, Scene, Control[]][] = [
       ['Next agenda item', () => button('Next agenda item')],
       ['Create poll', () => button('Create poll')],
       ['Close queue', () => menuItem('Queue: open', 'Close queue')],
-      ['Restore queue', () => menuItem('Queue: open', 'Restore queue')],
+      ['Restore queue', () => menuItem('Queue: open', 'Restore queue…')],
       ['an entry’s Edit', () => menuItem('Actions for: A point', 'Edit')],
       ['an entry’s Move to…', () => menuItem('Actions for: A point', 'Move to…')],
       // The entry is there already.

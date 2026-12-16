@@ -1031,7 +1031,7 @@ describe('QueuePanel', () => {
 
   // -- Current speaker section --
 
-  it('shows "Nobody is speaking" when there is no current speaker', () => {
+  it('shows "Nobody is speaking." when there is no current speaker', () => {
     renderQueue(makeMeeting({ agenda: STARTABLE_AGENDA, current: RUNNING_CURRENT }));
     expect(screen.getByText(/nobody is speaking/i)).toBeInTheDocument();
   });
@@ -1098,7 +1098,7 @@ describe('QueuePanel', () => {
 
   // -- Speaker queue --
 
-  it('shows "The queue is empty" when there are no queued speakers', () => {
+  it('shows "The queue is empty." when there are no queued speakers', () => {
     renderQueue(makeMeeting({ current: RUNNING_CURRENT }));
     expect(screen.getByText(/queue is empty/i)).toBeInTheDocument();
   });
@@ -1361,7 +1361,7 @@ describe('QueuePanel', () => {
     });
     renderQueue(meeting, chairUser);
     const current = within(openEntryMenu('Same type')).getByRole('menuitemradio', { name: 'New Topic' });
-    expectUnavailable(current, 'The entry is already a New Topic');
+    expectUnavailable(current, 'The entry is already a New Topic.');
   });
 
   it('gives non-chairs no menu on other people’s entries', () => {
@@ -2215,7 +2215,7 @@ describe('QueuePanel', () => {
   it('offers Restore queue to chairs once an agenda item is current', () => {
     renderQueue(makeMeeting({ chairIds: ['github:alice'], current: runningCurrent }), chairUser);
     fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
-    expectAvailable(screen.getByRole('menuitem', { name: 'Restore queue' }));
+    expectAvailable(screen.getByRole('menuitem', { name: 'Restore queue…' }));
   });
 
   // -- Premium-tier border --
@@ -2383,9 +2383,9 @@ describe('QueuePanel', () => {
       const closed = { entries: {}, orderedIds: [], closed: true };
       rerender(queueTree(runningWithItem({ queue: closed }), otherUser, socket));
       const form = screen.getByRole('dialog', { name: 'Request poll' });
-      expect(within(form).getByText('The queue is closed')).toBeInTheDocument();
+      expect(within(form).getByText('The queue is closed.')).toBeInTheDocument();
       const send = within(form).getByRole('button', { name: 'Request poll' });
-      expectUnavailable(send, 'The queue is closed');
+      expectUnavailable(send, 'The queue is closed.');
       fireEvent.click(send);
       expect(emit).not.toHaveBeenCalledWith('poll:request', expect.anything());
       expect(topic).toHaveValue('Ship it?');
@@ -2674,7 +2674,7 @@ describe('QueuePanel', () => {
         const panel = screen.getByRole('tabpanel', { name: 'Queue' });
         expect(panel).toHaveAttribute('data-interaction-locked');
 
-        for (const name of ['Close queue', 'Copy queue', 'Restore queue']) {
+        for (const name of ['Close queue', 'Copy queue', 'Restore queue…']) {
           const item = within(menu).getByRole('menuitem', { name });
           expect(item.closest('[data-interaction-locked]')).not.toBeNull();
           fireEvent.click(item);
@@ -2746,7 +2746,7 @@ describe('QueuePanel limits', () => {
    */
   function restore(text: string) {
     fireEvent.click(screen.getByText('Queue: open'));
-    fireEvent.click(screen.getByText('Restore queue'));
+    fireEvent.click(screen.getByText('Restore queue…'));
     fireEvent.change(screen.getByRole('textbox', { name: /Queue entries/ }), { target: { value: text } });
     fireEvent.click(screen.getByRole('button', { name: 'Restore queue' }));
   }
@@ -2782,7 +2782,7 @@ describe('QueuePanel limits', () => {
     const socket = answeringSocket(vi.fn());
     const { rerender } = renderQueue(chairMeeting(), chairUser, socket);
     fireEvent.click(screen.getByText('Queue: open'));
-    fireEvent.click(screen.getByText('Restore queue'));
+    fireEvent.click(screen.getByText('Restore queue…'));
     fireEvent.change(screen.getByRole('textbox', { name: /Queue entries/ }), {
       target: { value: 'New Topic: Kept' },
     });
@@ -2969,10 +2969,10 @@ describe('QueuePanel EOM entries', () => {
     const emit = vi.fn();
     renderQueue(chairMeeting([]), chairUser, answeringSocket(emit));
     fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue…' }));
 
     const add = screen.getByRole('button', { name: 'Restore queue' });
-    expectUnavailable(add, 'Paste at least 1 entry to add');
+    expectUnavailable(add, 'Paste at least 1 entry to add.');
     fireEvent.click(add);
     expect(emit).not.toHaveBeenCalled();
 
@@ -2985,7 +2985,7 @@ describe('QueuePanel EOM entries', () => {
     renderQueue(chairMeeting([]), chairUser, answeringSocket(emit));
 
     fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue…' }));
     fireEvent.change(screen.getByLabelText(/Queue entries/), {
       target: {
         value: [
@@ -3260,7 +3260,7 @@ describe('QueuePanel chair dock', () => {
   it('disables Next speaker while nobody is speaking or queued', () => {
     renderQueue(chairMeeting(), chairUser);
     expectUnavailable(nextSpeaker());
-    expect(nextSpeaker()).toHaveAccessibleDescription('The queue is empty');
+    expect(nextSpeaker()).toHaveAccessibleDescription('The queue is empty.');
   });
 
   it('shows the s shortcut on Next speaker only while keyboard shortcuts are enabled', () => {
@@ -3363,7 +3363,7 @@ describe('QueuePanel chair dock', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Close queue', 'Copy queue', 'Restore queue']);
+    ).toEqual(['Close queue', 'Copy queue', 'Restore queue…']);
     for (const item of within(menu).getAllByRole('menuitem')) expectAvailable(item);
   });
 
@@ -3400,7 +3400,7 @@ describe('QueuePanel chair dock', () => {
     renderQueue(chairMeeting(), chairUser);
 
     fireEvent.click(within(dock()).getByRole('button', { name: 'Queue: open' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue…' }));
 
     expect(screen.queryByRole('menu', { name: 'Queue' })).not.toBeInTheDocument();
     const textarea = screen.getByLabelText(/Queue entries/);
@@ -3415,9 +3415,9 @@ describe('QueuePanel chair dock', () => {
 
     fireEvent.click(within(dock()).getByRole('button', { name: 'Queue: open' }));
     const item = (name: string) => screen.getByRole('menuitem', { name });
-    expectUnavailable(item('Copy queue'), 'The queue is empty');
+    expectUnavailable(item('Copy queue'), 'The queue is empty.');
     expectAvailable(item('Close queue'));
-    expectAvailable(item('Restore queue'));
+    expectAvailable(item('Restore queue…'));
   });
 });
 
@@ -3609,10 +3609,10 @@ describe('QueuePanel on a phone', () => {
       restorePhone = matchPhone(true);
       const { rerender } = render(scene(makeMeeting({ agenda: STARTABLE_AGENDA }), otherUser));
       scrollCard(true);
-      expect(strip()).toHaveTextContent(/^This meeting hasn’t started$/);
+      expect(strip()).toHaveTextContent(/^This meeting hasn’t started\.$/);
 
       rerender(scene(makeMeeting({ current: currentOf({ startedAt: TEST_TIME }) }), otherUser));
-      expect(strip()).toHaveTextContent(/^This meeting has concluded$/);
+      expect(strip()).toHaveTextContent(/^This meeting has concluded\.$/);
     });
 
     it('is never shown on a wider screen', () => {
@@ -3710,7 +3710,7 @@ describe('QueuePanel moving entries', () => {
     it('disables the end that the entry is already at, saying so', () => {
       renderQueue(meetingOf([R1, T1, T2]), chairUser);
       const top = within(openEntryMenu('Topic t1')).getByRole('menuitem', { name: 'To the top of New Topics' });
-      expectUnavailable(top, 'The entry is already at the top of New Topics');
+      expectUnavailable(top, 'The entry is already at the top of New Topics.');
     });
 
     it('lets a participant defer their own entry, but not pass anyone else', () => {
@@ -3725,7 +3725,7 @@ describe('QueuePanel moving entries', () => {
         'Delete…',
       ]);
       const top = within(menu).getByRole('menuitem', { name: 'To the top of New Topics' });
-      expectUnavailable(top, 'You can only move your entry above your own entries');
+      expectUnavailable(top, 'You can only move your entry above your own entries.');
       expectAvailable(within(menu).getByRole('menuitem', { name: 'To the bottom of New Topics' }));
     });
 

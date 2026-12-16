@@ -344,7 +344,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
           savedQueue={{
             exists: savedCount > 0,
             onEdit: onEditSavedQueue,
-            unavailable: isCurrent ? 'This is the current item, so its queue is on the Queue tab' : undefined,
+            unavailable: isCurrent ? 'This is the current item, so its queue is on the Queue tab.' : undefined,
           }}
           onInsert={onInsert}
           onMove={onMove}

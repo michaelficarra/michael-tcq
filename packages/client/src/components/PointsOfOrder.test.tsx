@@ -258,7 +258,7 @@ describe('what can be done about a point of order', () => {
   it('says why none can be +1’d once the meeting has as many as it can hold', () => {
     const supporters = Array.from({ length: MAX_SUPPORTERS }, (_, i) => asUserKey(`github:s${i}`));
     open([{ ...NO_SOUND, supporters }, NO_VIDEO], { user: chair });
-    expectUnavailable(button('+1 Point of Order: No video'), 'A meeting can hold at most 1,000 +1s at a time');
+    expectUnavailable(button('+1 Point of Order: No video'), 'A meeting can hold at most 1,000 +1s at a time.');
   });
 });
 
@@ -304,7 +304,7 @@ describe('raising a point of order', () => {
     show({ user: bob });
     expectAvailable(raiseButton());
     show({ points: Array.from({ length: MAX_POINTS_OF_ORDER }, (_, i) => point(`p${i}`, chair, 'A problem')) });
-    expectUnavailable(raiseButton(), 'A meeting can have at most 50 Points of Order at a time');
+    expectUnavailable(raiseButton(), 'A meeting can have at most 50 Points of Order at a time.');
   });
 
   describe.each(['queue', 'agenda'] as const)('writing the reason on the %s tab', (tab) => {
@@ -563,7 +563,7 @@ describe('what screen readers are told', () => {
 // The server then sends one only to the chairs and whoever raised it.
 describe('once the meeting has concluded', () => {
   const overrides = { current: { topicSpeakers: [], startedAt: '2026-01-01T00:00:00.000Z' } };
-  const NOTE = 'Only the chairs see this';
+  const NOTE = 'Only the chairs see this.';
 
   it.each(EVERY_TAB)('says who sees it, to its raiser and to the chairs, on the %s tab', (tab) => {
     const { show } = open([NO_SOUND], { tab, overrides, user: alice });

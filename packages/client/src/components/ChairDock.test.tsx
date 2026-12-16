@@ -147,7 +147,7 @@ describe('ChairDock — shortened to fit', () => {
     expect(buttonNames()).toEqual(['Next speaker', 'Next agenda item', 'Chair actions']);
 
     const menu = openChairActions();
-    expect(itemNames(menu)).toEqual(['Create poll', 'Close queue', 'Copy queue', 'Restore queue']);
+    expect(itemNames(menu)).toEqual(['Create poll', 'Close queue', 'Copy queue', 'Restore queue…']);
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Create poll' }));
     expect(onCreatePoll).toHaveBeenCalledTimes(1);
   });
@@ -161,7 +161,7 @@ describe('ChairDock — shortened to fit', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
     expect(screen.getByRole('menuitem', { name: 'Copy queue' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
-    expect(screen.getByRole('menuitem', { name: 'Restore queue' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'Restore queue…' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(queueButton).toHaveFocus();
     cleanup();
@@ -210,7 +210,7 @@ describe('ChairDock — compact', () => {
   ])('says why Next speaker has nothing to do while nobody is queued and %s', (_floor, current) => {
     const { onNextSpeaker } = renderDock(meetingWith([], { current }));
     const nextSpeaker = within(dock()).getByRole('button', { name: 'Next speaker' });
-    expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
+    expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty.');
 
     expectUnavailable(nextSpeaker);
     fireEvent.click(nextSpeaker);
@@ -241,7 +241,7 @@ describe('ChairDock — compact', () => {
       meetingWith([], { current: { ...RUNNING_CURRENT, speaker: turnOf('github:bob', 'queue') } }),
     );
     const nextSpeaker = within(dock()).getByRole('button', { name: 'Next speaker' });
-    expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
+    expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty.');
     fireEvent.click(nextSpeaker);
     expect(onNextSpeaker).toHaveBeenCalledTimes(1);
   });
@@ -269,7 +269,7 @@ describe('ChairDock — compact', () => {
   it('holds the agenda step, Create poll, and the queue’s actions under Chair actions', () => {
     const { advance, onCreatePoll } = renderDock(meetingWith([bobsEntry('q1')]));
     const menu = openChairActions();
-    expect(itemNames(menu)).toEqual(['Next agenda item', 'Create poll', 'Close queue', 'Copy queue', 'Restore queue']);
+    expect(itemNames(menu)).toEqual(['Next agenda item', 'Create poll', 'Close queue', 'Copy queue', 'Restore queue…']);
     expect(within(menu).getByRole('separator')).toBeInTheDocument();
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Next agenda item' }));
@@ -283,7 +283,7 @@ describe('ChairDock — compact', () => {
 
   it('leaves out what the dock would leave out', () => {
     renderDock(meetingWith(), { advance: null, onCreatePoll: null });
-    expect(itemNames(openChairActions())).toEqual(['Close queue', 'Copy queue', 'Restore queue']);
+    expect(itemNames(openChairActions())).toEqual(['Close queue', 'Copy queue', 'Restore queue…']);
   });
 
   it('holds the agenda step’s button in the full dock while it is disabled', () => {
@@ -340,7 +340,7 @@ describe('ChairDock — compact', () => {
 
   it('opens the restore panel from the menu', () => {
     const { onOpenRestore } = renderDock(meetingWith());
-    fireEvent.click(within(openChairActions()).getByRole('menuitem', { name: 'Restore queue' }));
+    fireEvent.click(within(openChairActions()).getByRole('menuitem', { name: 'Restore queue…' }));
     expect(onOpenRestore).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });

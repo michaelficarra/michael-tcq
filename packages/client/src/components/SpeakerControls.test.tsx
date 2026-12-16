@@ -139,7 +139,7 @@ describe('SpeakerControls', () => {
       for (const name of buttons()) {
         expectUnavailable(
           screen.getByRole('button', { name }),
-          `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`,
+          `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue.`,
         );
       }
     });
@@ -149,7 +149,7 @@ describe('SpeakerControls', () => {
       renderControls(makeMeeting({ queue: queueOf(MAX_QUEUE_ENTRIES, testUser) }));
       expectUnavailable(
         screen.getByRole('button', { name: 'Reply' }),
-        `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`,
+        `The queue can have at most ${MAX_QUEUE_ENTRIES} entries.`,
       );
     });
 
@@ -170,7 +170,7 @@ describe('SpeakerControls', () => {
       for (const name of buttons()) {
         expectUnavailable(
           screen.getByRole('button', { name }),
-          `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`,
+          `The queue can have at most ${MAX_QUEUE_ENTRIES} entries.`,
         );
       }
     });
@@ -289,7 +289,7 @@ describe('SpeakerControls', () => {
   it('keeps Request poll in its place while a poll runs, disabled, with the reason', () => {
     renderControls(makeMeeting({ poll: makePoll() }));
     const button = screen.getByRole('button', { name: 'Request poll' });
-    expectUnavailable(button, 'A poll is already running');
+    expectUnavailable(button, 'A poll is already running.');
   });
 
   // -- No current agenda item: nothing to queue (issue #54) --

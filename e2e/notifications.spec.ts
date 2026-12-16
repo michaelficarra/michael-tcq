@@ -133,7 +133,7 @@ test.describe('Notifications — events', () => {
 
       // Once the entry ahead is called, Bob's is the head of the queue.
       await page.getByRole('button', { name: 'Next speaker' }).click();
-      await expect.poll(async () => (await getNotifications(bob.page)).map((n) => n.title)).toEqual(["You're up next"]);
+      await expect.poll(async () => (await getNotifications(bob.page)).map((n) => n.title)).toEqual(['You’re up next']);
     } finally {
       await bob.context.close();
     }

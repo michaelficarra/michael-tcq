@@ -91,28 +91,28 @@ describe('parseAgendaDocument', () => {
   });
 
   it.each([
-    [{ type: 'session', name: 'Morning' }, '(“Morning”): Session capacity must be a positive whole number of minutes'],
+    [{ type: 'session', name: 'Morning' }, '(“Morning”): Session capacity must be a positive whole number of minutes.'],
     [
       { type: 'session', name: 'Morning', capacity: 60.5 },
-      '(“Morning”): Session capacity must be a positive whole number of minutes',
+      '(“Morning”): Session capacity must be a positive whole number of minutes.',
     ],
-    [{ type: 'session', capacity: 60 }, ': Session name is required'],
-    [{ type: 'topic', duration: 5 }, ': Topic name is required'],
-    [{ type: 'topic', name: ' ' }, ': Topic name is required'],
-    [{ type: 'topic', name: 'Welcome', duration: 0 }, '(“Welcome”): Duration must be a positive number of minutes'],
-    [{ type: 'topic', name: 'Welcome', presenters: 'Alice' }, '(“Welcome”): Presenters must be a list of names'],
-    [{ type: 'topic', name: 'Welcome', presenters: [''] }, '(“Welcome”): Presenters must be a list of names'],
-    [{ type: 'topic', name: 'Welcome', presenter: 'Alice' }, '(“Welcome”): “presenter” isn’t a field of a topic'],
+    [{ type: 'session', capacity: 60 }, ': Session name is required.'],
+    [{ type: 'topic', duration: 5 }, ': Topic name is required.'],
+    [{ type: 'topic', name: ' ' }, ': Topic name is required.'],
+    [{ type: 'topic', name: 'Welcome', duration: 0 }, '(“Welcome”): Duration must be a positive number of minutes.'],
+    [{ type: 'topic', name: 'Welcome', presenters: 'Alice' }, '(“Welcome”): Presenters must be a list of names.'],
+    [{ type: 'topic', name: 'Welcome', presenters: [''] }, '(“Welcome”): Presenters must be a list of names.'],
+    [{ type: 'topic', name: 'Welcome', presenter: 'Alice' }, '(“Welcome”): “presenter” isn’t a field of a topic.'],
     [
       { type: 'session', name: 'Morning', capacity: 60, timebox: 60, topics: [] },
-      '(“Morning”): “timebox” isn’t a field of a session',
+      '(“Morning”): “timebox” isn’t a field of a session.',
     ],
-    [{ name: 'Welcome' }, '(“Welcome”): Type must be “session” or “topic”'],
+    [{ name: 'Welcome' }, '(“Welcome”): Type must be “session” or “topic”.'],
     [
       { type: 'topic', name: 'A'.repeat(60), duration: -5 },
-      `(“${'A'.repeat(40)}…”): Duration must be a positive number of minutes`,
+      `(“${'A'.repeat(40)}…”): Duration must be a positive number of minutes.`,
     ],
-    ['Welcome', ': Type must be “session” or “topic”'],
+    ['Welcome', ': Type must be “session” or “topic”.'],
   ])('says which entry is wrong, and how: %j', (entry, error) => {
     const result = parseAgendaDocument([{ type: 'topic', name: 'Fine' }, entry]);
     expect(result).toEqual({ ok: false, error: `Entry 2${error.startsWith(':') ? '' : ' '}${error}` });
@@ -121,12 +121,12 @@ describe('parseAgendaDocument', () => {
   it('rejects a document that isn’t a list of entries', () => {
     expect(parseAgendaDocument({ type: 'topic', name: 'Fine' })).toEqual({
       ok: false,
-      error: 'An agenda must be a list of entries',
+      error: 'An agenda must be a list of entries.',
     });
   });
 
   it('rejects an empty document', () => {
-    expect(parseAgendaDocument([])).toEqual({ ok: false, error: 'At least one entry is required' });
+    expect(parseAgendaDocument([])).toEqual({ ok: false, error: 'At least 1 entry is required.' });
   });
 });
 

@@ -129,7 +129,7 @@ test.describe('Poll Configuration', () => {
       // Another chair starts one, while this chair is still typing.
       await startDefaultPoll(second.page);
       await expect(setup.getByRole('button', { name: 'Create poll' })).toBeDisabled();
-      await expect(setup.getByText('Close the running poll first')).toBeVisible();
+      await expect(setup.getByText('Close the running poll first.')).toBeVisible();
       await expect(topic).toBeFocused();
       await page.keyboard.type('poll');
 
@@ -632,7 +632,7 @@ test.describe('Carrying on while a poll is open', () => {
     await nextSpeaker.click();
     await expect(speaking).toContainText('Memory overhead');
 
-    const toast = page.getByRole('status').filter({ hasText: /^Queue advanced to/ });
+    const toast = page.getByRole('status').filter({ hasText: /^The queue advanced to/ });
     await expect(toast).toBeVisible();
     // Polled, as the toast slides in.
     await expect.poll(async () => (await bottomOf(toast)) - (await topOf(activePoll(page)))).toBeLessThanOrEqual(0);
@@ -647,7 +647,7 @@ test.describe('Carrying on while a poll is open', () => {
   test('the end of a long queue, and the editor of an entry added to it, scroll clear of the poll', async ({
     page,
   }) => {
-    await chooseFromQueueMenu(page, 'Restore queue');
+    await chooseFromQueueMenu(page, 'Restore queue…');
     await page
       .getByLabel(/Queue entries/)
       .fill(Array.from({ length: 15 }, (_, i) => `New Topic: Long queue ${i + 1}`).join('\n'));
@@ -1635,7 +1635,7 @@ test.describe('Poll requests', () => {
       await reviewButton.click();
       const pending = page.getByRole('dialog', { name: 'Review poll request' });
       await expect(pending.getByRole('button', { name: 'Approve and create poll' })).toBeDisabled();
-      await expect(pending.getByText('Close the running poll first')).toBeVisible();
+      await expect(pending.getByText('Close the running poll first.')).toBeVisible();
       await pending.getByRole('button', { name: 'Cancel' }).click();
       await barVote(page).click();
       await active.getByRole('button', { name: 'Close poll' }).click();

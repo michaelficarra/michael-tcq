@@ -380,7 +380,7 @@ function takePointsOfOrderFromQueue(meeting: MeetingState): boolean {
 export const MAX_MEETING_USERS = 2_000;
 
 /** Why an action that would take a meeting past `MAX_MEETING_USERS` is refused. */
-export const TOO_MANY_PARTICIPANTS_MESSAGE = `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} participants`;
+export const TOO_MANY_PARTICIPANTS_MESSAGE = `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} participants.`;
 
 /** The most log entries a meeting keeps; later entries are dropped. */
 export const MAX_LOG_ENTRIES = 15_000;
@@ -1071,10 +1071,10 @@ export class MeetingManager {
 
     const { agendaEntries = 0, queueEntries = 0, chairs = 0 } = change;
     if (chairs > 0 && meeting.chairIds.length + chairs > MAX_CHAIRS) {
-      return `A meeting can have at most ${MAX_CHAIRS} chairs`;
+      return `A meeting can have at most ${MAX_CHAIRS} chairs.`;
     }
     if (agendaEntries > 0 && meeting.agenda.length + agendaEntries > MAX_AGENDA_ENTRIES) {
-      return `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
+      return `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries.`;
     }
     if (queueEntries > 0) {
       const queueFull = queueCapacityReason(meeting.queue, queueEntries, change.queueOwner);
@@ -1088,7 +1088,7 @@ export class MeetingManager {
     }
     const { supporters = 0 } = change;
     if (supporters > 0 && countSupporters(meeting) + supporters > MAX_SUPPORTERS) {
-      return `A meeting can hold at most ${MAX_SUPPORTERS.toLocaleString('en-US')} +1s at a time`;
+      return `A meeting can hold at most ${MAX_SUPPORTERS.toLocaleString('en-US')} +1s at a time.`;
     }
     if (change.pointOfOrderBy !== undefined) {
       return pointOfOrderBlockReason(meeting, change.pointOfOrderBy) ?? null;

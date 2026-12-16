@@ -169,7 +169,9 @@ export function useNextSpeaker(): NextSpeaker {
   const raiseToast = useEffectEvent(() => {
     const called = meeting ? speakerName(meeting) : undefined;
     return showToast({
-      message: called ? `Queue advanced to ${called}` : `${ownAdvance?.endedName ?? 'The last speaker'}'s turn ended`,
+      message: called
+        ? `The queue advanced to ${called}.`
+        : `${ownAdvance?.endedName ?? 'The last speaker'}’s turn ended.`,
       variant: 'neutral',
       durationMs: UNDO_TOAST_MS,
       action: { label: 'Undo', shortcut: UNDO_NEXT_SPEAKER_SHORTCUT_KEY, onAction: () => undoRef.current() },

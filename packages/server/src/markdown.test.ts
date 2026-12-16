@@ -512,10 +512,10 @@ describe('sanitiseInlineMarkdown — a single line that markdown would read as a
 
   // Over several lines, the same markers make a structure the field can't show.
   it.each([
-    ['a list', '- one\n- two', 'Lists are not supported'],
-    ['a setext heading', 'A heading\n=========', 'Headings are not supported'],
-    ['a quote of 2 paragraphs', '> one\n>\n> two', 'Blockquotes are not supported'],
-    ['a table', '| a | b |\n|---|---|', 'Tables are not supported'],
+    ['a list', '- one\n- two', 'Lists are not supported.'],
+    ['a setext heading', 'A heading\n=========', 'Headings are not supported.'],
+    ['a quote of 2 paragraphs', '> one\n>\n> two', 'Blockquotes are not supported.'],
+    ['a table', '| a | b |\n|---|---|', 'Tables are not supported.'],
   ])('still refuses %s', (_label, typed, reason) => {
     expect(validateInlineMarkdown(sanitiseInlineMarkdown(typed))).toEqual({ ok: false, reason });
   });
@@ -839,7 +839,7 @@ describe('limits on what markdown costs to process', () => {
   it('leaves a block document in an inline field as typed, for the validator to refuse', () => {
     const table = sparseTable(100, 100);
     expect(sanitiseInlineMarkdown(table)).toBe(table);
-    expect(validateInlineMarkdown(table)).toEqual({ ok: false, reason: 'Tables are not supported' });
+    expect(validateInlineMarkdown(table)).toEqual({ ok: false, reason: 'Tables are not supported.' });
   });
 
   it.each([

@@ -2869,7 +2869,7 @@ describe('MeetingManager', () => {
       while (meeting.agenda.length < MAX_AGENDA_ENTRIES) manager.addSession(meeting.id, 'Another', 10);
       expect(refused(b.id)).toEqual({
         kind: 'refused',
-        error: `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`,
+        error: `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries.`,
       });
       // The meeting can always move on without one.
       expect(manager.nextAgendaItem(meeting.id, CHAIR).kind).toBe('advanced');
@@ -3126,7 +3126,7 @@ describe('MeetingManager limits', () => {
       for (let i = 0; i < MAX_AGENDA_ENTRIES - 1; i++) manager.addSession(meetingId, `S${i}`, 10);
       expect(manager.capacityError(meetingId, { agendaEntries: 1 })).toBeNull();
       expect(manager.capacityError(meetingId, { agendaEntries: 2 })).toBe(
-        `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`,
+        `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries.`,
       );
     });
 
@@ -3135,7 +3135,7 @@ describe('MeetingManager limits', () => {
         manager.addQueueEntry(meetingId, 'topic', `T${i}`, githubUser({ id: 1000 + i, login: `u${i}` }));
       }
       expect(manager.capacityError(meetingId, { queueEntries: 1 })).toBe(
-        `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`,
+        `The queue can have at most ${MAX_QUEUE_ENTRIES} entries.`,
       );
     });
 
@@ -3145,7 +3145,7 @@ describe('MeetingManager limits', () => {
       expect(manager.capacityError(meetingId, { queueEntries: 1 })).toBeNull();
       expect(manager.capacityError(meetingId, { queueEntries: 1, queueOwner: userKey(testUser) })).toBeNull();
       expect(manager.capacityError(meetingId, { queueEntries: 1, queueOwner: userKey(otherUser) })).toBe(
-        `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`,
+        `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue.`,
       );
     });
 
@@ -3164,7 +3164,7 @@ describe('MeetingManager limits', () => {
 
       manager.setQueueEntrySupport(meetingId, first.id, githubUser({ id: 6999, login: 'last' }), true);
       expect(manager.capacityError(meetingId, { supporters: 1 })).toBe(
-        `A meeting can hold at most ${MAX_SUPPORTERS.toLocaleString('en-US')} +1s at a time`,
+        `A meeting can hold at most ${MAX_SUPPORTERS.toLocaleString('en-US')} +1s at a time.`,
       );
     });
 
@@ -3203,7 +3203,7 @@ describe('MeetingManager limits', () => {
         manager.raisePointOfOrder(meetingId, githubUser({ id: 7000 + i, login: `r${i}` }), 'No sound');
       }
       expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(otherUser) })).toBe(
-        `A meeting can have at most ${MAX_POINTS_OF_ORDER} Points of Order at a time`,
+        `A meeting can have at most ${MAX_POINTS_OF_ORDER} Points of Order at a time.`,
       );
       manager.removePointOfOrder(meetingId, own.id);
       expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(otherUser) })).toBeNull();
@@ -3218,7 +3218,7 @@ describe('MeetingManager limits', () => {
       expect(manager.capacityError(meetingId, { users: [testUser] })).toBeNull();
       // …but anyone new does.
       expect(manager.capacityError(meetingId, { users: [testUser, githubUser({ id: 9, login: 'newcomer' })] })).toBe(
-        `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} participants`,
+        `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} participants.`,
       );
     });
   });

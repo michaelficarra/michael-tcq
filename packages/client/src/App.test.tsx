@@ -419,7 +419,7 @@ describe('HomePage', () => {
     expect(titleInput).toHaveAttribute('maxLength', String(MAX_MEETING_TITLE_LENGTH));
     // No form-history dropdown, which would cover the buttons below.
     expect(titleInput).toHaveAttribute('autocomplete', 'off');
-    expect(titleInput).toHaveAccessibleDescription("You'll be its first chair, and can rename it later.");
+    expect(titleInput).toHaveAccessibleDescription('You’ll be its first chair, and can rename it later.');
   });
 
   it('creates a meeting with the current user as chair and navigates to it', async () => {
@@ -490,9 +490,9 @@ describe('HomePage', () => {
 
     fireEvent.click(createMeetingButton());
     const creating = await screen.findByRole('button', { name: 'Creating…' });
-    expectUnavailable(creating, 'Your meeting is being created');
+    expectUnavailable(creating, 'Your meeting is being created.');
     fireEvent.click(creating);
-    expectExplained('Your meeting is being created');
+    expectExplained('Your meeting is being created.');
     expect(mockFetch.mock.calls.filter(([url]) => url === '/api/meetings')).toHaveLength(1);
   });
 

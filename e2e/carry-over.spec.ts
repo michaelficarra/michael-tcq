@@ -203,7 +203,7 @@ test('a queue that was left behind is restored from the Log', async ({ page }) =
   await alpha.getByText('Remaining queue').click();
   await expect(alpha.getByRole('button', { name: 'Copy queue' })).toBeVisible();
   await alpha.getByRole('button', { name: 'Restore queue' }).click();
-  await expect(page.getByText('1 entry was added to the queue')).toBeVisible();
+  await expect(page.getByText('1 entry was added to the queue.')).toBeVisible();
 
   await goToQueueTab(page);
   await expect(queued(page)).toHaveCount(1);

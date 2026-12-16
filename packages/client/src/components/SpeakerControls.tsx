@@ -262,7 +262,7 @@ export function SpeakerControls({
             {hasRequestPoll && (
               <RequestPollButton
                 onClick={onRequestPoll}
-                unavailable={disconnected ?? (meeting.poll ? 'A poll is already running' : undefined)}
+                unavailable={disconnected ?? (meeting.poll ? 'A poll is already running.' : undefined)}
                 iconOnly={isShort('request-poll')}
               />
             )}
@@ -322,7 +322,7 @@ function BlockedNotice({ reason, compact, mayWrap }: NoticeLayout & { reason: st
     >
       <LockClosedIcon className="h-4 w-4 shrink-0" />
       <span>
-        <strong className="font-semibold">{reason}.</strong> You can still raise a Point&nbsp;of&nbsp;Order.
+        <strong className="font-semibold">{reason}</strong> You can still raise a Point&nbsp;of&nbsp;Order.
       </span>
     </p>
   );

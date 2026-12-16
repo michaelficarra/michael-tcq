@@ -273,7 +273,7 @@ export function createMeetingRoutes(
 
     const q = typeof req.query.q === 'string' ? req.query.q : '';
     if (q.length > MAX_USER_HANDLE_LENGTH) {
-      res.status(400).json({ error: `Search text must be at most ${MAX_USER_HANDLE_LENGTH} characters` });
+      res.status(400).json({ error: `Search text must be at most ${MAX_USER_HANDLE_LENGTH} characters.` });
       return;
     }
     if (!allowUserRequest(res, autocompleteLimiter, user, (retryIn) => `Too many searches. Try again in ${retryIn}.`)) {

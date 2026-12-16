@@ -114,7 +114,7 @@ export function useMeetingNotifications(): void {
           notify(
             meeting.id,
             `queue-next:${nextHead}:${meeting.current.speaker?.id ?? ''}`,
-            "You're up next",
+            'You’re up next',
             entry.topic,
           );
         }

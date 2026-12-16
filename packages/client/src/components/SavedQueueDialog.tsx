@@ -96,7 +96,7 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
     const payload = { id: item.id, entries };
     let reason: string | undefined;
     if (invalid) reason = invalidLineError(invalid);
-    else if (entries.length > MAX_QUEUE_ENTRIES) reason = `A queue can have at most ${MAX_QUEUE_ENTRIES} entries`;
+    else if (entries.length > MAX_QUEUE_ENTRIES) reason = `A queue can have at most ${MAX_QUEUE_ENTRIES} entries.`;
     else if (!fitsInOneMessage(payload)) reason = 'Couldn’t save this much at once. Shorten it, or save fewer entries.';
 
     if (reason === undefined) {

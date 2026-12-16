@@ -103,7 +103,7 @@ export function QueueEntryMenu({
                     role="menuitemradio"
                     aria-checked={current}
                     unavailable={
-                      disconnected ?? (current ? `The entry is already a ${QUEUE_ENTRY_LABELS[option]}` : undefined)
+                      disconnected ?? (current ? `The entry is already a ${QUEUE_ENTRY_LABELS[option]}.` : undefined)
                     }
                     className={current ? 'font-semibold' : ''}
                     onClick={() => {

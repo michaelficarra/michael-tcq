@@ -522,13 +522,13 @@ function RemainingQueueActions({ text, headingId }: { text: string; headingId: s
   function handleRestore() {
     const entries = parseRestoreText(text);
     if (entries.length === 0) {
-      showToast({ message: 'None of these entries can be restored' });
+      showToast({ message: 'None of these entries can be restored.' });
       return;
     }
     restore(entries, (count) =>
       showToast({
         variant: 'neutral',
-        message: `${count} ${count === 1 ? 'entry was' : 'entries were'} added to the queue`,
+        message: `${count} ${count === 1 ? 'entry was' : 'entries were'} added to the queue.`,
       }),
     );
   }

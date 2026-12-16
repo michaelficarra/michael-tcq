@@ -53,7 +53,7 @@ const PHONE_LINE_HEIGHT_PX = 52;
 const MORE_LINE_HEIGHT_PX = 32;
 
 /** Said to everyone who sees a point of order once the meeting has concluded, so that its raiser knows who reads it. */
-const CHAIRS_ONLY_NOTE = 'Only the chairs see this';
+const CHAIRS_ONLY_NOTE = 'Only the chairs see this.';
 
 /** How tall the lines for `count` points of order are, in CSS pixels. */
 // eslint-disable-next-line react-refresh/only-export-components

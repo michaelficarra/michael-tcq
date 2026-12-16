@@ -247,16 +247,16 @@ export const ALLOWED_BLOCK_HTML_ATTRS_BY_TAG: Record<string, readonly string[]> 
 // -- Limits on what is processed ----------------------------------------
 
 /** Why content nested more than `MAX_MARKDOWN_DEPTH` levels deep is refused. */
-const TOO_DEEP_REASON = `Formatting can be nested at most ${MAX_MARKDOWN_DEPTH} levels deep`;
+const TOO_DEEP_REASON = `Formatting can be nested at most ${MAX_MARKDOWN_DEPTH} levels deep.`;
 
 /** Why content with more than `MAX_MARKDOWN_FORMATTING` formatting characters is refused. */
-const TOO_MUCH_FORMATTING_REASON = `At most ${MAX_MARKDOWN_FORMATTING.toLocaleString('en-US')} formatting characters and line breaks are supported`;
+const TOO_MUCH_FORMATTING_REASON = `At most ${MAX_MARKDOWN_FORMATTING.toLocaleString('en-US')} formatting characters and line breaks are supported.`;
 
 /** Why content with more than `MAX_MARKDOWN_WORD_PUNCTUATION` punctuation marks in one word is refused. */
-const TOO_MUCH_PUNCTUATION_REASON = `At most ${MAX_MARKDOWN_WORD_PUNCTUATION} punctuation marks without a space between them are supported`;
+const TOO_MUCH_PUNCTUATION_REASON = `At most ${MAX_MARKDOWN_WORD_PUNCTUATION} punctuation marks without a space between them are supported.`;
 
 /** Why content that is too long once sanitised is refused. */
-const TOO_LARGE_REASON = 'Tables and nested formatting this large are not supported';
+const TOO_LARGE_REASON = 'Tables and nested formatting this large are not supported.';
 
 /**
  * Thrown on parsing markdown, or the raw HTML within it, that would cost too
@@ -461,22 +461,22 @@ function checkHtmlNodes(
     if (node.type === 'text') continue;
     // Comments and doctypes.
     if (node.type !== 'element') {
-      return { ok: false, reason: `${node.type} content is not allowed` };
+      return { ok: false, reason: `${node.type} content is not allowed.` };
     }
     const tag = node.tagName.toLowerCase();
     if (!allowedTags.includes(tag)) {
-      return { ok: false, reason: `<${tag}> is not allowed` };
+      return { ok: false, reason: `<${tag}> is not allowed.` };
     }
     const allowedAttrs = allowedAttrsByTag[tag] ?? [];
     for (const [attr, raw] of Object.entries(node.properties ?? {})) {
       // hast normalises property names (e.g. `className`); we only allow
       // the literal HTML attribute names listed for the tag.
       if (!allowedAttrs.includes(attr)) {
-        return { ok: false, reason: `<${tag} ${attr}> is not allowed` };
+        return { ok: false, reason: `<${tag} ${attr}> is not allowed.` };
       }
       if (tag === 'a' && attr === 'href') {
         if (typeof raw !== 'string' || !isAllowedUrl(raw)) {
-          return { ok: false, reason: `<a href> must use ${ALLOWED_URL_SCHEMES.join(', ')}` };
+          return { ok: false, reason: `<a href> must use ${ALLOWED_URL_SCHEMES.join(', ')}.` };
         }
       }
     }
@@ -545,7 +545,7 @@ export type ValidationResult = { ok: true } | { ok: false; reason: string };
 /**
  * Strict validator for user-authored inline markdown. Used by Zod at the
  * write boundary. Returns a specific `reason` so the form can surface a
- * helpful error like *"Headings are not supported"*.
+ * helpful error like *"Headings are not supported."*
  */
 export function validateInlineMarkdown(input: string): ValidationResult {
   return unlessTooCostly(
@@ -570,11 +570,11 @@ function checkInlineStructure(tree: Root): ValidationResult {
   // so the validator composes cleanly.
   if (tree.children.length === 0) return { ok: true };
   if (tree.children.length > 1) {
-    return { ok: false, reason: 'Multiple paragraphs are not supported' };
+    return { ok: false, reason: 'Multiple paragraphs are not supported.' };
   }
   const { type } = tree.children[0];
   if (type !== 'paragraph' && type !== 'html') {
-    return { ok: false, reason: `${describeBlock(type)} are not supported` };
+    return { ok: false, reason: `${describeBlock(type)} are not supported.` };
   }
   return { ok: true };
 }
@@ -590,7 +590,7 @@ function checkInlineDocument(tree: Root): ValidationResult {
     // the root rather than inside a paragraph. Inspect the value so the
     // error names the actual tag rather than the generic `html` type.
     const check = checkInlineHtml(top.value);
-    return check.ok ? { ok: true } : { ok: false, reason: check.reason ?? 'HTML is not allowed' };
+    return check.ok ? { ok: true } : { ok: false, reason: check.reason ?? 'HTML is not allowed.' };
   }
   // Inline: every descendant of the paragraph must be in the inline
   // allowlist; HTML fragments must use only allowed tags + attrs; URLs
@@ -622,19 +622,19 @@ function describeBlock(type: string): string {
 
 function checkInlineSubtree(node: Paragraph | PhrasingContent): ValidationResult {
   if (!(INLINE_MDAST_TYPES as readonly string[]).includes(node.type)) {
-    return { ok: false, reason: `${describeBlock(node.type)} are not supported` };
+    return { ok: false, reason: `${describeBlock(node.type)} are not supported.` };
   }
   if (node.type === 'image') {
-    return { ok: false, reason: 'Images are not supported' };
+    return { ok: false, reason: 'Images are not supported.' };
   }
   if (node.type === 'link') {
     if (!isAllowedUrl(node.url)) {
-      return { ok: false, reason: `Links must use ${ALLOWED_URL_SCHEMES.join(', ')}` };
+      return { ok: false, reason: `Links must use ${ALLOWED_URL_SCHEMES.join(', ')}.` };
     }
   }
   if (node.type === 'html') {
     const check = checkInlineHtml(node.value);
-    if (!check.ok) return { ok: false, reason: check.reason ?? 'HTML is not allowed' };
+    if (!check.ok) return { ok: false, reason: check.reason ?? 'HTML is not allowed.' };
   }
   if ('children' in node) {
     for (const child of node.children) {
@@ -687,10 +687,10 @@ function checkBlockNode(node: RootContent | BlockContent): ValidationResult {
   // appears as `type: 'image'` in phrasing content) and raw `<img>`
   // (caught by the HTML allowlist below).
   if (node.type === 'image') {
-    return { ok: false, reason: 'Images are not supported' };
+    return { ok: false, reason: 'Images are not supported.' };
   }
   if (!(BLOCK_MDAST_TYPES as readonly string[]).includes(node.type)) {
-    return { ok: false, reason: `${describeBlock(node.type)} are not supported` };
+    return { ok: false, reason: `${describeBlock(node.type)} are not supported.` };
   }
   switch (node.type) {
     case 'paragraph':
@@ -746,7 +746,7 @@ function checkBlockNode(node: RootContent | BlockContent): ValidationResult {
     }
     case 'html': {
       const check = checkBlockHtml(node.value);
-      return check.ok ? { ok: true } : { ok: false, reason: check.reason ?? 'HTML is not allowed' };
+      return check.ok ? { ok: true } : { ok: false, reason: check.reason ?? 'HTML is not allowed.' };
     }
     case 'thematicBreak':
     case 'code':

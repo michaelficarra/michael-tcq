@@ -359,11 +359,11 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
         .getByRole('button', { name: /^Next speaker/ })
         .click();
 
-      const toast = page.getByRole('status').filter({ hasText: /^Queue advanced to/ });
+      const toast = page.getByRole('status').filter({ hasText: /^The queue advanced to/ });
       const undo = toast.getByRole('button', { name: 'Undo' });
       // Pointing at the toast also keeps it open while it's measured.
       await toast.hover();
-      await expectReadable(toast.getByText(/^Queue advanced to/));
+      await expectReadable(toast.getByText(/^The queue advanced to/));
       await expectReadable(undo);
       await expectReadable(undo.locator('kbd'));
       await expectVisible(undo, 'border');

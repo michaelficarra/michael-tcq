@@ -18,7 +18,7 @@ export function choicesAllowed(multiSelect: boolean): string {
 }
 
 /** Why a chair can't start or approve a poll while one is running. */
-export const CLOSE_RUNNING_POLL_REASON = 'Close the running poll first';
+export const CLOSE_RUNNING_POLL_REASON = 'Close the running poll first.';
 
 /** Why nobody can vote for a moment after a poll opens (see `MeetingBody`). */
 export const POLL_JUST_OPENED = 'The poll just opened. You can vote in a moment.';

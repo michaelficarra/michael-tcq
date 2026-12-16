@@ -112,6 +112,6 @@ export function agendaGroups(
 /** Whether the item with `id` can go to either end of its group. */
 export function agendaGroupEnds({ name, firstId, lastId }: AgendaGroup, id: string): GroupEnds {
   const blocked = (end: GroupEnd, occupantId: string) =>
-    occupantId === id ? `The item is already at the ${end} of ${name}` : null;
+    occupantId === id ? `The item is already at the ${end} of ${name}.` : null;
   return { group: name, blocked: { top: blocked('top', firstId), bottom: blocked('bottom', lastId) } };
 }

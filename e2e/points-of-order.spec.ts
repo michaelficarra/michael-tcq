@@ -51,7 +51,7 @@ function linesOverQueue(page: Page): Locator {
 
 /** Put `count` topics in the queue at once. */
 async function fillQueue(page: Page, count: number) {
-  await chooseFromQueueMenu(page, 'Restore queue');
+  await chooseFromQueueMenu(page, 'Restore queue…');
   const lines = Array.from({ length: count }, (_, i) => `New Topic: Point number ${i + 1}`);
   await page.getByLabel(/Queue entries/).fill(lines.join('\n'));
   await page.getByRole('button', { name: 'Restore queue' }).click();
@@ -79,7 +79,7 @@ test.describe('Points of order', () => {
       }
       // Raising it left Bob where they were, and the queue alone.
       await expect(bob.page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
-      await expect(page.getByText('The queue is empty.')).toBeVisible();
+      await expect(page.getByRole('tabpanel', { name: 'Queue' }).getByText('The queue is empty.')).toBeVisible();
     } finally {
       await bob.context.close();
     }
@@ -329,7 +329,7 @@ test.describe('Points of order', () => {
     const username = freshUsername();
     const raiser = await openSecondContext(browser, meetingId, { asUser: username });
     const reader = await openSecondContext(browser, meetingId, { asUser: 'carol' });
-    const NOTE = 'Only the chairs see this';
+    const NOTE = 'Only the chairs see this.';
     try {
       await raisePointOfOrder(raiser.page, 'No sound');
       for (const at of [page, raiser.page, reader.page]) {

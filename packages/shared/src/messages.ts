@@ -300,17 +300,17 @@ export type PollReactedDelta = DeltaEnvelope & { reactions: Reaction[] };
 
 /** The message for a string field longer than its limit (see `limits.ts`). */
 const tooLongMessage = (field: string, max: number) =>
-  `${field} must be at most ${max.toLocaleString('en-US')} characters`;
+  `${field} must be at most ${max.toLocaleString('en-US')} characters.`;
 
 /** The message for an array with more elements than its limit. */
-const tooManyMessage = (things: string, max: number) => `At most ${max.toLocaleString('en-US')} ${things} are allowed`;
+const tooManyMessage = (things: string, max: number) => `At most ${max.toLocaleString('en-US')} ${things} are allowed.`;
 
 /**
  * Non-empty trimmed string with a human-readable "required" message,
  * capped at `max` characters.
  */
 const requiredTrimmed = (field: string, max: number, tooLong = tooLongMessage(field, max)) =>
-  z.string().trim().min(1, `${field} is required`).max(max, tooLong);
+  z.string().trim().min(1, `${field} is required.`).max(max, tooLong);
 
 /**
  * Transform of a markdown field's text into what is stored for it (see
@@ -338,10 +338,10 @@ const cleaned =
  * validate residual markdown-level issues. Sanitisation runs first so
  * the validator never sees HTML-shaped problems — those become visible
  * text, not save failures. The validator still surfaces a specific
- * reason — e.g. *"Lists are not supported"* — for the issues it does
+ * reason — e.g. *"Lists are not supported."* — for the issues it does
  * catch (block constructs over several lines in inline context).
  */
-const markdownString = (field: string, max: number, requiredMsg = `${field} is required`) =>
+const markdownString = (field: string, max: number, requiredMsg = `${field} is required.`) =>
   z
     .string()
     .trim()
@@ -358,7 +358,7 @@ const optionalMarkdownString = (field: string, max: number) =>
   z
     .string()
     .trim()
-    .min(1, `${field} can’t be empty`)
+    .min(1, `${field} can’t be empty.`)
     .max(max, tooLongMessage(field, max))
     .transform(cleaned(field, cleanInlineMarkdown))
     .optional();
@@ -399,7 +399,7 @@ const clearableBlockMarkdownString = (field: string, max: number) =>
  * field also carries free-text names, so it is capped at the free-text
  * handle limit rather than GitHub's own 39 characters.
  */
-const githubUsername = (msg = 'Username is required') =>
+const githubUsername = (msg = 'Username is required.') =>
   z
     .string()
     .transform(normaliseGithubUsername)
@@ -436,7 +436,7 @@ const agendaMinutes = (field: string) =>
   z
     .number()
     .int()
-    .max(MAX_AGENDA_MINUTES, `${field} must be at most ${MAX_AGENDA_MINUTES.toLocaleString('en-US')} minutes`);
+    .max(MAX_AGENDA_MINUTES, `${field} must be at most ${MAX_AGENDA_MINUTES.toLocaleString('en-US')} minutes.`);
 
 // -- Payloads for client-to-server events --
 
@@ -619,7 +619,7 @@ const QueueRestoreEntrySchema = z.object({
 export const QueueRestorePayloadSchema = z.object({
   entries: z
     .array(QueueRestoreEntrySchema)
-    .min(1, 'There is nothing to restore')
+    .min(1, 'There’s nothing to restore.')
     .max(MAX_QUEUE_ENTRIES, tooManyMessage('queue entries', MAX_QUEUE_ENTRIES)),
 });
 export type QueueRestorePayload = z.infer<typeof QueueRestorePayloadSchema>;
@@ -729,18 +729,18 @@ export const PollStartPayloadSchema = z.object({
     .array(
       z.object({
         emoji: requiredTrimmed(
-          'Each option must have an emoji and a label',
+          'Each option must have an emoji and a label.',
           MAX_POLL_OPTION_EMOJI_LENGTH,
           tooLongMessage('A poll option emoji', MAX_POLL_OPTION_EMOJI_LENGTH),
         ),
         label: requiredTrimmed(
-          'Each option must have an emoji and a label',
+          'Each option must have an emoji and a label.',
           MAX_POLL_OPTION_LABEL_LENGTH,
           tooLongMessage('A poll option label', MAX_POLL_OPTION_LABEL_LENGTH),
         ),
       }),
     )
-    .min(2, 'At least 2 poll options are required')
+    .min(2, 'At least 2 poll options are required.')
     .max(MAX_POLL_OPTIONS, tooManyMessage('poll options', MAX_POLL_OPTIONS)),
 });
 export type PollStartPayload = z.infer<typeof PollStartPayloadSchema>;
@@ -912,35 +912,35 @@ export type Ack = (response: AdvanceResponse) => void;
 
 /** POST /api/meetings — create a new meeting. */
 export const CreateMeetingBodySchema = z.object({
-  chairs: z.array(UserSelectionSchema).min(1, 'At least one chair is required').max(MAX_CHAIRS, chairsTooMany),
+  chairs: z.array(UserSelectionSchema).min(1, 'At least 1 chair is required.').max(MAX_CHAIRS, chairsTooMany),
   title: MeetingTitleSchema.optional(),
 });
 export type CreateMeetingBody = z.infer<typeof CreateMeetingBodySchema>;
 
 /** POST /api/dev/switch-user — switch the mock identity (dev mode only). */
 export const SwitchUserBodySchema = z.object({
-  username: githubUsername('Username is required'),
+  username: githubUsername('Username is required.'),
 });
 export type SwitchUserBody = z.infer<typeof SwitchUserBodySchema>;
 
 /** Says which field an entry of `kind` in an agenda document can't have, and leaves its other faults to their fields. */
 const unknownField = (kind: string) => (issue: { code: string; keys?: string[] }) =>
-  issue.code === 'unrecognized_keys' ? `“${issue.keys?.[0]}” isn’t a field of a ${kind}` : undefined;
+  issue.code === 'unrecognized_keys' ? `“${issue.keys?.[0]}” isn’t a field of a ${kind}.` : undefined;
 
-const DOCUMENT_CAPACITY = 'Session capacity must be a positive whole number of minutes';
+const DOCUMENT_CAPACITY = 'Session capacity must be a positive whole number of minutes.';
 
 /** A session in an agenda document. Its `capacity` is in whole minutes. */
 const agendaDocumentSession = z.strictObject(
   {
     type: z.literal('session'),
-    name: z.string('Session name is required').trim().min(1, 'Session name is required'),
+    name: z.string('Session name is required.').trim().min(1, 'Session name is required.'),
     capacity: z.number(DOCUMENT_CAPACITY).int(DOCUMENT_CAPACITY).positive(DOCUMENT_CAPACITY),
   },
   { error: unknownField('session') },
 );
 
-const DOCUMENT_PRESENTERS = 'Presenters must be a list of names';
-const DOCUMENT_DURATION = 'Duration must be a positive number of minutes';
+const DOCUMENT_PRESENTERS = 'Presenters must be a list of names.';
+const DOCUMENT_DURATION = 'Duration must be a positive number of minutes.';
 
 /**
  * An item in an agenda document. Hand-written documents give its `duration` in
@@ -951,7 +951,7 @@ const DOCUMENT_DURATION = 'Duration must be a positive number of minutes';
 const agendaDocumentTopic = z.strictObject(
   {
     type: z.literal('topic'),
-    name: z.string('Topic name is required').trim().min(1, 'Topic name is required'),
+    name: z.string('Topic name is required.').trim().min(1, 'Topic name is required.'),
     presenters: z
       .array(z.string(DOCUMENT_PRESENTERS).trim().min(1, DOCUMENT_PRESENTERS), DOCUMENT_PRESENTERS)
       .optional(),
@@ -971,10 +971,10 @@ const agendaDocumentTopic = z.strictObject(
  */
 export const AgendaDocumentSchema = z
   .array(
-    z.discriminatedUnion('type', [agendaDocumentSession, agendaDocumentTopic], 'Type must be “session” or “topic”'),
-    'An agenda must be a list of entries',
+    z.discriminatedUnion('type', [agendaDocumentSession, agendaDocumentTopic], 'Type must be “session” or “topic”.'),
+    'An agenda must be a list of entries.',
   )
-  .min(1, 'At least one entry is required');
+  .min(1, 'At least 1 entry is required.');
 export type AgendaDocumentEntry = z.infer<typeof AgendaDocumentSchema>[number];
 
 /** POST /api/meetings/:id/read-agenda — read the agenda at a URL, for a chair to choose what to add from it. */
@@ -988,7 +988,7 @@ export const ReadAgendaFileBodySchema = z.object({
   source: z
     .string()
     .trim()
-    .min(1, 'Agenda file source is required')
+    .min(1, 'Agenda file source is required.')
     .refine((source) => utf8ByteLength(source) <= MAX_AGENDA_FILE_BYTES, {
       message: `Couldn’t import the agenda, as it’s larger than ${MAX_AGENDA_FILE_BYTES / 1024} KB.`,
     }),
@@ -1002,7 +1002,7 @@ export interface ReadAgendaResponse {
 
 /** POST /api/meetings/:id/import-agenda — add the entries that a chair has chosen from an agenda that was read. */
 export const ImportAgendaBodySchema = z.object({
-  entries: AgendaDocumentSchema.max(MAX_AGENDA_ENTRIES, `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`),
+  entries: AgendaDocumentSchema.max(MAX_AGENDA_ENTRIES, `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries.`),
   /** When true, place imported items into existing sessions that still have capacity. */
   slotIntoSessions: z.boolean().optional(),
 });
@@ -1024,22 +1024,22 @@ const userRef = z
   .superRefine((raw, ctx) => {
     const ref = canonicalUserRef(raw);
     if (ref === null) {
-      ctx.addIssue({ code: 'custom', message: 'A username or provider:id is required' });
+      ctx.addIssue({ code: 'custom', message: 'A username or provider:id is required.' });
       return;
     }
     const colon = ref.indexOf(':');
     if (colon === -1) {
       if (ref.length > 39 || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(ref)) {
-        ctx.addIssue({ code: 'custom', message: 'That isn’t a GitHub username' });
+        ctx.addIssue({ code: 'custom', message: 'That isn’t a GitHub username.' });
       }
       return;
     }
     const provider = ref.slice(0, colon);
     const rest = ref.slice(colon + 1);
     if (!/^[a-z][a-z0-9-]*$/.test(provider))
-      ctx.addIssue({ code: 'custom', message: `“${provider}” isn’t the name of a provider` });
+      ctx.addIssue({ code: 'custom', message: `“${provider}” isn’t the name of a provider.` });
     if (rest.length === 0 || /\s/.test(rest))
-      ctx.addIssue({ code: 'custom', message: `“${rest}” isn’t an account ID` });
+      ctx.addIssue({ code: 'custom', message: `“${rest}” isn’t an account ID.` });
   })
   .transform((raw) => canonicalUserRef(raw) as string);
 

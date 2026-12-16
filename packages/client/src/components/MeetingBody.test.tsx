@@ -304,7 +304,7 @@ describe('MeetingBody footer', () => {
     render(scene(makeMeeting(), { tab: 'agenda' }));
 
     fireEvent.click(within(chairDock()).getByRole('button', { name: 'Queue: open' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore queue…' }));
     expect(openTab()).toHaveAccessibleName('Queue');
     expect(screen.getByLabelText(/Queue entries/)).toHaveFocus();
   });
@@ -1695,7 +1695,7 @@ describe('MeetingBody poll setup', () => {
 
     rerender(scene(makeMeeting({ poll }), body));
     expectUnavailable(setup.getByRole('button', { name: 'Create poll' }));
-    expect(setup.getByText('Close the running poll first')).toBeVisible();
+    expect(setup.getByText('Close the running poll first.')).toBeVisible();
 
     rerender(scene(makeMeeting(), body));
     expectAvailable(setup.getByRole('button', { name: 'Create poll' }));
@@ -1714,7 +1714,7 @@ describe('MeetingBody poll setup', () => {
 
     rerender(scene(makeMeeting({ current }), body));
     expectUnavailable(setup.getByRole('button', { name: 'Create poll' }));
-    expect(setup.getByText(`The meeting ${how}`)).toBeVisible();
+    expect(setup.getByText(`The meeting ${how}.`)).toBeVisible();
 
     rerender(scene(makeMeeting(), body));
     expectAvailable(setup.getByRole('button', { name: 'Create poll' }));

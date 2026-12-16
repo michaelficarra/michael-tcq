@@ -155,7 +155,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
   }
 
   const fullReason = disconnected ?? (agendaFull ? AGENDA_FULL : undefined);
-  const importingReason = disconnected ?? (importing ? 'An import is under way' : undefined);
+  const importingReason = disconnected ?? (importing ? 'An import is under way.' : undefined);
 
   const controls = (
     <div
@@ -351,7 +351,7 @@ function StartOptions({
         <StartOption
           icon={<LinkIcon />}
           title="Import a TC39 agenda"
-          description="Paste the link to a meeting's agenda on GitHub."
+          description="Paste the link to a meeting’s agenda on GitHub."
           action="Import from URL"
           onClick={onImportUrl}
           unavailable={importUnavailable}

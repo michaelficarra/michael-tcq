@@ -170,7 +170,7 @@ test.describe('Presentation Mode', () => {
       `Clarifying Question: ${longTopic} (${longName})`,
       ...Array.from({ length: 11 }, (_, i) => `New Topic: Topic ${i + 2}`),
     ];
-    await chooseFromQueueMenu(page, 'Restore queue');
+    await chooseFromQueueMenu(page, 'Restore queue…');
     await page.getByLabel(/Queue entries/).fill(entries.join('\n'));
     await page.getByRole('button', { name: 'Restore queue' }).click();
     const queue = page.getByRole('list', { name: 'Queued speakers' });

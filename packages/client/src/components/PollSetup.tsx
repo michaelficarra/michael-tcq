@@ -333,7 +333,7 @@ export function PollSetup({
             <RemoveButton
               onClick={() => removeOption(opt.key)}
               unavailable={
-                options.length <= MIN_POLL_OPTIONS ? `A poll needs at least ${MIN_POLL_OPTIONS} options` : undefined
+                options.length <= MIN_POLL_OPTIONS ? `A poll needs at least ${MIN_POLL_OPTIONS} options.` : undefined
               }
               className="my-0.75 pointer-coarse:-my-px"
               aria-label="Remove option"
@@ -378,7 +378,7 @@ export function PollSetup({
         look="link"
         onClick={addOption}
         unavailable={
-          options.length >= MAX_POLL_OPTIONS ? `A poll can have at most ${MAX_POLL_OPTIONS} options` : undefined
+          options.length >= MAX_POLL_OPTIONS ? `A poll can have at most ${MAX_POLL_OPTIONS} options.` : undefined
         }
         className="mb-3"
       >
@@ -411,7 +411,9 @@ export function PollSetup({
             unavailable={
               disconnected ??
               submitDisabledReason ??
-              (validOptions.length < MIN_POLL_OPTIONS ? `Give at least ${MIN_POLL_OPTIONS} options a label` : undefined)
+              (validOptions.length < MIN_POLL_OPTIONS
+                ? `Give at least ${MIN_POLL_OPTIONS} options a label.`
+                : undefined)
             }
             look="primary"
           >

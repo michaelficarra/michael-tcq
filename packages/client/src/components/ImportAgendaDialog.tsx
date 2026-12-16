@@ -39,7 +39,7 @@ import { DialogHeader } from './ui/DialogHeader.js';
 const TITLE = 'Import agenda';
 
 /** Why nothing can be added while nothing is ticked. */
-const NOTHING_TICKED = 'Tick what you want to add';
+const NOTHING_TICKED = 'Tick what you want to add.';
 
 /** Says that the connection failed as entries were being added, by when the server may have added them. */
 const NO_ANSWER = 'The server didn’t answer, so this may not have been added. Check your agenda before you try again.';

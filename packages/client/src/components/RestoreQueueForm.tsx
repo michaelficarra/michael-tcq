@@ -61,7 +61,7 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
           onClick={handleRestoreQueue}
           unavailable={
             disconnected ??
-            (restoring ? QUEUE_BEING_RESTORED : restoreText.trim() ? undefined : 'Paste at least 1 entry to add')
+            (restoring ? QUEUE_BEING_RESTORED : restoreText.trim() ? undefined : 'Paste at least 1 entry to add.')
           }
           look="primary"
         >

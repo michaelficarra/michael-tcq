@@ -677,7 +677,7 @@ const PARTS: GuidePart[] = [
                 <strong>Copy queue</strong> copies the queue as text, 1 entry per line, each with its author.
               </li>
               <li>
-                <strong>Restore queue</strong> opens the Queue tab with a box to paste entries in that form, and adds
+                <strong>Restore queue…</strong> opens the Queue tab with a box to paste entries in that form, and adds
                 each on behalf of its author.
               </li>
             </ul>
