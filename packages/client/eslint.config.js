@@ -3,7 +3,7 @@ import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import { defineConfig, globalIgnores } from 'eslint/config';
-import { typescript } from '../../eslint.config.mjs';
+import { replacedWords, typescript } from '../../eslint.config.mjs';
 
 /**
  * The classes that the shared styles take the place of, and what to use instead.
@@ -125,7 +125,14 @@ export default defineConfig([
       // allowed for diagnostics that should be visible to end-users in the
       // browser console (e.g. socket-rejection warnings in useAdvanceAction).
       'no-console': ['error', { allow: ['warn', 'error'] }],
-      'no-restricted-syntax': ['error', sharedButton, ...explainedControls, ...replacedClasses, ...addedColours],
+      'no-restricted-syntax': [
+        'error',
+        sharedButton,
+        ...explainedControls,
+        ...replacedClasses,
+        ...addedColours,
+        ...replacedWords,
+      ],
     },
   },
   {

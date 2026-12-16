@@ -43,6 +43,8 @@ A dialog has 1 button to leave it by:
 
 ## Wording
 
+ESLint refuses the words that are wrong wherever they are, such as “Failed to”, and names what to write instead. They are in `REPLACED_WORDS` in `eslint.config.mjs`. These rules are for the rest.
+
 - A control or a heading is capitalised like a sentence: “Create poll”, not “Create Poll”. The 4 types of entry are names, and so are the tabs, so they keep their capitals wherever they are: “You can only raise a Point of Order.”, “Read the Log”. The agenda and the queue are also things, which have none: “This removes it from the agenda.”
 - What stands alone is created, such as a meeting or a poll, and what goes in a list is added, such as an agenda item. 1 verb goes all the way through: “Add item” opens “Add agenda item”, which ends in **Add** and its hint, “Enter to add”.
 - Each thing has 1 name, so that nobody wonders whether 2 names are for 2 things:
@@ -55,6 +57,7 @@ A dialog has 1 button to leave it by:
   | **participant**      | anybody in a meeting; each of their open tabs is a **connection** | person, people, attendee |
   | **voted**            | how many participants took part in a poll, as in “5 voted”        | voters                   |
   | **sign in**, **out** | connecting TCQ to an account, or not                              | log in, log out          |
+  | **press**            | using a control, whether with a mouse, a finger, or a key         | click, tap               |
   | **Cancel**           | leaving something as it was                                       | Keep, No                 |
 
 - In a sentence, the name of an agenda item or a session goes in quotation marks, without its number, and no heavier than the words around it: “This ends “Iterator join” now.” Alone, or under a label, it needs no marks. Its number is for finding it on the Agenda, so it comes with the name only where the 2 stand on their own, as in a section’s heading in the Log.
@@ -62,9 +65,8 @@ A dialog has 1 button to leave it by:
 - A place with nothing in it says so in a whole sentence that names it, in `emptyText`: “The queue is empty.”, “You have no saved topics.”
 - A dialog says what its button does in the present, with the button as the subject: “This removes it from the agenda for everyone.”, not “It will be removed…” or “You’ll remove…”. “You” is for what its reader can do: “You can’t undo it.”
 - When something fails, say what couldn’t be done, then why or what to do next: “Couldn’t move the entry, as the queue just changed. Try again.” It starts with what the reader was trying to do, as they may have pressed several things since. A rule is “You can’t…”, or “Only chairs can…” if it depends on who is asking. This goes for the server’s messages too, as the app shows them as they are.
-- A control is pressed, whether with a mouse, a finger, or a key, so it isn’t clicked or tapped.
 - A whole sentence ends with a full stop, even alone, as in a toast or the reason that a button gives. A title, a label, or a placeholder has none, nor does a line of facts with a “·” between them.
-- Numbers are digits: “at least 1 entry”. Apostrophes and quotation marks are curly: ’ and “ ”.
+- Numbers are digits: “at least 1 entry”. Quotation marks are curly, as apostrophes are.
 - Text speaks to whoever reads it: “You can only raise…”, not “Participants can only raise…”.
 
 ## Checking a change
