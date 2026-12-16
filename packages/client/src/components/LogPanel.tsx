@@ -581,7 +581,7 @@ function LogContents({ groups, sectionIds, itemNumbers, minutes, inSheet }: LogC
     // Beside the minutes, lowered to bring its first heading level with theirs,
     // which shares a taller row with the Export button, and is at the top until
     // the meeting concludes.
-    <ContentsList current={current} inSheet={inSheet} className={inSheet ? '' : 'pt-0.75'}>
+    <ContentsList current={current} inSheet={inSheet} className={inSheet ? '' : 'pt-0.75 max-lg:hidden'}>
       {groups.map((group) => (
         <ContentsGroup
           key={group.key}
@@ -798,16 +798,22 @@ function Minutes({
   }
 
   return (
+    // As the window is resized past `CONTENTS_MEDIA_QUERY`, the list comes or
+    // goes only once React has rendered. So CSS makes or removes its column, at
+    // the same width (`lg`), and hides a list that is about to go. The minutes
+    // would otherwise be squeezed until then, losing the reader's place. Nor
+    // does the `display` of this element change, as some browsers then no longer
+    // keep the reader's place in it as the meeting moves on.
     <div
-      className={
-        contents && roomForContents
-          ? 'grid grid-cols-[clamp(16rem,24vw,18rem)_minmax(0,45rem)] justify-center gap-x-10 print:block'
-          : ''
-      }
+      // For MeetingBody, which makes the tab wide enough for both.
+      data-has-contents={contents ? '' : undefined}
+      className={`grid grid-cols-1 print:block ${
+        contents ? 'lg:grid-cols-[clamp(16rem,24vw,18rem)_minmax(0,45rem)] lg:justify-center lg:gap-x-10' : ''
+      }`}
     >
       {roomForContents && contents}
 
-      <div ref={setMinutes}>
+      <div ref={setMinutes} className={contents ? 'lg:col-start-2' : ''}>
         <KeepSectionInPlace minutes={minutes} order={order}>
           <PrintedTitle
             title={meeting.title}

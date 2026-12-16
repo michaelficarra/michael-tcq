@@ -317,7 +317,7 @@ function MeetingBodyContents({
           tab="log"
           hidden={activeTab !== 'log'}
           layout="column"
-          className="tcq-poll-card-room lg:has-[nav]:max-w-[68.5rem] print:max-w-none! print:p-0"
+          className="tcq-poll-card-room lg:has-data-has-contents:max-w-[68.5rem] print:max-w-none! print:p-0"
         >
           <LogPanel log={log} status={logStatus} presenting={presenting} />
         </MeetingTab>

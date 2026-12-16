@@ -22,7 +22,8 @@ import { subheading } from './ui/headingStyles.js';
 /**
  * Matches windows with room for a contents list beside the minutes or the
  * agenda: 1024px at the default text size. The Help tab's guide is narrower,
- * so it has room sooner.
+ * so it has room sooner. It is the same width as Tailwind's `lg`, by which the
+ * caller's grid makes the list's column.
  */
 export const CONTENTS_MEDIA_QUERY = '(width >= 64rem)';
 

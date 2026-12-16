@@ -831,6 +831,53 @@ test.describe('The place of whoever is part-way down the Log', () => {
     }
   });
 
+  test('keeps it as the contents list comes and goes with the width of the window, and as the meeting then moves on', async ({
+    browser,
+    page,
+  }) => {
+    const items = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India'];
+    const meetingId = await createMeeting(page);
+    for (const item of items) await addAgendaItem(page, item);
+    await startMeeting(page);
+    for (const item of items.slice(0, -3)) await advanceAgenda(page, `${item} is agreed`);
+
+    const { page: reader, context } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await reader.setViewportSize({ width: 1280, height: 400 });
+      await goToLogTab(reader);
+      const list = logPanel(reader).getByRole('navigation', { name: 'Contents' });
+      await expect(list).toBeVisible();
+      const delta = () => itemHeadings(reader).filter({ hasText: 'Delta' }).boundingBox();
+      const expectStillAt = async (place: number) => {
+        await drawn(reader);
+        expect(Math.abs((await delta())!.y - place)).toBeLessThanOrEqual(1);
+      };
+
+      // The sections are as tall at either width, so nothing need move. The
+      // reader scrolls only before each, as scrolling afterwards can hide the fault.
+      for (const [width, lists, next] of [
+        [900, 0, 'Hotel'],
+        [1280, 1, 'India'],
+      ] as const) {
+        await section(reader, 'Echo').evaluate((el) => {
+          const scroller = el.closest('[data-tab-scroller]')!;
+          scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 30;
+        });
+        await drawn(reader);
+        const place = (await delta())!.y;
+        await reader.setViewportSize({ width, height: 400 });
+        await expect(list).toHaveCount(lists);
+        await expectStillAt(place);
+
+        await advanceAgenda(page, 'Agreed');
+        await expect(itemHeadings(reader).first()).toContainText(next);
+        await expectStillAt(place);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
   test('keeps it as a session is moved', async ({ browser, page }) => {
     const [morning, afternoon] = [
       ['Alpha', 'Bravo', 'Charlie', 'Delta'],
