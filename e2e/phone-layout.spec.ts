@@ -1496,7 +1496,9 @@ test.describe('Phone layout at 360px', () => {
 });
 
 test.describe('Phone layout at 320px', () => {
-  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true });
+  // A dialog grows as it opens, unless the user prefers less motion, and would
+  // be measured on the way.
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, contextOptions: { reducedMotion: 'reduce' } });
 
   test('the ✕ of a poll option has room for a fingertip, clear of its label and of the next ✕', async ({ page }) => {
     await createStartedMeeting(page);
