@@ -304,6 +304,46 @@ test.describe('reading along while others make changes', () => {
     }
   });
 
+  test('the Queue tab stays where it is as the entry being written is moved, out of view', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createStartedMeeting(page);
+    const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
+    await chooseFromQueueMenu(page, 'Restore queue');
+    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByRole('button', { name: 'Add to queue' }).click();
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      const rows = (on: Page) => on.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+      const rowOf = (on: Page, topic: string) => rows(on).filter({ has: on.getByText(topic, { exact: true }) });
+      await expect(rowOf(second.page, 'Queued 24')).toBeAttached();
+      await addQueueEntry(second.page, 'New Topic', 'Mine');
+      await entryAction(rowOf(second.page, 'Mine'), 'Edit');
+      const field = second.page.getByLabel('Topic description');
+      await field.fill('Half of a to');
+
+      // Up past others, and down past them again. Moving a row can mean taking
+      // it out of the page and putting it back, with its focus.
+      for (const [end, place] of [
+        ['top', 0],
+        ['bottom', 24],
+      ] as const) {
+        await readFrom(rowOf(second.page, 'Queued 8'));
+        await expect(field).not.toBeInViewport();
+        const readingAt = await placeOf(rowOf(second.page, 'Queued 8'));
+        await entryAction(rowOf(page, 'Mine'), `To the ${end} of New Topics`);
+        await expect(rows(second.page).nth(place).getByLabel('Topic description')).toBeAttached();
+        await expectStillAt(rowOf(second.page, 'Queued 8'), readingAt);
+        await expect(field).toBeFocused();
+        await expect(field).toHaveValue('Half of a to');
+      }
+    } finally {
+      await second.context.close();
+    }
+  });
+
   test('the Queue tab stays where it is as an entry goes to the top of the queue, which is in view too', async ({
     browser,
     page,
