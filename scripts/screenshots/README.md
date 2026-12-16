@@ -78,7 +78,7 @@ Output: `docs/screenshots/<name>.png`, except for `help-pictures.mjs` (see [The 
 
 `help-pictures.mjs` writes the pictures in the Help tab's user guide (`packages/client/src/components/HelpPanel.tsx`) to `packages/client/src/assets/help/`, which the client bundles. The guide has 1 picture, of the Queue tab, in each theme: `queue-light.png`, `queue-dark.png`, `queue-high-contrast-light.png`, and `queue-high-contrast-dark.png`. Each pictures the now card, a short queue, and the entry buttons along the bottom, taken at twice its size in CSS pixels so that it stays sharp on high-density screens.
 
-Before taking each picture, the script draws numbered badges on the edges of the parts that the guide's “What's Happening Now” section explains in a numbered list: the agenda item, the speaker, who is up next, and the entry buttons. The badges are placed from where those parts are drawn, so they follow the layout, but their order is the list's: if you change one, change the other.
+Before taking each picture, the script draws numbered badges on the edges of the parts that the guide's “What’s happening now” section explains in a numbered list: the agenda item, the speaker, who is up next, and the entry buttons. The badges are placed from where those parts are drawn, so they follow the layout, but their order is the list's: if you change one, change the other.
 
 It also writes `sizes.json` beside the pictures, holding their size in CSS pixels, which the guide gives its images as their width and height, so that the page doesn't shift as they load. Every theme's picture must be the same size, and the script fails if they aren't.
 

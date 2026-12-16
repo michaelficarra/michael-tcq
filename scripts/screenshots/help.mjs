@@ -23,7 +23,7 @@ try {
     await switchUser('bakkot');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#help`);
     await page.getByRole('tabpanel', { name: 'Help' }).waitFor();
-    await page.getByRole('heading', { name: 'How to Use TCQ' }).waitFor();
+    await page.getByRole('heading', { name: 'How to use TCQ' }).waitFor();
   });
 } finally {
   chair.close();

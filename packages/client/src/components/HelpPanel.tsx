@@ -111,8 +111,8 @@ function SectionRef({ to }: { to: SectionId }) {
 }
 
 /**
- * One of the numbered parts of the Queue tab that the picture in “What's
- * Happening Now” marks with a badge like this one's.
+ * One of the numbered parts of the Queue tab that the picture in “What’s
+ * happening now” marks with a badge like this one's.
  */
 function Callout({ n, children }: { n: number; children: ReactNode }) {
   return (
@@ -137,7 +137,7 @@ const QUEUE_PICTURES = [
 function QueuePicture() {
   const alt =
     'The Queue tab during a meeting, numbered 1 to 4: the current agenda item, who is speaking, who is up next, ' +
-    'and, along the bottom, the buttons for joining the queue and raising a point of order.';
+    'and, along the bottom, the buttons for joining the queue and raising a Point of Order.';
   const { width, height } = pictureSizes.queue;
   // All are rendered, and the theme's classes show one; a lazy image that
   // isn't shown is never fetched.
@@ -165,12 +165,12 @@ function QueuePicture() {
 const PARTS: GuidePart[] = [
   {
     id: 'everyone',
-    title: 'For Everyone',
+    title: 'For everyone',
     chairsOnly: false,
     sections: [
       {
         id: 'meeting-flow',
-        title: 'How a Meeting Runs',
+        title: 'How a meeting runs',
         body: (
           <>
             <p className={PARAGRAPH}>
@@ -179,11 +179,11 @@ const PARTS: GuidePart[] = [
               the front of it in turn.
             </p>
             <p className={PARAGRAPH}>
-              The queue isn't first come, first served. Each entry has a type, and the more urgent types go first: a
+              The queue isn’t first come, first served. Each entry has a type, and the more urgent types go first: a
               Clarifying Question before a Reply, and a Reply before a New Topic (see <SectionRef to="entering-queue" />
-              ). When a speaker raises a new topic, it becomes the current topic, and replies respond to it until the
-              next new topic is called. While a presenter introduces an item, there's nothing to reply to yet, so raise
-              a New Topic or ask a Clarifying Question.
+              ). When a New Topic is called, it becomes the current topic, and Replies respond to it until the next New
+              Topic is called. While a presenter introduces an item, there’s nothing to reply to yet, so raise a New
+              Topic or ask a Clarifying Question.
             </p>
             <p className={PARAGRAPH}>
               When the discussion of an item is over, a chair records its conclusion and moves on to the next item,
@@ -196,26 +196,26 @@ const PARTS: GuidePart[] = [
       },
       {
         id: 'joining',
-        title: 'Joining and Inviting',
+        title: 'Joining and inviting',
         body: (
           <>
             <p className={PARAGRAPH}>
               Follow a link to the meeting, scan its QR code, or paste its link or ID into the field at the top of the
-              home page and click <strong>Join</strong>. The home page also lists the meetings you've taken part in, so
+              home page and press <strong>Join</strong>. The home page also lists the meetings you’ve taken part in, so
               that you can rejoin them, under <strong>In progress</strong>, <strong>Coming up</strong>, and{' '}
               <strong>Concluded</strong>. It tags those you chair or present in, and says which are{' '}
               <strong>Live</strong>, with participants connected to them now.
             </p>
             <p className={PARAGRAPH}>
               To invite others, choose <strong>Share</strong> from the menu (☰), or from <strong>More</strong> on a
-              phone. It gives the meeting's link, with a button to copy it, a QR code that anyone in the room can scan
-              with their phones, and the meeting's ID. Anyone with the link can see the meeting's title, and whether it
+              phone. It gives the meeting’s link, with a button to copy it, a QR code that anyone in the room can scan
+              with their phones, and the meeting’s ID. Anyone with the link can see the meeting’s title, and whether it
               is live, before they sign in.
             </p>
             <p className={PARAGRAPH}>
-              The navigation bar says <strong>Live</strong> while you're connected, with the number of connections to
+              The navigation bar says <strong>Live</strong> while you’re connected, with the number of connections to
               the meeting in parentheses. In a narrow window, it may show only a green dot and that number. If it says{' '}
-              <strong>Disconnected</strong>, what you see may be out of date, and you can't change anything in the
+              <strong>Disconnected</strong>, what you see may be out of date, and you can’t change anything in the
               meeting until the connection returns.
             </p>
           </>
@@ -223,12 +223,12 @@ const PARTS: GuidePart[] = [
       },
       {
         id: 'agenda',
-        title: 'Reading the Agenda',
+        title: 'Reading the agenda',
         body: (
           <>
             <p className={PARAGRAPH}>
-              The <strong>Agenda</strong> tab lists the meeting's items in order, each with its presenters and how long
-              it's expected to take. The item under discussion is highlighted and labelled <strong>Now</strong>, with a
+              The <strong>Agenda</strong> tab lists the meeting’s items in order, each with its presenters and how long
+              it’s expected to take. The item under discussion is highlighted and labelled <strong>Now</strong>, with a
               bar measuring its time against its estimate, and how much time it has left. Once the estimate runs out,
               the bar turns red, and the row says how far over the item is. Items already covered are dimmed, with the
               time they actually took in place of their estimate, and the conclusion the chairs recorded below them.
@@ -240,29 +240,29 @@ const PARTS: GuidePart[] = [
               much of its time is free for more items or, as a warning, by how much its items run over, counting any
               extra time the current item is taking. The meeting pauses at the end of each session, and a line on the
               agenda shows where, until a chair resumes it with the next item. Notes from the chairs, such as links to
-              the meeting's documents, can appear above and below the list.
+              the meeting’s documents, can appear above and below the list.
             </p>
           </>
         ),
       },
       {
         id: 'now',
-        title: "What's Happening Now",
+        title: 'What’s happening now',
         body: (
           <>
             <p className={PARAGRAPH}>
-              The top of the <strong>Queue</strong> tab is a card showing what's happening now.
+              The top of the <strong>Queue</strong> tab is a card showing what’s happening now.
             </p>
             <QueuePicture />
             <ol className="mb-3 space-y-2">
               <Callout n={1}>
-                The current agenda item, with a bar measuring its time against its estimate, and when it's expected to
+                The current agenda item, with a bar measuring its time against its estimate, and when it’s expected to
                 end. Once the estimate runs out, the bar and the time turn red.
               </Callout>
               <Callout n={2}>
-                Who is speaking, for how long, and what they queued to say. When you're called, this part turns teal and
-                says <strong>You're speaking</strong>. Labels say when the speaker presents the item, and what kind of
-                entry they queued, unless it was a new topic. While someone responds to a topic, the topic is shown
+                Who is speaking, for how long, and what they queued to say. When you’re called, this part turns teal and
+                says <strong>You’re speaking</strong>. Labels say when the speaker presents the item, and what type of
+                entry they queued, unless it was a New Topic. While someone responds to a topic, the topic is shown
                 below them, with how long it has been under discussion.
               </Callout>
               <Callout n={3}>
@@ -270,15 +270,15 @@ const PARTS: GuidePart[] = [
                 ).
               </Callout>
               <Callout n={4}>
-                The buttons for joining the queue (see <SectionRef to="entering-queue" />) and raising a point of order
+                The buttons for joining the queue (see <SectionRef to="entering-queue" />) and raising a Point of Order
                 (see <SectionRef to="points-of-order" />
                 ), which stay along the bottom of every tab.
               </Callout>
             </ol>
             <p className={PARAGRAPH}>
-              In a wide window, the agenda is open beside the queue, from the current session on, so you can see what's
-              coming up. While it's open, the current agenda item and its bar are there rather than on the card. Click
-              the agenda's heading to hide it, and the agenda item on the card to bring it back, or press <Kbd>a</Kbd>{' '}
+              In a wide window, the agenda is open beside the queue, from the current session on, so you can see what’s
+              coming up. While it’s open, the current agenda item and its bar are there rather than on the card. Press
+              the agenda’s heading to hide it, and the agenda item on the card to bring it back, or press <Kbd>a</Kbd>{' '}
               for either.
             </p>
             <p className={PARAGRAPH}>
@@ -286,19 +286,19 @@ const PARTS: GuidePart[] = [
               keeps the speaker and the agenda item in sight.
             </p>
             <p className={PARAGRAPH}>
-              While somebody is speaking, every other tab says who in a line along the top, which turns teal when you're
-              called. Click the line to open the <strong>Queue</strong> tab.
+              While somebody is speaking, every other tab says who in a line along the top, which turns teal when you’re
+              called. Press the line to open the <strong>Queue</strong> tab.
             </p>
           </>
         ),
       },
       {
         id: 'entering-queue',
-        title: 'Entering the Queue',
+        title: 'Entering the queue',
         body: (
           <>
             <p className={PARAGRAPH}>
-              To ask to speak, press one of the entry buttons along the bottom of the screen, whichever tab you're on.
+              To ask to speak, press one of the entry buttons along the bottom of the screen, whichever tab you’re on.
               There are 3 types of entry, and the queue puts the more urgent types first:
             </p>
             <ul className={BULLETS}>
@@ -308,7 +308,7 @@ const PARTS: GuidePart[] = [
               </li>
               <li>
                 <strong className="text-cyan-700 dark:text-cyan-400">Reply</strong>, to respond to the current topic.
-                Hovering over the button shows which topic that is; with no current topic, there's nothing to reply to.
+                Hovering over the button shows which topic that is; with no current topic, there’s nothing to reply to.
               </li>
               <li>
                 <strong className="text-blue-700 dark:text-blue-400">New Topic</strong>, to raise a new line of
@@ -317,31 +317,31 @@ const PARTS: GuidePart[] = [
             </ul>
             <p className={PARAGRAPH}>
               Entries of the same type keep the order they were added in. On a computer, each button shows its keyboard
-              shortcut if there's room. Where there isn't, as on a phone, the buttons get shorter:{' '}
+              shortcut if there’s room. Where there isn’t, as on a phone, the buttons get shorter:{' '}
               <strong>Clarifying Question</strong> reads <strong>Question</strong>, <strong>Reply</strong> may be an
               arrow, <strong>Saved</strong> is a star, <strong>Request poll</strong> is a bar chart, and{' '}
-              <strong>Point of Order</strong> is a flag. If a button is faint, press it to see why you can't use it at
+              <strong>Point of Order</strong> is a flag. If a button is faint, press it to see why you can’t use it at
               the moment.
             </p>
             <p className={PARAGRAPH}>
               Your entry joins the queue as soon as you press the button, and the <strong>Queue</strong> tab opens with
               its placeholder topic selected for you to type over. Save it to show everyone what you want to say, or
               press <strong>Cancel</strong> or <Kbd>Escape</Kbd> before saving to leave the queue again. On a phone, you
-              write it in a panel at the bottom of the screen, and swiping the panel down or tapping outside it also
-              cancels. If you're called while you're still typing, you can finish what you're writing, which moves to
+              write it in a panel at the bottom of the screen, and swiping the panel down or pressing outside it also
+              cancels. If you’re called while you’re still typing, you can finish what you’re writing, which moves to
               the top of the tab, or stays in the panel on a phone, or you can just start speaking. If you lose your
-              connection, you keep your place, and can save what you've written once you're connected again.
+              connection, you keep your place, and can save what you’ve written once you’re connected again.
             </p>
             <p className={PARAGRAPH}>
               <strong>Saved</strong>, beside the buttons, holds topics you raise often, each with its own type, and adds
-              one to the queue, or raises it as a point of order, in a single click. It starts with "👍 I support this.
-              (EOM)" (see <SectionRef to="your-entries" />
+              one to the queue, or raises it as a Point of Order, with 1 press. It starts with “👍 I support this.
+              (EOM)” (see <SectionRef to="your-entries" />
               ), and you can change the list in Preferences (see <SectionRef to="preferences" />
               ).
             </p>
             <p className={PARAGRAPH}>
-              Sometimes you can't join the queue: before the meeting starts, while it's paused between sessions, and
-              after it ends, when there's nothing to discuss, and while a chair has closed the queue, for example
+              Sometimes you can’t join the queue: before the meeting starts, while it’s paused between sessions, and
+              after it ends, when there’s nothing to discuss, and while a chair has closed the queue, for example
               because time is running out. A line in place of the buttons says so. A closed queue opens again when a
               chair reopens it or moves on to the next item.
             </p>
@@ -350,30 +350,30 @@ const PARTS: GuidePart[] = [
       },
       {
         id: 'your-entries',
-        title: 'Your Queue Entries',
+        title: 'Your queue entries',
         body: (
           <>
             <p className={PARAGRAPH}>
-              The queue's entries are grouped by type, in the order the chairs will call them, and your own entries are
+              The queue’s entries are grouped by type, in the order the chairs will call them, and your own entries are
               marked with a teal border on their left.
             </p>
             <p className={PARAGRAPH}>
               Open the <strong>⋯</strong> button at the end of one of your entries to edit, move, or delete it. You can
-              move your entries further down the queue to let others go first, but not ahead of anyone else's. With a
+              move your entries further down the queue to let others go first, but not ahead of anyone else’s. With a
               mouse or trackpad, you can also drag them by their handles.
             </p>
             <p className={PARAGRAPH}>
-              If you want something on the record but don't need to speak, end your topic with <strong>EOM</strong> (end
-              of message), as in "+1 for Stage 1 (EOM)". TCQ shows it with an <EomPill /> label, so that the chair knows
-              to read it out and move on. When it's called, you see <strong>Your message</strong> rather than{' '}
-              <strong>You're speaking</strong>, as you don't have to do anything. If someone's EOM entry already says
+              If you want something on the record but don’t need to speak, end your topic with <strong>EOM</strong> (end
+              of message), as in “+1 for Stage 1 (EOM)”. TCQ shows it with an <EomPill /> label, so that the chair knows
+              to read it out and move on. When it’s called, you see <strong>Your message</strong> rather than{' '}
+              <strong>You’re speaking</strong>, as you don’t have to do anything. If someone’s EOM entry already says
               what you would, press 👍 beside their name to +1 it rather than queuing the same thing.
             </p>
             <p className={PARAGRAPH}>
               Topics can use basic markdown: <strong>**bold**</strong>, <em>*italic*</em>,{' '}
               <Code>~~strikethrough~~</Code>, <Code>`code`</Code>, and <Code>[links](url)</Code>. A date and time
               written with its time zone, such as <Code>2026-12-08T10:00[America/New_York]</Code> or{' '}
-              <Code>2026-12-08T15:00Z</Code>, appears in each reader's own time zone, wherever TCQ shows what
+              <Code>2026-12-08T15:00Z</Code>, appears in each reader’s own time zone, wherever TCQ shows what
               participants have written.
             </p>
           </>
@@ -385,23 +385,23 @@ const PARTS: GuidePart[] = [
         body: (
           <>
             <p className={PARAGRAPH}>
-              If there's a problem with the meeting itself that needs attention now, such as "remote participants can't
-              hear the presenter" or "the notes document isn't working", press{' '}
+              If there’s a problem with the meeting itself that needs attention now, such as “remote participants can’t
+              hear the presenter” or “the notes document isn’t working”, press{' '}
               <strong className="text-red-700 dark:text-red-400">Point of Order</strong>. You can at any time, even when
-              you can't join the queue. It interrupts everyone, so use it sparingly.
+              you can’t join the queue. It interrupts everyone, so use it sparingly.
             </p>
             <p className={PARAGRAPH}>
-              Everyone sees your name in red straight away, at the top of whichever tab they're on, while you write what
-              the problem is. If you don't have time to write anything, just press <Kbd>Enter</Kbd>. Press{' '}
+              Everyone sees your name in red straight away, at the top of whichever tab they’re on, while you write what
+              the problem is. If you don’t have time to write anything, just press <Kbd>Enter</Kbd>. Press{' '}
               <strong>Cancel</strong> or <Kbd>Escape</Kbd> before saving to take it back. You can have 1 up at a time.
             </p>
             <p className={PARAGRAPH}>
               It stays up until a chair has dealt with it, or you press <strong>Withdraw</strong>. Meanwhile, the
               speaker keeps the floor, and the queue stays as it is. If someone else has raised the problem that you
-              have, press 👍 beside it to +1 it, so that the chairs know it isn't only them.
+              have, press 👍 beside it to +1 it, so that the chairs know it isn’t only them.
             </p>
             <p className={PARAGRAPH}>
-              Once the meeting has concluded, only the chairs see a point of order, the next time that they open the
+              Once the meeting has concluded, only the chairs see a Point of Order, the next time that they open the
               meeting. You can use one then to tell them that a conclusion is wrong, for example.
             </p>
           </>
@@ -413,26 +413,26 @@ const PARTS: GuidePart[] = [
         body: (
           <>
             <p className={PARAGRAPH}>
-              When a chair starts a poll, it opens for everyone in the corner of the page, whichever tab they're on.
-              Click an option to choose it, and click it again to take your choice back. The poll says whether to choose
+              When a chair starts a poll, it opens for everyone in the corner of the page, whichever tab they’re on.
+              Press an option to choose it, and press it again to take your choice back. The poll says whether to choose
               just 1 option or any that apply. Each option shows how many participants chose it, and hovering over it
-              shows who. You can't vote for the first 2 seconds, in case the poll opens just as you click something
+              shows who. You can’t vote for the first 2 seconds, in case the poll opens just as you press something
               under it.
             </p>
             <p className={PARAGRAPH}>
               You can carry on with the rest of the meeting while the poll is open: follow the speaker, join the queue,
-              or change tabs. If it's in your way, click <strong>Hide</strong>; a bar above the entry buttons, on every
+              or change tabs. If it’s in your way, press <strong>Hide</strong>; a bar above the entry buttons, on every
               tab, then brings it back. On a phone, the poll rises from the bottom of the screen and covers the page,
               and you can swipe it down to hide it and swipe the bar up to bring it back.
             </p>
             <p className={PARAGRAPH}>
-              When the poll closes, you see its final counts for a few seconds, unless you'd hidden it. The log keeps
+              When the poll closes, you see its final counts for a few seconds, unless you’d hidden it. The Log keeps
               them.
             </p>
             <p className={PARAGRAPH}>
-              To suggest a poll yourself, click <strong>Request poll</strong>, beside the entry buttons, set up the
+              To suggest a poll yourself, press <strong>Request poll</strong>, beside the entry buttons, set up the
               question and options, and send it. Only you and the chairs see your request, and a chair can start it,
-              edit it first, or dismiss it. Until then, it's listed below the card, with <strong>Edit</strong> and{' '}
+              edit it first, or dismiss it. Until then, it’s listed below the card, with <strong>Edit</strong> and{' '}
               <strong>Withdraw</strong> buttons. Requests are cleared when the meeting moves on to the next item.
             </p>
           </>
@@ -443,28 +443,29 @@ const PARTS: GuidePart[] = [
         title: 'The Log',
         body: (
           <p className={PARAGRAPH}>
-            The <strong>Log</strong> tab holds the meeting's minutes, under the same sessions as the agenda. The latest
-            agenda item is first while the meeting goes on. Once it has concluded, the meeting's link opens this tab,
+            The <strong>Log</strong> tab holds the meeting’s minutes, under the same sessions as the agenda. The latest
+            agenda item is first while the meeting goes on. Once it has concluded, the meeting’s link opens this tab,
             and the items run from the first to the last. Each item gives the times it ran between, its conclusion, who
-            spoke on each topic, with replies and questions nested under the topic they responded to, and the results of
-            any polls. If you presented an item, you can put its conclusion right with <strong>Edit conclusion</strong>,
-            or write one with <strong>Add conclusion</strong>, once the item is over. When a conclusion has been
-            corrected, you can see who did it, and what it said before. A list beside the minutes takes you straight to
-            any item. In a narrow window, such as a phone's, <strong>Contents</strong> opens it. To keep a copy of the
-            minutes, print this tab, or save it as a PDF, from your browser. <strong>Export</strong> downloads the whole
-            log as a Markdown file instead, ending with how long each participant spoke.
+            spoke on each topic, with Replies and Clarifying Questions nested under the topic they responded to, and the
+            results of any polls. If you presented an item, you can put its conclusion right with{' '}
+            <strong>Edit conclusion</strong>, or write one with <strong>Add conclusion</strong>, once the item is over.
+            When a conclusion has been corrected, you can see who did it, and what it said before. A list beside the
+            minutes takes you straight to any item. In a narrow window, such as a phone’s, <strong>Contents</strong>{' '}
+            opens it. To keep a copy of the minutes, print this tab, or save it as a PDF, from your browser.{' '}
+            <strong>Export</strong> downloads the whole Log as a Markdown file instead, ending with how long each
+            participant spoke.
           </p>
         ),
       },
       {
         id: 'presentation',
-        title: 'Presentation Mode',
+        title: 'Presentation mode',
         body: (
           <>
             <p className={PARAGRAPH}>
               To show the meeting on a projector, choose <strong>Present</strong> from the menu (☰, or{' '}
               <strong>More</strong> on a phone), or press <Kbd>f</Kbd>. TCQ goes fullscreen, hides its controls, and
-              draws the open tab in type large enough to read from the back of the room. The Queue tab shows what's
+              draws the open tab in type large enough to read from the back of the room. The Queue tab shows what’s
               happening now, the front of the queue, and any running poll. The Agenda tab shows the whole agenda, and
               follows the meeting from item to item.
             </p>
@@ -477,15 +478,15 @@ const PARTS: GuidePart[] = [
       },
       {
         id: 'preferences',
-        title: 'Preferences and Shortcuts',
+        title: 'Preferences and shortcuts',
         body: (
           <>
             <p className={PARAGRAPH}>
               Choose <strong>Preferences</strong> from the menu (☰, or <strong>More</strong> on a phone), or press{' '}
               <Kbd>,</Kbd>, to pick a light, dark, or high contrast theme, edit your saved topics, or turn on
-              notifications. Until you pick a theme, TCQ follows your device's dark mode and contrast settings.
+              notifications. Until you pick a theme, TCQ follows your device’s dark mode and contrast settings.
               Notifications can tell you, for example, when your queue entry is next or when an item you present is
-              coming up. They come from the meeting's page, so they stop once you close it.
+              coming up. They come from the meeting’s page, so they stop once you close it.
             </p>
             <p className={PARAGRAPH}>
               Press <Kbd>?</Kbd> at any time to see every keyboard shortcut, including the keys for entering the queue
@@ -499,19 +500,19 @@ const PARTS: GuidePart[] = [
   },
   {
     id: 'chairs',
-    title: 'For Chairs',
+    title: 'For chairs',
     chairsOnly: true,
     sections: [
       {
         id: 'setting-up',
-        title: 'Setting Up a Meeting',
+        title: 'Setting up a meeting',
         body: (
           <>
             <p className={PARAGRAPH}>
-              On the home page, click <strong>Create meeting</strong>, give it a title if you like, and click{' '}
-              <strong>Create meeting</strong> again. You'll be its first chair, and it opens on the Agenda tab, ready
-              for you to add items. Click the title in the navigation bar to rename the meeting at any time. To add
-              other chairs, or remove them (though not yourself), click <strong>Manage</strong> beside the chairs at the
+              On the home page, press <strong>Create meeting</strong>, give it a title if you like, and press{' '}
+              <strong>Create meeting</strong> again. You’ll be its first chair, and it opens on the Agenda tab, ready
+              for you to add items. Press the title in the navigation bar to rename the meeting at any time. To add
+              other chairs, or remove them (though not yourself), press <strong>Manage</strong> beside the chairs at the
               top of the Agenda tab. Invite everyone else with <strong>Share</strong> (see <SectionRef to="joining" />
               ).
             </p>
@@ -526,23 +527,23 @@ const PARTS: GuidePart[] = [
       },
       {
         id: 'building-agenda',
-        title: 'Building the Agenda',
+        title: 'Building the agenda',
         body: (
           <>
             <p className={PARAGRAPH}>
-              A new meeting's agenda offers 3 ways to begin: <strong>Add an item</strong>,{' '}
+              A new meeting’s agenda offers 3 ways to begin: <strong>Add an item</strong>,{' '}
               <strong>Import a TC39 agenda</strong>, and <strong>Import a JSON file</strong>. Once it has an item,{' '}
               <strong>Add item</strong> below the agenda adds another at the end. An item has a name, any number of
               presenters, and, if you like, an estimate in minutes; its name can use the same markdown as a topic (see{' '}
               <SectionRef to="your-entries" />
-              ). Each row's <strong>⋯</strong> menu edits the row, adds an item or session just below it, moves it with{' '}
+              ). Each row’s <strong>⋯</strong> menu edits the row, adds an item or session just below it, moves it with{' '}
               <strong>Move to…</strong>, or deletes it. Once the meeting has started, <strong>Move to…</strong> also
-              offers to make an item the next one. An item's menu can move it straight to the top or bottom of its
+              offers to make an item the next one. An item’s menu can move it straight to the top or bottom of its
               session too. With a mouse or trackpad, you can drag rows instead, items by their handles.
             </p>
             <p className={PARAGRAPH}>
               The <strong>▾</strong> beside <strong>Add item</strong> offers the same imports, either from the address
-              of a TC39 meeting's agenda on GitHub or from a JSON file. <strong>Export</strong>, beside the chairs,
+              of a TC39 meeting’s agenda on GitHub or from a JSON file. <strong>Export</strong>, beside the chairs,
               saves the agenda as such a file. Before anything is added, TCQ lists what it found for you to choose from,
               with whatever is on your agenda already left unticked, so you can import an agenda again as late items
               come in. Imported items go after the ones already there, or, if you choose, into the first session with
@@ -551,7 +552,7 @@ const PARTS: GuidePart[] = [
             </p>
             <p className={PARAGRAPH}>
               <strong>Add an agenda prologue</strong> and <strong>Add an agenda epilogue</strong> add notes above and
-              below the agenda, such as links to the meeting's documents, with headings, lists, and other markdown.
+              below the agenda, such as links to the meeting’s documents, with headings, lists, and other markdown.
             </p>
           </>
         ),
@@ -562,28 +563,28 @@ const PARTS: GuidePart[] = [
         body: (
           <>
             <p className={PARAGRAPH}>
-              A session groups the agenda into a block of time, such as "Tuesday morning". Choose{' '}
-              <strong>Add session</strong> from the <strong>▾</strong> beside <strong>Add item</strong>, or from a row's{' '}
-              <strong>⋯</strong> menu (on an empty agenda, click <strong>+ Add session</strong>), and give it a name and
+              A session groups the agenda into a block of time, such as “Tuesday morning”. Choose{' '}
+              <strong>Add session</strong> from the <strong>▾</strong> beside <strong>Add item</strong>, or from a row’s{' '}
+              <strong>⋯</strong> menu (on an empty agenda, press <strong>+ Add session</strong>), and give it a name and
               a capacity in minutes. The session holds the items after it, up to the next session. Its header says how
-              much of the capacity they leave free, over a bar with a piece for each item. When they don't fit, the
+              much of the capacity they leave free, over a bar with a piece for each item. When they don’t fit, the
               header says by how much they run over, the bar marks where the capacity ends, with the time past it in
-              red, and the items that don't fit are marked too.
+              red, and the items that don’t fit are marked too.
             </p>
             <p className={PARAGRAPH}>
-              Deleting or moving a session's header leaves its items where they are: they belong to whichever session
+              Deleting or moving a session’s header leaves its items where they are: they belong to whichever session
               comes before them.
             </p>
             <p className={PARAGRAPH}>
               The meeting pauses at the end of each session (see <SectionRef to="running" />
-              ), so start a new one wherever you'll take a break.
+              ), so start a new one wherever you’ll take a break.
             </p>
           </>
         ),
       },
       {
         id: 'running',
-        title: 'Running the Meeting',
+        title: 'Running the meeting',
         body: (
           <>
             <p className={PARAGRAPH}>
@@ -594,55 +595,55 @@ const PARTS: GuidePart[] = [
             </p>
             <ol className={STEPS}>
               <li>
-                <strong>Start meeting</strong> names the first item and asks you to confirm, as you'll be starting it
+                <strong>Start meeting</strong> names the first item and asks you to confirm, as you’ll be starting it
                 for everyone. Once you do, the item is current, and its first presenter, if it has one, is the speaker.
               </li>
               <li>
                 <strong>Next speaker</strong>, or <Kbd>s</Kbd>, calls the participant at the front of the queue, whom
                 the dock names beside it. Once nobody is queued, it ends the turn of the last participant called,
-                handing the floor back to the presenters, and while they have it, it has nothing to do. It's unavailable
+                handing the floor back to the presenters, and while they have it, it has nothing to do. It’s unavailable
                 for a moment after each use, and a little longer whenever someone different comes to the front of the
                 queue, someone joins the queue just as it would hand the floor back, or another chair calls someone, so
-                that you always see whom you're calling. If you call someone by mistake, click <strong>Undo</strong> in
+                that you always see whom you’re calling. If you call someone by mistake, press <strong>Undo</strong> in
                 the message that appears, or press <Kbd>u</Kbd>, which works until the next advance. The last speaker
                 gets the floor back, with their timer still running, and the participant called returns to the queue.
               </li>
               <li>
                 When the discussion of an item is over, <strong>Next agenda item</strong> names the item ending and the
-                one starting, and asks for the ending item's conclusion, which the log and the agenda record. On a
-                phone, tap <strong>Add a conclusion</strong> to write one. It needn't be perfect: you or the item's
+                one starting, and asks for the ending item’s conclusion, which the Log and the agenda record. On a
+                phone, press <strong>Add a conclusion</strong> to write one. It needn’t be perfect: you or the item’s
                 presenters can add or change it later with <strong>Edit conclusion</strong> in the Log. To take a later
-                item first, for a presenter who has to leave early, say, click <strong>Change…</strong> and choose it
-                from the list. You can close the dialog to check the queue: what you've written and chosen is there when
+                item first, for a presenter who has to leave early, say, press <strong>Change…</strong> and choose it
+                from the list. You can close the dialog to check the queue: what you’ve written and chosen is there when
                 you open it again. Like Next speaker, the button waits a moment whenever someone different comes to the
-                front of the queue. Click <strong>Advance</strong>, or press <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> (
+                front of the queue. Press <strong>Advance</strong>, or press <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> (
                 <Kbd>Cmd</Kbd>+<Kbd>Enter</Kbd> on a Mac) to move on without leaving the keyboard. Anyone left in the
                 queue is cleared, as the dialog says, unless you come back to the item later, as described next. A poll
-                that's still running closes too: the dialog shows how it stands, and the log keeps its results with the
+                that’s still running closes too: the dialog shows how it stands, and the Log keeps its results with the
                 item ending.
               </li>
               <li>
                 When an item is out of time, or participants are still in its queue, you can come back to it later:
-                click <strong>Add continuation…</strong> in the same dialog, then choose a session that has the time,
+                press <strong>Add continuation…</strong> in the same dialog, then choose a session that has the time,
                 and say how long to allow. Advancing from there ends the item, and adds its continuation to the end of
                 that session. Its queue is saved with it, and comes back when the meeting gets there.
               </li>
               <li>
                 On the last item of a session, the button reads <strong>Conclude session</strong>. It ends the item the
-                same way, but the next one doesn't start: the meeting pauses, so that lunch, or the night, doesn't count
-                towards anyone's time. If there's time for 1 more, click <strong>Change…</strong> and choose an item,
+                same way, but the next one doesn’t start: the meeting pauses, so that lunch, or the night, doesn’t count
+                towards anyone’s time. If there’s time for 1 more, press <strong>Change…</strong> and choose an item,
                 and the session goes on with that instead. You can still change the agenda while the meeting is paused.
-                When everyone's back, <strong>Resume meeting</strong> starts the next item.
+                When everyone’s back, <strong>Resume meeting</strong> starts the next item.
               </li>
               <li>
                 On the last item of all, the button reads <strong>Conclude meeting</strong> and ends the meeting the
-                same way. To carry on afterwards, add items at the end of the agenda. Nothing starts until you click{' '}
+                same way. To carry on afterwards, add items at the end of the agenda. Nothing starts until you press{' '}
                 <strong>Resume meeting</strong>.
               </li>
             </ol>
             <p className={PARAGRAPH}>
-              When someone raises a point of order, deal with it straight away: you don't have to call them first. Then
-              click <strong>Done</strong> beside it to take it down. Nothing else does, not even moving on to the next
+              When someone raises a Point of Order, deal with it straight away: you don’t have to call them first. Then
+              press <strong>Done</strong> beside it to take it down. Nothing else does, not even moving on to the next
               item (see <SectionRef to="points-of-order" />
               ).
             </p>
@@ -651,25 +652,25 @@ const PARTS: GuidePart[] = [
       },
       {
         id: 'managing-queue',
-        title: 'Managing the Queue',
+        title: 'Managing the queue',
         body: (
           <>
             <p className={PARAGRAPH}>
-              An entry's <strong>⋯</strong> menu edits or deletes it, and moves it, with <strong>Move to…</strong> or
+              An entry’s <strong>⋯</strong> menu edits or deletes it, and moves it, with <strong>Move to…</strong> or
               straight to the top or bottom of its group. With a mouse or trackpad, you can drag it by its handle
-              instead. An entry takes the type of the group you move it into: dropped just above a group's header, it
-              joins the group above. The menu can also change an entry's type, which moves it only as far as it must to
+              instead. An entry takes the type of the group you move it into: dropped just above a group’s header, it
+              joins the group above. The menu can also change an entry’s type, which moves it only as far as it must to
               keep the queue in order.
             </p>
             <p className={PARAGRAPH}>
-              The dock's <strong>Queue</strong> menu (<strong>⋯</strong> on a phone or in a narrow window) holds the
+              The dock’s <strong>Queue</strong> menu (<strong>⋯</strong> on a phone or in a narrow window) holds the
               rest:
             </p>
             <ul className={BULLETS}>
               <li>
                 <strong>Close queue</strong> stops participants joining the queue (see{' '}
                 <SectionRef to="entering-queue" />
-                ), though chairs still can. While the queue is closed, the menu's button says so, and moving on to the
+                ), though chairs still can. While the queue is closed, the menu’s button says so, and moving on to the
                 next item reopens it, as does <strong>Open queue</strong>.
               </li>
               <li>
@@ -681,34 +682,34 @@ const PARTS: GuidePart[] = [
               </li>
             </ul>
             <p className={PARAGRAPH}>
-              The log keeps whatever was left in an item's queue, under <strong>Remaining queue</strong>, with buttons
+              The Log keeps whatever was left in an item’s queue, under <strong>Remaining queue</strong>, with buttons
               to copy it or add it to the current queue. To choose who an item will start with, or to change a queue
               that was saved with one, use <strong>Add saved queue…</strong> or <strong>Edit saved queue…</strong> in
-              the item's <strong>⋯</strong> menu on the Agenda tab, which takes entries in the same form.
+              the item’s <strong>⋯</strong> menu on the Agenda tab, which takes entries in the same form.
             </p>
           </>
         ),
       },
       {
         id: 'running-polls',
-        title: 'Running Polls',
+        title: 'Running polls',
         body: (
           <>
             <p className={PARAGRAPH}>
-              Click <strong>Create poll</strong> in the dock, and give the poll a question if you like. Its options
+              Press <strong>Create poll</strong> in the dock, and give the poll a question if you like. Its options
               start as a range from strong support to strong opposition, followed by a few non-committal ones: remove
-              those that don't fit the question, and edit or add others, each with an emoji and a label. Choose whether
-              participants may pick several options or just 1, then click <strong>Create poll</strong> again.
+              those that don’t fit the question, and edit or add others, each with an emoji and a label. Choose whether
+              participants may pick several options or just 1, then press <strong>Create poll</strong> again.
             </p>
             <p className={PARAGRAPH}>
               You can carry on calling speakers while a poll runs, and hide it, as anyone can (see{' '}
               <SectionRef to="polls" />
               ). <strong>Copy results</strong> copies the counts, and <strong>Close poll</strong> ends the poll and
-              records its results in the log, as moving on to the next agenda item does.
+              records its results in the Log, as moving on to the next agenda item does.
             </p>
             <p className={PARAGRAPH}>
-              Participants' poll requests are listed below the card at the top of the Queue tab. <strong>Review</strong>{' '}
-              opens one in the poll's setup form, where you can change anything before starting it, and{' '}
+              Participants’ poll requests are listed below the card at the top of the Queue tab. <strong>Review</strong>{' '}
+              opens one in the poll’s setup form, where you can change anything before starting it, and{' '}
               <strong>Dismiss</strong> drops it. Close a running poll before you start another.
             </p>
           </>
@@ -716,13 +717,13 @@ const PARTS: GuidePart[] = [
       },
       {
         id: 'retention',
-        title: 'How Long Meetings Are Kept',
+        title: 'How long meetings are kept',
         body: (
           <p className={PARAGRAPH}>
             A meeting is deleted 90 days after anyone last changed it. Any change resets the clock, from editing the
-            agenda to joining the queue or voting in a poll, but opening the meeting to look at it doesn't. Once the
+            agenda to joining the queue or voting in a poll, but opening the meeting to look at it doesn’t. Once the
             meeting has concluded, the top of its Log tab says which day that will be. To keep a permanent record,
-            export the log (see <SectionRef to="log" />) before then.
+            export the Log (see <SectionRef to="log" />) before then.
           </p>
         ),
       },
@@ -778,11 +779,11 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
   return (
     <div className="md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-x-10 print:block">
       <header className="max-w-prose md:col-start-2">
-        <h2 className="mb-3 text-2xl font-bold text-title">How to Use TCQ</h2>
+        <h2 className="mb-3 text-2xl font-bold text-title">How to use TCQ</h2>
         <p className="mb-6 text-base text-body">
           TCQ is a speaker queue for meetings that follow an agenda. Participants line up to speak, ordered by what they
           want to say, and chairs move the meeting along from speaker to speaker and item to item. Everything updates
-          live for everyone, so there's no need to refresh the page.
+          live for everyone, so there’s no need to refresh the page.
         </p>
       </header>
 

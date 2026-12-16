@@ -43,7 +43,7 @@ A dialog has 1 button to leave it by:
 
 ## Wording
 
-- A control is capitalised like a sentence: “Create poll”, not “Create Poll”. The 4 types of entry are names, and so are the tabs, so they keep their capitals wherever they are: “You can only raise a Point of Order.”, “Read the Log”. The agenda and the queue are also things, which have none: “This removes it from the agenda.”
+- A control or a heading is capitalised like a sentence: “Create poll”, not “Create Poll”. The 4 types of entry are names, and so are the tabs, so they keep their capitals wherever they are: “You can only raise a Point of Order.”, “Read the Log”. The agenda and the queue are also things, which have none: “This removes it from the agenda.”
 - What stands alone is created, such as a meeting or a poll, and what goes in a list is added, such as an agenda item. 1 verb goes all the way through: “Add item” opens “Add agenda item”, which ends in **Add** and its hint, “Enter to add”.
 - Each thing has 1 name, so that nobody wonders whether 2 names are for 2 things:
 
@@ -58,10 +58,11 @@ A dialog has 1 button to leave it by:
   | **Cancel**           | leaving something as it was                                       | Keep, No                 |
 
 - In a sentence, the name of an agenda item or a session goes in quotation marks, without its number, and no heavier than the words around it: “This ends “Iterator join” now.” Alone, or under a label, it needs no marks. Its number is for finding it on the Agenda, so it comes with the name only where the 2 stand on their own, as in a section’s heading in the Log.
-- A time has 1 letter for each unit, after its number: “30s”, “12m”, “1h 30m”, “2d ago”. Beside a field for a number, it is “min”. What takes longer than it was given is “over”: “5m over”, “over its estimate”, “over capacity”. What is left of a session is “free”.
+- A time has 1 letter for each unit, after its number: “30s”, “12m”, “1h 30m”, “2d ago”. Beside a field for a number, and for how long the user guide takes to read, it is “min”. What takes longer than it was given is “over”: “5m over”, “over its estimate”, “over capacity”. What is left of a session is “free”.
 - A place with nothing in it says so in a whole sentence that names it, in `emptyText`: “The queue is empty.”, “You have no saved topics.”
 - A dialog says what its button does in the present, with the button as the subject: “This removes it from the agenda for everyone.”, not “It will be removed…” or “You’ll remove…”. “You” is for what its reader can do: “You can’t undo it.”
 - When something fails, say what couldn’t be done, then why or what to do next: “Couldn’t move the entry, as the queue just changed. Try again.” It starts with what the reader was trying to do, as they may have pressed several things since. A rule is “You can’t…”, or “Only chairs can…” if it depends on who is asking. This goes for the server’s messages too, as the app shows them as they are.
+- A control is pressed, whether with a mouse, a finger, or a key, so it isn’t clicked or tapped.
 - Text speaks to whoever reads it: “You can only raise…”, not “Participants can only raise…”.
 
 ## Checking a change

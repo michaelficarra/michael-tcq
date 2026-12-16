@@ -38,16 +38,16 @@ afterEach(() => {
 describe('HelpPanel', () => {
   it('numbers its parts and sections, and shows participants only the part for everyone', () => {
     render(<HelpPanel showChairHelp={false} />);
-    expect(screen.getByRole('heading', { level: 3, name: '1 For Everyone' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 4, name: "1.4 What's Happening Now" })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { level: 3, name: /For Chairs/ })).not.toBeInTheDocument();
-    expect(within(contents()).queryByText(/For Chairs/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: '1 For everyone' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: '1.4 What’s happening now' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3, name: /For chairs/ })).not.toBeInTheDocument();
+    expect(within(contents()).queryByText(/For chairs/)).not.toBeInTheDocument();
   });
 
   it('shows chairs the part for chairs too, numbered after the part for everyone', () => {
     render(<HelpPanel showChairHelp />);
-    expect(screen.getByRole('heading', { level: 3, name: '2 For Chairs' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 4, name: '2.4 Running the Meeting' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: '2 For chairs' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: '2.4 Running the meeting' })).toBeInTheDocument();
   });
 
   it.each([false, true])('lists every section in the contents, linking to it (chairs: %s)', (showChairHelp) => {

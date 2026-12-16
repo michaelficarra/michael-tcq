@@ -398,10 +398,10 @@ test.describe('Navigation', () => {
     await expect(firstItem).not.toBeInViewport();
 
     await goToHelpTab(page);
-    const guideTitle = page.getByRole('heading', { name: 'How to Use TCQ' });
+    const guideTitle = page.getByRole('heading', { name: 'How to use TCQ' });
     await expect(guideTitle).toBeInViewport();
 
-    await page.getByRole('heading', { name: 'How Long Meetings Are Kept' }).scrollIntoViewIfNeeded();
+    await page.getByRole('heading', { name: 'How long meetings are kept' }).scrollIntoViewIfNeeded();
     await expect(guideTitle).not.toBeInViewport();
     await goToAgendaTab(page);
     await expect(firstItem).toBeInViewport();
@@ -663,12 +663,12 @@ test.describe('Navigation', () => {
 
     const link = page
       .getByRole('navigation', { name: 'Contents' })
-      .getByRole('link', { name: "1.4 What's Happening Now" });
+      .getByRole('link', { name: '1.4 What’s happening now' });
     await link.click();
 
     await expect(page).toHaveURL(/#help\/now$/);
     await expect(page.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('heading', { name: "1.4 What's Happening Now" })).toBeInViewport();
+    await expect(page.getByRole('heading', { name: '1.4 What’s happening now' })).toBeInViewport();
     await expect(link).toHaveAttribute('aria-current', 'location');
   });
 
@@ -678,7 +678,7 @@ test.describe('Navigation', () => {
     await page.goto(`/meeting/${encodeURIComponent(meetingId)}#help/running`);
 
     await expect(page.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('heading', { name: '2.4 Running the Meeting' })).toBeInViewport();
+    await expect(page.getByRole('heading', { name: '2.4 Running the meeting' })).toBeInViewport();
   });
 
   test("a participant's guide leaves out the part for chairs", async ({ page }) => {
@@ -687,9 +687,9 @@ test.describe('Navigation', () => {
     await goToHelpTab(page);
 
     const contents = page.getByRole('navigation', { name: 'Contents' });
-    await expect(contents.getByRole('link', { name: '1.1 How a Meeting Runs' })).toBeVisible();
-    await expect(contents.getByText(/For Chairs/)).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: /For Chairs/ })).toHaveCount(0);
+    await expect(contents.getByRole('link', { name: '1.1 How a meeting runs' })).toBeVisible();
+    await expect(contents.getByText(/For chairs/)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /For chairs/ })).toHaveCount(0);
   });
 
   test("the guide's contents fit above the footer in a short window", async ({ page }) => {

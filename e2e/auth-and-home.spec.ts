@@ -418,7 +418,7 @@ test.describe('Home Page', () => {
       /** Where the guide's title is across the window, with the guide open at `url`. */
       const titleAt = async (url: string) => {
         await page.goto(url);
-        const { x, width } = (await page.getByRole('heading', { name: 'How to Use TCQ' }).boundingBox())!;
+        const { x, width } = (await page.getByRole('heading', { name: 'How to use TCQ' }).boundingBox())!;
         return { x, width };
       };
       expect(await titleAt('/#help')).toEqual(await titleAt(`/meeting/${id}#help`));
