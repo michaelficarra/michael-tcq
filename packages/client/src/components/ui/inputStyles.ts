@@ -11,13 +11,15 @@
  * by `useAriaInvalidSync`; the styling here is purely CSS.
  *
  * Green confirmation is scoped to `required:` fields so optional inputs never
- * light up green — keeping the emphasis on errors rather than success. The
+ * light up green — keeping the emphasis on errors rather than success. A field
+ * whose value the browser accepts, but the server has refused, has none either:
+ * give it `data-refused` for as long as the server's message is shown. The
  * red/green tokens match the error palette used by ToastRegion.
  */
 export const inputValidation = [
   'user-invalid:border-red-500 user-invalid:bg-field-invalid',
   'dark:user-invalid:border-red-400',
-  'required:user-valid:border-green-600 dark:required:user-valid:border-green-500',
+  'not-data-refused:required:user-valid:border-green-600 dark:not-data-refused:required:user-valid:border-green-500',
 ].join(' ');
 
 /**

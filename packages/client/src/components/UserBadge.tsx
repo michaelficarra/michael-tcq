@@ -89,7 +89,7 @@ interface UserNameProps {
   markSize?: ImageSize;
   /** Additional CSS classes for the wrapper. */
   className?: string;
-  /** Additional CSS classes for the organisation, as when the name is set larger than it. */
+  /** CSS classes for the organisation, in place of `text-body`. Without a colour among them, it has the name's. */
   organisationClassName?: string;
   /** Whether to follow the name with the organisation, as by default, or leave it out for want of room. */
   showOrganisation?: boolean;
@@ -105,7 +105,7 @@ export function UserName({
   user,
   markSize = 20,
   className = '',
-  organisationClassName = '',
+  organisationClassName = 'text-body',
   showOrganisation = true,
 }: UserNameProps) {
   if (!user) {
@@ -144,7 +144,7 @@ export function UserName({
         // name never leaves a "(" behind.
         <>
           {' '}
-          <span className={`whitespace-nowrap text-body ${organisationClassName}`} title={user.organisation}>
+          <span className={`whitespace-nowrap ${organisationClassName}`} title={user.organisation}>
             (<span className="inline-block max-w-48 truncate align-bottom">{user.organisation}</span>)
           </span>
         </>
@@ -164,13 +164,21 @@ interface UserBadgeProps {
    * the avatar, as when `sr-only` leaves the avatar to stand for the user.
    */
   nameClassName?: string;
+  /** As for `UserName`. */
+  organisationClassName?: string;
 }
 
-export function UserBadge({ user, size = 20, className = '', nameClassName = '' }: UserBadgeProps) {
+export function UserBadge({
+  user,
+  size = 20,
+  className = '',
+  nameClassName = '',
+  organisationClassName,
+}: UserBadgeProps) {
   return (
     <span className={`inline-flex items-center align-middle gap-1.5 ${className}`}>
       <UserAvatar user={user} size={size} />
-      <UserName user={user} markSize={size} className={nameClassName} />
+      <UserName user={user} markSize={size} className={nameClassName} organisationClassName={organisationClassName} />
     </span>
   );
 }

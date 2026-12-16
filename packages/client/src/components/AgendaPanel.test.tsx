@@ -2739,6 +2739,22 @@ describe('AgendaPanel', () => {
       expect(fetchMock).toHaveBeenCalledOnce();
     });
 
+    // Its green outline would say that nothing is wrong with the URL.
+    it('marks the URL as refused for as long as it says that it couldn’t be read', async () => {
+      stubFetch(async () => Response.json({ error: 'Couldn’t read the agenda.' }, { status: 400 }));
+      renderAgenda(chairedMeeting(), chairUser);
+      fireEvent.click(screen.getByRole('button', { name: 'Import from URL' }));
+      const field = screen.getByLabelText('Agenda markdown URL');
+      expect(field).not.toHaveAttribute('data-refused');
+      await submitUrl();
+      expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t read the agenda.');
+      expect(field).toHaveAttribute('data-refused');
+
+      stubFetch(() => new Promise<Response>(() => {}));
+      await submitUrl();
+      expect(field).not.toHaveAttribute('data-refused');
+    });
+
     it('opens nothing once the form has been cancelled while the document was being read', async () => {
       let answer!: (res: Response) => void;
       stubFetch(() => new Promise<Response>((resolve) => (answer = resolve)));

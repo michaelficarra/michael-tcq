@@ -39,7 +39,7 @@ A dialog has 1 button to leave it by:
 
 - **Cancel**, beside the button that confirms, if leaving gives something up.
 - **Done**, at its foot, if each change in it was made at once.
-- A ✕ beside its title, if there is nothing to confirm, as in Preferences.
+- A ✕ beside its title, if there is nothing to confirm, as in Preferences, or a sheet that lists where to go.
 
 ## Wording
 
