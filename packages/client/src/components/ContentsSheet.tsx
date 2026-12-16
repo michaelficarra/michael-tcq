@@ -11,9 +11,9 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
-import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { Dialog } from './ui/Dialog.js';
+import { DialogHeader } from './ui/DialogHeader.js';
 import { ListIcon } from './icons.js';
 import { SheetHandle } from './SheetHandle.js';
 import { ActionButton } from './ui/ActionButton.js';
@@ -62,17 +62,9 @@ export function ContentsSheet({ children }: { children: ReactNode }) {
       >
         <div onClick={handleClick} className="flex min-h-0 flex-col">
           {/* The sheet's top, which a swipe down lowers on phones. */}
-          <div {...swipe} className="shrink-0 px-4 pt-2 pb-1 max-sm:touch-none max-sm:select-none sm:pt-4">
+          <div {...swipe} className="shrink-0 px-4 pt-2 max-sm:touch-none max-sm:select-none sm:pt-4">
             <SheetHandle className="mb-3 sm:hidden" />
-            <div className="flex items-baseline justify-between gap-4">
-              <h2 {...dialogTitleFocus} className="text-lg font-semibold text-title outline-none">
-                Contents
-              </h2>
-              {/* The padding, which the margins make up for, gives a finger more to press. */}
-              <ActionButton onClick={close} look="text" className="-my-3 -mr-3 p-3">
-                Close
-              </ActionButton>
-            </div>
+            <DialogHeader title="Contents" onClose={close} />
           </div>
           {children}
         </div>

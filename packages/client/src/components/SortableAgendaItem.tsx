@@ -197,9 +197,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
       : '';
   const weightWhenPast = isPast ? 'contrast-more:font-normal' : '';
   // The edge that marks the viewer's own items, dimmed to match.
-  const ownEdge = !isOwnItem
-    ? ''
-    : `pl-2.75 ${isPast && !isDragging && !editingInPlace ? 'left-edge-past' : 'left-edge-own'}`;
+  const ownEdge = !isOwnItem ? '' : isPast && !isDragging && !editingInPlace ? 'left-edge-past' : 'left-edge-own';
   // Items belonging to a session run (contained or overflow) are indented
   // so the session visually "contains" them. Overflow items stay indented
   // alongside contained items; the boundary between them is signalled by
@@ -299,6 +297,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
                   user={users[pid]}
                   size={16}
                   className={`text-sm ${isCurrent ? 'text-body' : 'text-stone-500 dark:text-stone-400'}`}
+                  organisationClassName=""
                 />
               ))}
 

@@ -76,7 +76,7 @@ export function QueueEntryRow({
           lifted
             ? `bg-white dark:bg-stone-800 ${liftedRow}`
             : `${queueRowColours(index)} ${rowLine} contrast-more:rounded-none`
-        } ${isOwnEntry ? 'left-edge-own pl-2.75' : ''}`}
+        } ${isOwnEntry ? 'left-edge-own' : ''}`}
       >
         {leading}
 

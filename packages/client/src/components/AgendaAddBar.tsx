@@ -231,6 +231,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
             maxLength={MAX_IMPORT_URL_LENGTH}
             autoFocus
             aria-label="Agenda markdown URL"
+            data-refused={importError ? '' : undefined}
             className={`${textField} ${fieldSize} flex-1 min-w-[200px] ${inputValidation}`}
           />
           <ActionButton type="submit" unavailable={importingReason} look="primary" size="field">

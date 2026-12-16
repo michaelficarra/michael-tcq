@@ -55,7 +55,7 @@ function SpeakerLine({ meeting }: { meeting: MeetingState }) {
             user={speakerUser}
             markSize={16}
             className="max-w-[40%] shrink-0 truncate font-semibold text-strong max-sm:max-w-[60%]"
-            organisationClassName="font-normal max-sm:hidden"
+            organisationClassName="font-normal text-body max-sm:hidden"
           />
           <span className="min-w-0 flex-1 truncate text-label">
             {speaker.eom && <EomPill className="mr-1.5" />}

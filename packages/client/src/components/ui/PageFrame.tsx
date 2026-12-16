@@ -24,9 +24,7 @@ interface PageFrameProps {
 
 /** In the dark theme, text with no colour of its own takes the strongest of the palette's, as the browser's is pure white. */
 export function PageFrame({ className = '', children }: PageFrameProps) {
-  return (
-    <div className={`flex h-dvh flex-col bg-stone-50 dark:bg-stone-900 dark:text-strong ${className}`}>{children}</div>
-  );
+  return <div className={`flex h-dvh flex-col bg-stone-50 dark:bg-stone-900 text-strong ${className}`}>{children}</div>;
 }
 
 const LAYOUTS = {

@@ -202,7 +202,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                         user={users[speaker.userId]}
                         markSize={spacing(5)}
                         className="text-lg font-semibold text-strong"
-                        organisationClassName="text-base font-normal"
+                        organisationClassName="text-base font-normal text-body"
                       />
                       {/* The item's presenters are labelled on every turn they
                           take. A new topic is the plain reason to hold the

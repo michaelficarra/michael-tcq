@@ -248,7 +248,7 @@ function CardRow({ point, presentedAmong }: CardRowProps) {
                 ? 'sm:max-w-[40%] sm:shrink-0 sm:truncate sm:text-lg/6 sm:font-semibold sm:text-red-950 sm:dark:text-red-50'
                 : ''
             }`}
-            organisationClassName="max-sm:hidden"
+            organisationClassName="text-body max-sm:hidden"
           />
           <Support
             point={point}

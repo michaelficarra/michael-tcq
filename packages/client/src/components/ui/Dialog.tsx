@@ -60,7 +60,7 @@ export function Dialog({
       data-focus-home=""
       className={`tcq-dialog ${WIDTHS[size]} max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-panel border
                   contrast-more:border-2 border-stone-200 bg-white text-left shadow-lg dark:border-stone-700 dark:bg-stone-900
-                  dark:text-strong dark:shadow-stone-950/50 ${padding} ${className}`}
+                  text-strong dark:shadow-stone-950/50 ${padding} ${className}`}
     >
       {renderContents && children}
     </dialog>
