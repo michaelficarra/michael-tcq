@@ -18,6 +18,8 @@ import {
   addAgendaItem,
   addChair,
   addQueueEntry,
+  advanceAgenda,
+  agendaRows,
   chairDock,
   chooseFromQueueMenu,
   chooseMenuAction,
@@ -25,6 +27,7 @@ import {
   drawn,
   entryAction,
   goToAgendaTab,
+  goToLogTab,
   goToQueueTab,
   importAgenda,
   importedItems,
@@ -34,6 +37,7 @@ import {
   createStartedMeeting,
   deleteEntry,
   startDefaultPoll,
+  startMeeting,
   openManageChairs,
   queueSection,
   raisePointOfOrder,
@@ -379,6 +383,95 @@ test.describe('reading along while others make changes', () => {
         await expect(field).toBeFocused();
         await expect(field).toHaveValue('Half of a to');
       }
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  // Each of these fills the view of a phone.
+  const LONG = 'This goes on, and on, and not a word shorter. '.repeat(30).trim();
+
+  /** Scroll to the middle of `row`, which is longer than the tab is tall. */
+  async function readMiddleOf(row: Locator) {
+    await row.evaluate((el) => {
+      const view = el.closest('[data-tab-scroller]')!;
+      const { top, height } = el.getBoundingClientRect();
+      view.scrollTop += top - view.getBoundingClientRect().top + (height - view.clientHeight) / 2;
+    });
+    await drawn(row.page());
+    expect((await row.boundingBox())!.y).toBeLessThan(0);
+  }
+
+  test('the Agenda tab stays at an item whose conclusion fills it, as that is corrected to a short one', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createMeeting(page);
+    await importAgenda(page, importedItems(20));
+    await startMeeting(page);
+    for (let i = 1; i <= 2; i++) await advanceAgenda(page);
+    await advanceAgenda(page, LONG);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await second.page.setViewportSize({ width: 390, height: 700 });
+      await goToAgendaTab(second.page);
+      const item = agendaRows(second.page).filter({ has: second.page.getByText('Item 3', { exact: true }) });
+      await expect(item).toContainText(LONG);
+      await readMiddleOf(item);
+
+      await goToLogTab(page);
+      const correctTo = async (conclusion: string) => {
+        await page.getByRole('button', { name: 'Edit conclusion' }).click();
+        await page.getByRole('textbox', { name: /conclusion/i }).fill(conclusion);
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(item).toContainText(conclusion);
+        await drawn(second.page);
+      };
+      await correctTo('Agreed.');
+      await expect(item).toBeInViewport({ ratio: 0.99 });
+
+      // Its start stays there as it grows again, though rounding can leave that
+      // a fraction of a pixel above the view.
+      const place = await placeOf(item);
+      await correctTo(LONG);
+      await expectStillAt(item, place);
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('the Queue tab stays at an entry whose topic fills it, as that is corrected to a short one', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createStartedMeeting(page);
+    const topics = [
+      ...Array.from({ length: 5 }, (_, i) => `Before ${i}`),
+      LONG,
+      ...Array.from({ length: 9 }, (_, i) => `After ${i}`),
+    ];
+    await chooseFromQueueMenu(page, 'Restore queue…');
+    await page.getByLabel(/Queue entries/).fill(topics.map((topic) => `New Topic: ${topic}`).join('\n'));
+    await page.getByRole('button', { name: 'Restore queue' }).click();
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await second.page.setViewportSize({ width: 390, height: 700 });
+      await goToQueueTab(second.page);
+      const rowOf = (on: Page, topic: string) =>
+        on.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').filter({ hasText: topic });
+      await readMiddleOf(rowOf(second.page, LONG));
+
+      await entryAction(rowOf(page, LONG), 'Edit');
+      await page.getByLabel('Topic description').fill('In short');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      const entry = rowOf(second.page, 'In short');
+      await expect(entry).toBeAttached();
+      await drawn(second.page);
+      await expect(entry).toBeInViewport({ ratio: 0.99 });
+      // Nor is it under the strip over the top that says who is speaking.
+      const strip = second.page.locator('[data-now-strip]');
+      const { y, height } = (await strip.boundingBox())!;
+      expect((await entry.boundingBox())!.y).toBeGreaterThanOrEqual(y + height - 1);
     } finally {
       await second.context.close();
     }
