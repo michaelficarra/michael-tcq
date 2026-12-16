@@ -1,6 +1,6 @@
 /**
  * Keeps what the viewer is reading of a list where it is on the screen as
- * others add, move, and delete rows.
+ * others add, move, change, and delete rows.
  *
  * Browsers with scroll anchoring do this for rows that come and go, by holding
  * on to the first row in view. They follow that row if it is the one that
@@ -52,10 +52,18 @@ interface Before {
   /** Whether the viewer was writing in a field that was in view, and not one that they had scrolled away from. */
   writingInView: boolean;
   places: Places;
+  /** The row that filled the view, if one was too tall for any other to start in it. */
+  filling?: Element;
   /** How far the scroller was scrolled, and how far down its content the list started, if the list's top was in view. */
   top?: { scrollTop: number; listStart: number };
   /** Ends what `refocusInPlace` does. */
   refocused: () => void;
+}
+
+/** The part of the screen that a list in `scroller` is read in, below whatever may be pinned over the scroller's top. */
+function viewOf(scroller: HTMLElement): { top: number; bottom: number } {
+  const { top, bottom } = scroller.getBoundingClientRect();
+  return { top: top + (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0), bottom };
 }
 
 /** How far down the content of `scroller` the list starts, wherever it is scrolled to. */
@@ -83,10 +91,15 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
     );
     const { scrollTop } = scroller;
     const listStart = startOf(list, scroller);
+    const view = viewOf(scroller);
     return {
       focused: list.contains(document.activeElement) ? document.activeElement : null,
       writingInView: isTextField() && isPartlyInView(document.activeElement!, scroller),
       places,
+      filling: [...places.keys()].find((row) => {
+        const { top, bottom } = row.getBoundingClientRect();
+        return top < view.top && bottom > view.bottom;
+      }),
       top: listStart >= scrollTop ? { scrollTop, listStart } : undefined,
       refocused: refocusInPlace(),
     };
@@ -97,7 +110,7 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
     const list = this.props.listRef.current;
     const scroller = this.scroller();
     if (!before || !list || !scroller) return;
-    const { focused, writingInView, places, top } = before;
+    const { focused, writingInView, places, filling, top } = before;
     reopenPopovers(list);
     if (focused) giveFocusBack(focused);
 
@@ -115,11 +128,19 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
       return;
     }
 
+    const kept = unmoved([...places.keys()], [...list.children]);
     const row =
-      (writingInView && writingIn) || firstInView(places, unmoved([...places.keys()], [...list.children]), scroller);
+      (writingInView && writingIn) || (filling && kept.has(filling) ? filling : firstInView(places, kept, scroller));
     if (!row) return;
-    const moved = row.getBoundingClientRect().top - places.get(row)!;
-    if (moved !== 0) scroller.scrollTop += moved;
+    const { top: rowTop, height } = row.getBoundingClientRect();
+    let place = places.get(row)!;
+    if (row === filling) {
+      // It may have become too short to fill the view from there, or even to
+      // reach it. Then as much of it is in view as can be.
+      const view = viewOf(scroller);
+      place = Math.min(view.top, Math.max(place, view.bottom - height));
+    }
+    if (rowTop !== place) scroller.scrollTop += rowTop - place;
   }
 
   override render() {
@@ -160,7 +181,8 @@ function isTextField(): boolean {
 
 /** The first of the rows `kept` that was on the screen, or the first after it if none was. */
 function firstInView(places: Places, kept: ReadonlySet<Element>, scroller: HTMLElement): Element | undefined {
-  const top = scroller.getBoundingClientRect().top;
+  // Less a pixel, as a row that has been scrolled to the top can be a fraction of 1 above it.
+  const top = scroller.getBoundingClientRect().top - 1;
   // A row's bottom before the update is no longer known, so this goes by tops.
   const rows = [...places].filter(([row]) => kept.has(row));
   return (rows.find(([, rowTop]) => rowTop >= top) ?? rows.at(-1))?.[0];
