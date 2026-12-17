@@ -13,7 +13,6 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
 import type { User } from '@tcq/shared';
 import { userKey } from '@tcq/shared';
-import { startErrorTracking } from '../lib/reportError.js';
 import { retryDelay } from '../lib/retryDelay.js';
 
 // Channel name and storage key used to keep the logged-in identity in sync
@@ -92,8 +91,6 @@ interface Me {
   user: User;
   mockAuth: boolean;
   isAdmin: boolean;
-  /** Whether the server passes errors in the app on to Sentry. */
-  reportsErrors: boolean;
 }
 
 /** Ask the server who is signed in: null for nobody, or 'unknown' if it fails to answer. */
@@ -102,8 +99,8 @@ async function requestMe(): Promise<Me | null | 'unknown'> {
     const res = await fetch('/api/me');
     if (res.status === 401) return null;
     if (!res.ok) return 'unknown';
-    const { mockAuth, isAdmin, reportsErrors, ...user } = await res.json();
-    return { user, mockAuth: !!mockAuth, isAdmin: !!isAdmin, reportsErrors: !!reportsErrors };
+    const { mockAuth, isAdmin, ...user } = await res.json();
+    return { user, mockAuth: !!mockAuth, isAdmin: !!isAdmin };
   } catch {
     return 'unknown';
   }
@@ -115,7 +112,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [mockAuth, setMockAuth] = useState(false);
   const [adminFlag, setAdminFlag] = useState(false);
-  const [reportsErrors, setReportsErrors] = useState(false);
 
   // BroadcastChannel for cross-tab auth sync. Held in a ref because both the
   // listener effect and fetchMe need to access the same instance, and we want
@@ -144,7 +140,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(me?.user ?? null);
     setAdminFlag(me?.isAdmin ?? false);
     if (me) setMockAuth(me.mockAuth);
-    setReportsErrors(me?.reportsErrors ?? false);
     setLoading(false);
 
     // Compare the freshly observed identity against the marker persisted
@@ -176,13 +171,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const fetchCount = fetchCountRef;
     return () => void fetchCount.current++;
   }, [fetchMe]);
-
-  // Follow what happens on the page, for Sentry, once someone is signed in, as
-  // the server takes reports from nobody else. In an effect, it waits until
-  // the page has been shown.
-  useEffect(() => {
-    if (reportsErrors) void startErrorTracking();
-  }, [reportsErrors]);
 
   // Subscribe to the auth-sync BroadcastChannel so login/logout/dev-switch
   // performed in any tab is reflected here. The receiver re-fetches /api/me

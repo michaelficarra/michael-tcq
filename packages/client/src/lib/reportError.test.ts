@@ -98,7 +98,7 @@ describe('reporting errors to the server', () => {
     expect(unhandled).not.toHaveBeenCalled();
   });
 
-  describe('once the page knows that the server passes errors on to Sentry', () => {
+  describe('Sentry’s SDK', () => {
     const tracker = { capture: vi.fn(), noteSocketEvent: vi.fn() };
     const startSentry = vi.fn(() => tracker);
 
@@ -108,7 +108,32 @@ describe('reporting errors to the server', () => {
       vi.doMock('./sentry.js', () => ({ startSentry }));
     });
 
-    afterEach(() => void vi.doUnmock('./sentry.js'));
+    afterEach(() => {
+      vi.doUnmock('./sentry.js');
+      vi.restoreAllMocks();
+    });
+
+    /** Let whatever the page started run as far as it can. */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('is asked for once the page’s own files have loaded, whether or not it could be drawn', async () => {
+      vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      reporting.trackErrorsOnceLoaded();
+      await settle();
+      expect(startSentry).not.toHaveBeenCalled();
+
+      window.dispatchEvent(new Event('load'));
+      await vi.waitFor(() => expect(startSentry).toHaveBeenCalledTimes(1));
+      window.dispatchEvent(new Event('load'));
+      await settle();
+      expect(startSentry).toHaveBeenCalledTimes(1);
+    });
+
+    it('is asked for at once if the page has loaded already', async () => {
+      vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete');
+      reporting.trackErrorsOnceLoaded();
+      await vi.waitFor(() => expect(startSentry).toHaveBeenCalledTimes(1));
+    });
 
     it('tells Sentry’s SDK of each error too, under the same ID', async () => {
       await reporting.startErrorTracking();
@@ -123,7 +148,7 @@ describe('reporting errors to the server', () => {
       reporting.reportClientError('uncaught', early);
       expect(startSentry).not.toHaveBeenCalled();
 
-      // It is asked for again whenever the page hears who is signed in.
+      // Asking for it again changes nothing.
       await Promise.all([reporting.startErrorTracking(), reporting.startErrorTracking()]);
       await reporting.startErrorTracking();
       expect(startSentry).toHaveBeenCalledTimes(1);

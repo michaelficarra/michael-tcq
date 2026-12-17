@@ -1,10 +1,10 @@
 /**
  * Telling the server of errors in the app. Nobody who could fix them would
  * otherwise hear of them, as they happen in somebody else's browser. Each is
- * reported twice: here, for the server's log, and, if the server passes errors
- * on to Sentry, by Sentry's SDK (`sentry.ts`), which says more about it. Both
- * give it the same ID. The log has it even if the SDK can't be loaded, or is
- * what went wrong. The server takes reports only from people who are signed in.
+ * reported twice: here, for the server's log, and by Sentry's SDK
+ * (`sentry.ts`), which says more about it, for the server to pass on to Sentry
+ * if it has a project there. Both give it the same ID. The log has it even if
+ * the SDK can't be loaded, or is what went wrong.
  */
 
 import { MAX_CLIENT_ERROR_MESSAGE_LENGTH, MAX_CLIENT_ERROR_STACK_LENGTH, type ClientErrorBody } from '@tcq/shared';
@@ -29,11 +29,7 @@ let startingTracker = false;
 /** The errors from before the SDK loaded, at most `MAX_REPORTS`, to tell it of once it has. */
 const untracked: ErrorReport[] = [];
 
-/**
- * Load Sentry's SDK, unless the page has already, to describe every error so
- * far and from now on. Call it only if the server passes errors on to Sentry,
- * as it is a lot to download for nothing.
- */
+/** Load Sentry's SDK, unless the page has already, to describe every error so far and from now on. */
 export async function startErrorTracking(): Promise<void> {
   if (startingTracker) return;
   startingTracker = true;
@@ -44,6 +40,16 @@ export async function startErrorTracking(): Promise<void> {
   } catch {
     // The server's log still has every error.
   }
+}
+
+/**
+ * Load Sentry's SDK once the page's own files have loaded, so as not to hold
+ * them up. It doesn't wait for React to draw anything, as a page that can't be
+ * drawn is the error that most needs reporting.
+ */
+export function trackErrorsOnceLoaded(): void {
+  if (document.readyState === 'complete') void startErrorTracking();
+  else window.addEventListener('load', () => void startErrorTracking(), { once: true });
 }
 
 /** Keep the name of a Socket.IO message, to tell Sentry what came before an error. */

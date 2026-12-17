@@ -192,11 +192,12 @@ export class SentryRelay {
   ) {}
 
   /**
-   * Pass an error on, unless there have been too many. It is in the server's
-   * log either way, so a failure is only logged, and as a warning, since the
-   * server's own errors send an email.
+   * Pass an error on from `user`, or from somebody who isn't signed in, unless
+   * there have been too many. It is in the server's log either way, so a
+   * failure is only logged, and as a warning, since the server's own errors
+   * send an email.
    */
-  async send({ sent_at, ...event }: ErrorEvent, user: SessionUser, userAgent?: string): Promise<void> {
+  async send({ sent_at, ...event }: ErrorEvent, user: SessionUser | undefined, userAgent?: string): Promise<void> {
     if (Date.now() < this.pausedUntil) return;
     if (!this.allow(this.sameErrorLimiter, errorIdentity(event)) || !this.allow(this.eventLimiter, 'all')) return;
 
@@ -212,7 +213,7 @@ export class SentryRelay {
         release: gitSha ? `tcq@${gitSha}` : undefined,
         // Sentry works out a location from the address it heard from, even one
         // that it doesn't keep, unless it is given one.
-        user: { id: anonymousId(user), geo: {} },
+        user: { ...(user && { id: anonymousId(user) }), geo: {} },
         // Sentry works out the browser and its system from this.
         request: { ...event.request, headers: { 'User-Agent': userAgent } },
         // Or Sentry would take the address it heard from, the server's, for the user's.

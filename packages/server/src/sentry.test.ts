@@ -231,6 +231,11 @@ describe('passing events on to Sentry', () => {
     expect(event).not.toHaveProperty('sent_at');
   });
 
+  it('says nothing of whose it is for somebody who isn’t signed in, nor where they are', async () => {
+    await relayTo(dsn).send(eventNumber(1), undefined, 'Example Browser');
+    expect(received[0].parts[2].user).toEqual({ geo: {} });
+  });
+
   it('tells users apart without saying who they are', async () => {
     const relay = relayTo(dsn);
     const bob = toSessionUser(mockUserFromLogin('bob'));

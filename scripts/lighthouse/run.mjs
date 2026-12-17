@@ -98,15 +98,7 @@ async function startServer() {
   });
   const server = spawn(process.execPath, ['packages/server/dist/index.js'], {
     cwd: REPO_ROOT,
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-      DATA_DIR: join(dataDir, 'meetings'),
-      PORT: '0',
-      K_REVISION: 'lighthouse',
-      // So that pages load Sentry's SDK, as they do in production. Nothing is at this address.
-      SENTRY_DSN: 'https://key@sentry.invalid/1',
-    },
+    env: { ...process.env, NODE_ENV: 'test', DATA_DIR: join(dataDir, 'meetings'), PORT: '0', K_REVISION: 'lighthouse' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   // Asked to stop, it would first save the meetings, which nobody needs.
