@@ -68,6 +68,7 @@ import {
   queueMoveError,
   QUEUE_CHANGED_REASON,
 } from '@tcq/shared';
+import type { MeetingLookup, MeetingLookups } from './meetingLookups.js';
 import type { MeetingManager } from './meetings.js';
 import { ensureUser, findCalledEntry, hasUnsentUsers, MEETING_FULL_MESSAGE, takeUnsentUsers } from './meetings.js';
 import { resolveOneSelection, resolveSelections, resolveUserRef } from './resolveUser.js';
@@ -629,6 +630,7 @@ export function registerSocketHandlers(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
   meetingManager: MeetingManager,
   appSettings: AppSettingsManager,
+  meetingLookups: MeetingLookups,
 ): void {
   // All are keyed per user, the last 2 in each meeting apart, and shared by all
   // of a user's sockets, so opening more tabs doesn't buy a bigger budget.
@@ -637,13 +639,20 @@ export function registerSocketHandlers(
   const pointOfOrderEditLimiter = new RateLimiter({ name: 'point_of_order_edits', ...RATE_LIMITS.pointOfOrderEdits });
   const connectionsPerUser = new Map<UserKey, number>();
 
+  /** What the lookup of the meeting that each socket's handshake names found, for `joinMeeting`. */
+  const handshakeLookups = new WeakMap<object, MeetingLookup>();
+
   /**
-   * Read the log of the meeting that a socket is about to join, if it isn't in
-   * memory already. A failure is only logged, as `joinMeeting` finds that the
-   * log is missing.
+   * Look up the meeting that `socket` is about to join for `user`, and read
+   * its log, if it isn't in memory already. The log is read only once the
+   * meeting is found, so that how long a refusal takes doesn't tell whether
+   * the meeting exists. A failure to read it is only logged, as `joinMeeting`
+   * finds that the log is missing.
    */
-  const prepareLog = async (meetingId: string): Promise<void> => {
-    if (meetingManager.isDeleted(meetingId)) return;
+  const prepareMeeting = async (socket: object, meetingId: string, user: SessionUser): Promise<void> => {
+    const lookup = meetingLookups.find(meetingId, user);
+    handshakeLookups.set(socket, lookup);
+    if (!('meeting' in lookup) || !lookup.meeting) return;
     try {
       await meetingManager.loadLog(meetingId);
     } catch (err) {
@@ -655,12 +664,13 @@ export function registerSocketHandlers(
   // it, so this waits for it first. The client isn't told that it's connected
   // until then, and holds on to anything it sends.
   io.use((socket, next) => {
+    const user = getSocketUser(socket);
     const meetingId = requestedMeetingId(socket.handshake.auth.meetingId);
-    if (!getSocketUser(socket) || meetingId === undefined) {
+    if (!user || meetingId === undefined) {
       next();
       return;
     }
-    void prepareLog(meetingId).then(() => next());
+    void prepareMeeting(socket, meetingId, user).then(() => next());
   });
 
   io.on('connection', (socket: TypedSocket) => {
@@ -869,12 +879,21 @@ export function registerSocketHandlers(
     // current state. Every client names its meeting in the handshake, and is
     // joined to it once every handler is registered (below).
     const joinMeeting = (meetingId: string) => {
-      const meeting = meetingManager.get(meetingId);
+      // The middleware above looks up the meeting that every handshake names.
+      const lookup = handshakeLookups.get(socket) ?? meetingLookups.find(meetingId, user);
+      // Closed, so that the client tries again later, as it does when the
+      // meeting's log can't be loaded yet.
+      if ('refused' in lookup) {
+        socket.emit('error', lookup.refused.message);
+        socket.disconnect(true);
+        return;
+      }
       // Soft-deleted meetings are indistinguishable from non-existent
       // ones over the socket transport — the admin DELETE handler
       // proactively boots any sockets that were already joined, so the
       // only callers that hit this branch are clients deep-linking to
-      // a stale id.
+      // a stale id, or joining a meeting deleted since it was looked up.
+      const meeting = lookup.meeting && meetingManager.get(meetingId);
       if (!meeting || meeting.deletedAt !== undefined) {
         socket.emit('error', MEETING_NOT_FOUND_ERROR);
         return;

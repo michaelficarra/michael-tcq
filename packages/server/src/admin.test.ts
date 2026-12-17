@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import express from 'express';
 import session from 'express-session';
 import type { User } from '@tcq/shared';
+import { MeetingLookups } from './meetingLookups.js';
 import { MeetingManager } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
 import { createMeetingRoutes } from './routes.js';
@@ -41,7 +42,7 @@ function createTestApp(meetingManager: MeetingManager, appSettings: AppSettingsM
       },
     }),
   };
-  app.use('/api', createMeetingRoutes(meetingManager, io as any, appSettings));
+  app.use('/api', createMeetingRoutes(meetingManager, io as any, appSettings, new MeetingLookups(meetingManager)));
   return app;
 }
 

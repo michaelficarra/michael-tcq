@@ -13,6 +13,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import msgpackParser from 'socket.io-msgpack-parser';
 import type { ClientToServerEvents, ServerToClientEvents } from '@tcq/shared';
 import { AppSettingsManager } from '../appSettingsManager.js';
+import { MeetingLookups } from '../meetingLookups.js';
 import { MeetingManager } from '../meetings.js';
 import { mockAuth } from '../mockAuth.js';
 import { createMeetingRoutes } from '../routes.js';
@@ -36,12 +37,13 @@ beforeEach(async () => {
   io = new SocketIOServer(httpServer, { parser: msgpackParser });
   meetingManager = new MeetingManager(new InMemoryStore());
   const appSettings = new AppSettingsManager(new InMemoryAppSettingsStore());
+  const meetingLookups = new MeetingLookups(meetingManager);
   const sessions = session({ secret: 'test', resave: false, saveUninitialized: false });
 
   app.use(express.json(), sessions, mockAuth);
-  app.use('/api', createMeetingRoutes(meetingManager, io, appSettings));
+  app.use('/api', createMeetingRoutes(meetingManager, io, appSettings, meetingLookups));
   io.engine.use(sessions);
-  registerSocketHandlers(io, meetingManager, appSettings);
+  registerSocketHandlers(io, meetingManager, appSettings, meetingLookups);
 
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
   serverUrl = `http://localhost:${(httpServer.address() as AddressInfo).port}`;

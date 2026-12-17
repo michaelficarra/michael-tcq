@@ -45,6 +45,7 @@ import {
   MAX_SUPPORTERS,
 } from '@tcq/shared';
 import { MeetingManager, ensureUser, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
+import { MeetingLookups } from './meetingLookups.js';
 import { RATE_LIMITS } from './rateLimit.js';
 import { githubProvider } from './auth/github.js';
 import { githubUser } from './auth/githubUser.js';
@@ -75,6 +76,7 @@ interface TestContext {
   io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
   meetingManager: MeetingManager;
   appSettings: AppSettingsManager;
+  meetingLookups: MeetingLookups;
   baseUrl: string;
 }
 
@@ -124,6 +126,7 @@ function createTestServer(user: User = TEST_USER, accessToken?: string): TestCon
 
   const meetingManager = new MeetingManager(new InMemoryStore());
   const appSettings = new AppSettingsManager(new InMemoryAppSettingsStore());
+  const meetingLookups = new MeetingLookups(meetingManager);
 
   // Match the production parser choice (see packages/server/src/index.ts)
   // so the existing handler tests double as integration coverage for the
@@ -139,9 +142,9 @@ function createTestServer(user: User = TEST_USER, accessToken?: string): TestCon
   io.engine.use(sessionMiddleware);
   io.engine.use(authMiddleware);
 
-  registerSocketHandlers(io, meetingManager, appSettings);
+  registerSocketHandlers(io, meetingManager, appSettings, meetingLookups);
 
-  return { httpServer, io, meetingManager, appSettings, baseUrl: '' };
+  return { httpServer, io, meetingManager, appSettings, meetingLookups, baseUrl: '' };
 }
 
 /** Start the test server on a random port. */
@@ -449,6 +452,30 @@ describe('Socket.IO integration', () => {
       const client = makeClient({ meetingId: 'no-such-meeting' });
 
       expect(await waitForEvent<string>(client, 'error')).toBe('Meeting not found');
+    });
+
+    it('refuses to join any meeting once a user has looked up too many that don’t exist, closing the connection', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      // With its log out of memory, reading it would make the refusal slower
+      // than one for a meeting that doesn't exist.
+      await ctx.meetingManager.flush();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60 * 60 * 1000);
+      ctx.meetingManager.unloadIdleLogs();
+      clock.mockRestore();
+      // The budget is shared with the routes that look meetings up, so most of
+      // it can be spent here.
+      const user = toSessionUser(TEST_USER);
+      for (let i = 1; i < RATE_LIMITS.meetingLookupMisses.limit; i++) ctx.meetingLookups.find(`guess-${i}`, user);
+      expect(await waitForEvent<string>(makeClient({ meetingId: 'guess-0' }), 'error')).toBe('Meeting not found');
+
+      const client = makeClient({ meetingId: meeting.id });
+      const closed = waitForEvent(client, 'disconnect');
+      expect(await waitForEvent<string>(client, 'error')).toMatch(
+        /^You’ve looked up too many meetings that don’t exist\. Try again in /,
+      );
+      // So that the page tries again later.
+      await closed;
+      expect(ctx.meetingManager.isLogLoaded(meeting.id)).toBe(false);
     });
   });
 
@@ -4378,7 +4405,7 @@ describe('Socket.IO integration', () => {
       });
       io.engine.use(sessionMiddleware);
       io.engine.use(pickUser);
-      registerSocketHandlers(io, mgr, new AppSettingsManager(new InMemoryAppSettingsStore()));
+      registerSocketHandlers(io, mgr, new AppSettingsManager(new InMemoryAppSettingsStore()), new MeetingLookups(mgr));
       await new Promise<void>((r) => httpServer.listen(0, r));
       const addr = httpServer.address();
       const port = typeof addr === 'object' && addr ? addr.port : 0;
