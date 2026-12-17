@@ -140,6 +140,7 @@ const DIALOGS: Record<string, { like?: string[]; unlike?: Record<string, string>
   'FormSheet.tsx': { like: ['Add session'] },
   'ImportAgendaDialog.tsx': { like: ['Import'] },
   'KeyboardShortcutsDialog.tsx': { like: ['Keyboard shortcuts'] },
+  'LazyPreferences.tsx': { like: ['Preferences, if they couldn’t be loaded'] },
   'MeetingBody.tsx': {
     like: ['Create poll'],
     unlike: { 'Active poll': 'the poll itself, as the card beside the queue shows it, tested in polls.spec.ts' },
@@ -234,6 +235,21 @@ test.describe('At a computer', () => {
     }
     await page.keyboard.press('?');
     await expectDialog(null, dialog('Keyboard shortcuts'), { wayOut: 'Close' });
+  });
+
+  test('so does the dialog that says that the preferences couldn’t be loaded', async ({ page }) => {
+    // The page reloads itself if a part of the app is missing, but not when it
+    // has only just done so (see `loadChunk`).
+    await page.addInitScript(() => sessionStorage.setItem('tcq:chunk-reload', String(Date.now())));
+    await page.route(/\/assets\/PreferencesModal-[^/]+\.js$/, (route) => route.abort());
+    await waitForHomePage(page);
+
+    const menu = page.getByRole('button', { name: 'Open menu' });
+    await menu.click();
+    await page.getByRole('menuitem', { name: 'Preferences' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Preferences', exact: true });
+    await expect(dialog).toContainText('Couldn’t load your preferences. Reload the page to try again.');
+    await expectDialog(menu, dialog, { wayOut: 'Close' });
   });
 
   test('so do the dialogs and forms of the Agenda tab', async ({ page }) => {

@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext.js';
 import { PreferencesProvider } from './contexts/PreferencesContext.js';
 import { ToastProvider } from './contexts/ToastContext.js';
-import { PreferencesModal } from './components/PreferencesModal.js';
+import { LazyPreferences } from './components/LazyPreferences.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { useAriaInvalidSync } from './hooks/useAriaInvalidSync.js';
 import { lazyPage } from './lib/lazyPage.js';
@@ -48,9 +48,6 @@ function App() {
           <BrowserRouter>
             <AppRoutes />
           </BrowserRouter>
-          {/* PreferencesModal sits inside AuthProvider because the Saved
-              Topics section reads/writes per-user (keyed by the user key). */}
-          <PreferencesModal />
         </ToastProvider>
       </AuthProvider>
     </PreferencesProvider>
@@ -80,12 +77,17 @@ function AppRoutes() {
   // loaded route components above; LoadingScreen mirrors the auth-loading
   // state so transitions look consistent.
   return (
-    <Suspense fallback={<LoadingScreen />}>
-      <Routes>
-        <Route path="/" element={<homePage.Page />} />
-        <Route path="/meeting/:id" element={<meetingPage.Page />} />
-      </Routes>
-    </Suspense>
+    <>
+      <Suspense fallback={<LoadingScreen />}>
+        <Routes>
+          <Route path="/" element={<homePage.Page />} />
+          <Route path="/meeting/:id" element={<meetingPage.Page />} />
+        </Routes>
+      </Suspense>
+      {/* Only for a signed-in user, as saved topics are kept for each, and
+          nothing on the login page opens it. */}
+      <LazyPreferences />
+    </>
   );
 }
 

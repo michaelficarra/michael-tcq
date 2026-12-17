@@ -1,6 +1,6 @@
 /**
  * Pages kept out of the app's main bundle, which load when first shown, or
- * sooner if asked to.
+ * sooner if asked to. The preferences dialog is one too, as far as this goes.
  *
  * `React.lazy` would do this, but it shows its Suspense boundary's fallback
  * the first time it renders, however long ago its code arrived, and React
