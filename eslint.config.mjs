@@ -74,7 +74,7 @@ export const replacedWords = REPLACED_WORDS.flatMap(({ words, message }) => {
 });
 
 export default defineConfig([
-  globalIgnores(['**/dist', 'test-results', 'playwright-report', '.claude']),
+  globalIgnores(['**/dist', 'test-results', 'playwright-report', '.claude', '.lighthouseci']),
   {
     files: ['**/*.ts'],
     ...typescript,
@@ -104,7 +104,7 @@ export default defineConfig([
   },
   {
     // They hand functions to the browser to run in the page.
-    files: ['scripts/screenshots/**/*.mjs'],
+    files: ['scripts/screenshots/**/*.mjs', 'scripts/lighthouse/**/*.mjs'],
     languageOptions: { globals: globals.browser },
   },
 ]);

@@ -15,6 +15,7 @@
     "test": "npm run test -w packages/server -w packages/client",
     "test:e2e": "npx playwright test",
     "screenshots": "node scripts/regenerate-screenshots.mjs",
+    "lighthouse": "node scripts/lighthouse/run.mjs",
     "ci": "concurrently -g -n format,typecheck,lint,build -c cyan,blue,magenta,yellow \"npm run format:check\" \"npm run typecheck\" \"npm run lint\" \"npm run build\" && concurrently -g -n test,test:e2e -c green,red \"npm test\" \"npm run test:e2e\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -24,13 +25,16 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@lhci/cli": "0.17.0",
     "@playwright/test": "^1.65.2",
     "concurrently": "^10.1.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "globals": "^17.15.0",
+    "lighthouse": "13.8.0",
     "oxipng": "^1.0.1",
     "prettier": "^3.10.2",
+    "puppeteer-core": "^26.2.0",
     "typescript-eslint": "^8.75.0"
   },
   "volta": {
