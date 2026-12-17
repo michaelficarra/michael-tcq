@@ -180,7 +180,7 @@ app.use('/api', clientErrorRoutes());
 
 // --- Protected API routes ---
 
-app.use('/api', requireAuth, createMeetingRoutes(meetingManager, io, appSettingsManager));
+app.use('/api', requireAuth, createMeetingRoutes(meetingManager, io, appSettingsManager, meetingLookups));
 
 // Error-handling middleware must be registered last so it catches errors
 // from every route and middleware above.
@@ -208,7 +208,7 @@ io.engine.use(onHandshake(mockAuth));
 logRefusedHandshakes(io);
 
 // Register all Socket.IO event handlers (join, disconnect, etc.)
-registerSocketHandlers(io, meetingManager, appSettingsManager);
+registerSocketHandlers(io, meetingManager, appSettingsManager, meetingLookups);
 
 // --- Start ---
 

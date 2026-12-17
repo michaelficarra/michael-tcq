@@ -14,6 +14,7 @@ import {
   MAX_PRESENTERS_PER_ITEM,
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
+import { MeetingLookups } from './meetingLookups.js';
 import { MeetingManager, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
 import { providerById } from './auth/registry.js';
 import { RATE_LIMITS } from './rateLimit.js';
@@ -91,6 +92,7 @@ function createTestApp(meetingManager: MeetingManager, user: User = TEST_USER) {
         in: () => ({ disconnectSockets: () => {} }),
       } as any,
       emptyAppSettings(),
+      new MeetingLookups(meetingManager),
     ),
   );
   return app;
@@ -281,6 +283,7 @@ describe('Meeting REST routes', () => {
             in: () => ({ disconnectSockets: () => {} }),
           } as any,
           emptyAppSettings(),
+          new MeetingLookups(manager),
         ),
       );
       const { baseUrl: noAuthUrl, close: noAuthClose } = await listen(app);
@@ -1745,6 +1748,37 @@ describe('Meeting REST routes', () => {
       }
       expect((await importFile(meeting.id)).status).toBe(200);
     });
+
+    it('refuses every lookup of a meeting by a user who has looked up too many that don’t exist', async () => {
+      const meeting = manager.create([TEST_USER]);
+      // The Log and imports share 1 budget.
+      for (let i = 0; i < RATE_LIMITS.meetingLookupMisses.limit; i++) {
+        const res = i % 2 ? await importFile(`guess-${i}`) : await fetch(`${baseUrl}/api/meetings/guess-${i}/log`);
+        expect(res.status).toBe(404);
+      }
+
+      const refused = await fetch(`${baseUrl}/api/meetings/${meeting.id}/log`);
+      expect(refused.status).toBe(429);
+      expect(refused.headers.has('Retry-After')).toBe(true);
+      expect((await refused.json()).error).toMatch(
+        /^You’ve looked up too many meetings that don’t exist\. Try again in /,
+      );
+      expect((await importFile(meeting.id)).status).toBe(429);
+    });
+
+    it('suggests nobody from a meeting that the searcher may not look up', async () => {
+      const meeting = manager.create([githubUser({ id: 77, login: 'example-chair', name: 'Example Chair' })]);
+      async function suggested(): Promise<string[]> {
+        const res = await fetch(`${baseUrl}/api/users/autocomplete?q=example-chair&meetingId=${meeting.id}`);
+        return (await res.json()).suggestions.map((suggestion: { user: User }) => suggestion.user.handle);
+      }
+      expect(await suggested()).toEqual(['example-chair']);
+
+      for (let i = 0; i < RATE_LIMITS.meetingLookupMisses.limit; i++) {
+        expect((await fetch(`${baseUrl}/api/meetings/guess-${i}/log`)).status).toBe(404);
+      }
+      expect(await suggested()).toEqual([]);
+    });
   });
 
   describe('GET /api/users/autocomplete', () => {
@@ -1817,7 +1851,7 @@ describe('GET /api/users/autocomplete with GitHub', () => {
       req.session.accessToken = 'token-searcher';
       next();
     });
-    app.use('/api', createMeetingRoutes(manager, {} as never, emptyAppSettings()));
+    app.use('/api', createMeetingRoutes(manager, {} as never, emptyAppSettings(), new MeetingLookups(manager)));
     const { baseUrl: url, close } = await listen(app);
     baseUrl = url;
     return () => {
@@ -1866,7 +1900,8 @@ describe('POST /api/dev/switch-user', () => {
       }
       next();
     });
-    app.use('/api', createMeetingRoutes(new MeetingManager(new InMemoryStore()), {} as never, emptyAppSettings()));
+    const manager = new MeetingManager(new InMemoryStore());
+    app.use('/api', createMeetingRoutes(manager, {} as never, emptyAppSettings(), new MeetingLookups(manager)));
     app.get('/token', (req, res) => res.json(req.session.accessToken ?? null));
     const { baseUrl, close } = await listen(app);
     try {
@@ -1981,7 +2016,15 @@ describe('Meeting REST routes — import in OAuth mode', () => {
       }
       next();
     });
-    app.use('/api', createMeetingRoutes(manager, { to: () => ({ emit: () => {} }) } as never, emptyAppSettings()));
+    app.use(
+      '/api',
+      createMeetingRoutes(
+        manager,
+        { to: () => ({ emit: () => {} }) } as never,
+        emptyAppSettings(),
+        new MeetingLookups(manager),
+      ),
+    );
     ({ baseUrl, close } = await listen(app));
     return () => close();
   });

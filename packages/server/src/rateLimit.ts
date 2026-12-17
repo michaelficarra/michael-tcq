@@ -2,8 +2,9 @@
  * Rate limiting for actions whose cost to the server is out of proportion to
  * the effort of requesting them: creating meetings, importing agendas (an
  * outbound fetch), username lookups, Socket.IO events, and, for visitors who
- * aren't signed in, starting an OAuth login (a session write) and looking up
- * meetings that don't exist (see `MeetingLookups`).
+ * aren't signed in, starting an OAuth login (a session write). It also limits
+ * lookups of meetings that don't exist, with which someone could find
+ * meetings by guessing (see `MeetingLookups`).
  *
  * State is held in process memory, so it is shared correctly only because
  * TCQ runs as a single server process, and it resets on restart. That is
@@ -24,11 +25,11 @@ const DAY = 24 * HOUR;
 
 /**
  * Every rate limit, in one place. Each is set at 2–3× the most a legitimate
- * user plausibly needs. All are keyed per user except `oauthStart` and
- * `meetingLookupMisses`, which run before anyone is signed in and are keyed per
- * client IP; `clientErrors`, which is keyed per client IP for those who aren't
- * signed in; and those on what is sent to Sentry, which are for everyone
- * together.
+ * user plausibly needs. All are keyed per user except `oauthStart`, which
+ * runs before anyone is signed in and is keyed per client IP;
+ * `meetingLookupMisses` and `clientErrors`, which are keyed per client IP for
+ * those who aren't signed in; and those on what is sent to Sentry, which are
+ * for everyone together.
  */
 export const RATE_LIMITS = {
   /** Meetings a user can create. */
@@ -89,29 +90,31 @@ export const RATE_LIMITS = {
    */
   oauthStart: { limit: 500, windowMs: 15 * MINUTE },
   /**
-   * Lookups of meetings that don't exist, per client IP, by the sign-in page
-   * and Join (see `MeetingLookups`). They bound how fast someone can guess at
-   * meeting IDs. Only those that find nothing are counted, so a whole room that
-   * shares an address and opens the same link spends none of it; a person
-   * finds nothing only by following a stale link or mistyping an ID.
+   * Lookups of meetings that don't exist (see `MeetingLookups`), from each
+   * user, or from each address for the sign-in page and Join. They bound how
+   * fast someone can guess at meeting IDs. Only those that find nothing are
+   * counted, so a whole room that shares an address and opens the same link
+   * spends none of it; a person finds nothing only by following a stale link
+   * or mistyping an ID.
    */
   meetingLookupMisses: { limit: 30, windowMs: 15 * MINUTE },
 } as const satisfies Record<string, { limit: number; windowMs: number }>;
 
-/** The outcome of `RateLimiter.consume`. */
-export type RateLimitResult =
-  | { allowed: true }
-  | {
-      allowed: false;
-      /** How long until enough of the oldest hits leave the window to make room. */
-      retryAfterMs: number;
-      /**
-       * True for the first rejection since this key's last allowed request.
-       * Callers use it to log or notify once per run of rejections rather
-       * than once per rejected request.
-       */
-      firstRejection: boolean;
-    };
+/** The outcome of `RateLimiter.consume` or `check`. */
+export type RateLimitResult = { allowed: true } | RateLimitRejection;
+
+/** A `RateLimitResult` that refuses the request. */
+export interface RateLimitRejection {
+  allowed: false;
+  /** How long until enough of the oldest hits leave the window to make room. */
+  retryAfterMs: number;
+  /**
+   * True for the first rejection since this key's last allowed request.
+   * Callers use it to log or notify once per run of rejections rather
+   * than once per rejected request.
+   */
+  firstRejection: boolean;
+}
 
 /** Per-key state: the times of the hits still inside the window, oldest first. */
 interface KeyState {
@@ -228,12 +231,6 @@ export function formatRetryAfter(ms: number): string {
   return `${Math.ceil(ms / HOUR)}h`;
 }
 
-/** How `allowRequest` refuses: in plain text, and with what else to log. */
-interface RefusalOptions {
-  plainText?: boolean;
-  logFields?: Record<string, unknown>;
-}
-
 /**
  * Consume one request for `key` from `limiter`. Within the limit, returns
  * true and leaves the response alone. Otherwise sends `429 Too Many
@@ -246,36 +243,41 @@ export function allowRequest(
   limiter: RateLimiter,
   key: string,
   message: (retryIn: string) => string,
-  options: RefusalOptions = {},
+  options: { plainText?: boolean; logFields?: Record<string, unknown> } = {},
 ): boolean {
-  return allowResult(res, limiter, limiter.consume(key), message, options);
+  const result = limiter.consume(key);
+  if (result.allowed) return true;
+
+  logRejection(limiter, result, options.logFields);
+  sendRejection(res, result.retryAfterMs, message(formatRetryAfter(result.retryAfterMs)), options);
+  return false;
+}
+
+/** Log `result`, a rejection by `limiter`, if it is the first of a run, with `fields` to say whose it was. */
+export function logRejection(limiter: RateLimiter, result: RateLimitRejection, fields?: Record<string, unknown>): void {
+  if (result.firstRejection) {
+    warning('rate_limited', { limiter: limiter.name, retryAfterMs: result.retryAfterMs, ...fields });
+  }
 }
 
 /**
- * `allowRequest` for a caller that has asked `limiter` itself, as with
- * `check`, and has its `result`.
+ * Answer a rejected request with `429 Too Many Requests`, a `Retry-After`
+ * header for `retryAfterMs`, and `text` as the body: `{ error }` JSON, or
+ * plain text with `plainText`.
  */
-export function allowResult(
+export function sendRejection(
   res: Response,
-  limiter: RateLimiter,
-  result: RateLimitResult,
-  message: (retryIn: string) => string,
-  options: RefusalOptions = {},
-): boolean {
-  if (result.allowed) return true;
-
-  if (result.firstRejection) {
-    warning('rate_limited', { limiter: limiter.name, retryAfterMs: result.retryAfterMs, ...options.logFields });
-  }
-  const text = message(formatRetryAfter(result.retryAfterMs));
-  res.set('Retry-After', String(Math.ceil(result.retryAfterMs / SECOND)));
+  retryAfterMs: number,
+  text: string,
+  { plainText = false }: { plainText?: boolean } = {},
+): void {
+  res.set('Retry-After', String(Math.ceil(retryAfterMs / SECOND)));
   res.status(429);
-  if (options.plainText) {
+  if (plainText) {
     res.type('text/plain').send(text);
   } else {
     res.json({ error: text });
   }
-  return false;
 }
 
 /**
@@ -303,8 +305,6 @@ export function allowUserRequest(
 export function withinUserLimit(limiter: RateLimiter, user: SessionUser): boolean {
   if (user.isAdmin) return true;
   const result = limiter.consume(userKey(user));
-  if (!result.allowed && result.firstRejection) {
-    warning('rate_limited', { limiter: limiter.name, retryAfterMs: result.retryAfterMs, ...attributionFields(user) });
-  }
+  if (!result.allowed) logRejection(limiter, result, attributionFields(user));
   return result.allowed;
 }

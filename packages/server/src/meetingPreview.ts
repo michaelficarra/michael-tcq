@@ -20,7 +20,7 @@ import { getActiveConnectionCount } from './socket.js';
  */
 export function createMeetingPreviewHandler(lookups: MeetingLookups): RequestHandler<{ id: string }> {
   return (req, res) => {
-    const meeting = lookups.findForRequest(res, req.params.id, req.ip ?? 'unknown');
+    const meeting = lookups.findForRequest(res, req.params.id, { address: req.ip ?? 'unknown' });
     if (!meeting) return;
 
     const connections = getActiveConnectionCount(meeting.id);

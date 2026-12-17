@@ -53,6 +53,7 @@ import { getHttpCounters } from './httpCounters.js';
 import { getSocketCounters } from './socketCounters.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
 import { RateLimiter, RATE_LIMITS, allowUserRequest, withinUserLimit } from './rateLimit.js';
+import type { MeetingLookups } from './meetingLookups.js';
 import { ADMINS_ONLY_MESSAGE, NOT_UNDERSTOOD_MESSAGE, SIGNED_OUT_MESSAGE } from './refusals.js';
 import { fetchPublicText, PublicFetchError, type PublicFetchFailure } from './publicFetch.js';
 
@@ -105,6 +106,7 @@ export function createMeetingRoutes(
   meetingManager: MeetingManager,
   io: Server<ClientToServerEvents, ServerToClientEvents>,
   appSettings: AppSettingsManager,
+  lookups: MeetingLookups,
 ): Router {
   const router = Router();
 
@@ -172,11 +174,8 @@ export function createMeetingRoutes(
    * do so: chairs can, and so can admins.
    */
   const meetingToImportInto = (res: Response, meetingId: string, user: SessionUser): MeetingState | null => {
-    const meeting = meetingManager.get(meetingId);
-    if (!meeting || meeting.deletedAt !== undefined) {
-      res.status(404).json({ error: 'Meeting not found' });
-      return null;
-    }
+    const meeting = lookups.findForRequest(res, meetingId, user);
+    if (!meeting) return null;
     if (!meetingManager.isChair(meetingId, user) && !user.isAdmin) {
       res.status(403).json({
         error: 'Only chairs can import an agenda.',
@@ -284,7 +283,9 @@ export function createMeetingRoutes(
     // pathological per_page=10000 and the response from blowing up.
     const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 25) : DEFAULT_AUTOCOMPLETE_LIMIT;
 
-    const meeting = meetingIdRaw ? meetingManager.get(canonicalMeetingId(meetingIdRaw)) : undefined;
+    // A meeting the searcher may not look up is left out, as one that doesn't exist is.
+    const lookup = meetingIdRaw ? lookups.find(canonicalMeetingId(meetingIdRaw), user) : undefined;
+    const meeting = lookup && 'meeting' in lookup ? lookup.meeting : undefined;
     // Dispatch to the searcher's provider directory (enabled-agnostic so the
     // GitHub seed directory still answers in mock-auth mode). A provider with
     // no directory capability returns nothing. Past the limit, it answers
@@ -405,11 +406,14 @@ export function createMeetingRoutes(
   // and the client starts again without it: given the whole log here, it
   // would add it to the entries it has.
   router.get('/meetings/:id/log', async (req, res) => {
-    const meetingId = req.params.id;
-    if (!meetingManager.has(meetingId) || meetingManager.isDeleted(meetingId)) {
-      res.status(404).json({ error: 'Meeting not found' });
+    const user = req.session.user;
+    if (!user) {
+      res.status(401).json({ error: SIGNED_OUT_MESSAGE });
       return;
     }
+
+    const meetingId = req.params.id;
+    if (!lookups.findForRequest(res, meetingId, user)) return;
 
     await meetingManager.loadLog(meetingId);
 
