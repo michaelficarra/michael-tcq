@@ -647,6 +647,9 @@ caddyfile() {
 # Caddy auto-issues and renews a Let's Encrypt cert for this name as
 # long as DNS resolves to this VM and ports 80/443 are reachable.
 ${CUSTOM_DOMAIN} {
+  # The server leaves compression to Caddy. This covers text, such as the
+  # app's scripts and the API's answers, but not PNGs or WebSockets.
+  encode zstd gzip
   reverse_proxy 127.0.0.1:3000
 }
 EOF
