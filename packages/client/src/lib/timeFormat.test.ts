@@ -178,6 +178,29 @@ describe('formatLocalDateTime', () => {
     // even though the instant is in 2026 in UTC.
     expect(formatLocalDateTime(Date.UTC(2026, 11, 31, 15), { hasSeconds: false, ...pinned })).toMatch(/2027/);
   });
+
+  describe('in an hour that happens twice for the viewer', () => {
+    // On 1 November 2026, Denver's clocks go back from 02:00 to 01:00, so
+    // 07:30Z and 08:30Z are both 01:30 there.
+    const first = Date.UTC(2026, 10, 1, 7, 30);
+    const second = Date.UTC(2026, 10, 1, 8, 30);
+    const inZone = (timeZone: string) => ({
+      hasSeconds: false,
+      timeZone,
+      userLocale: 'en-US',
+      now: Date.UTC(2026, 11),
+    });
+
+    it('says which time round it is', () => {
+      expect(formatLocalDateTime(first, inZone('America/Denver'))).toMatch(/^Sun, Nov 1, 01:30\sAM \(first\)$/);
+      expect(formatLocalDateTime(second, inZone('America/Denver'))).toMatch(/^Sun, Nov 1, 01:30\sAM \(second\)$/);
+    });
+
+    it('says nothing to a viewer for whom the time happens once', () => {
+      expect(formatLocalDateTime(first, inZone('America/New_York'))).toMatch(/^Sun, Nov 1, 02:30\sAM$/);
+      expect(formatLocalDateTime(second, inZone('Asia/Tokyo'))).toMatch(/^Sun, Nov 1, 05:30\sPM$/);
+    });
+  });
 });
 
 describe('displayLocale', () => {

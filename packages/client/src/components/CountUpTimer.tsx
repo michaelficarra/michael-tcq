@@ -4,7 +4,7 @@
  */
 
 import { useNow } from '../lib/clock.js';
-import { displayLocale } from '../lib/timeFormat.js';
+import { displayLocale, repeatMark } from '../lib/timeFormat.js';
 
 interface CountUpTimerProps {
   /** ISO timestamp to count up from. */
@@ -29,9 +29,13 @@ export function formatElapsed(ms: number): string {
 
 export function CountUpTimer({ since, className = 'text-xs text-body' }: CountUpTimerProps) {
   const now = useNow();
+  const start = new Date(since);
   return (
-    <span className={`tabular-nums ${className}`} title={`Since ${new Date(since).toLocaleString(displayLocale())}`}>
-      {formatElapsed(now - new Date(since).getTime())}
+    <span
+      className={`tabular-nums ${className}`}
+      title={`Since ${start.toLocaleString(displayLocale())}${repeatMark(start.getTime())}`}
+    >
+      {formatElapsed(now - start.getTime())}
     </span>
   );
 }

@@ -502,6 +502,26 @@ test.describe('Agenda tab', () => {
       await expect(entry.locator('time')).toHaveText(/9 Dec.*00:00/);
       await expect(entry.locator('code')).toHaveText('2026-12-08T15:00Z');
     });
+
+    test.describe('for a viewer whose clocks go back that night', () => {
+      // On 1 November 2026, Denver's clocks go back from 02:00 to 01:00, so
+      // 16:30 and 17:30 in Tokyo, whose clocks never change, are both 01:30
+      // there.
+      test.use({ timezoneId: 'America/Denver', locale: 'en-US' });
+
+      test('says which time round each is', async ({ page }) => {
+        await createMeeting(page);
+        await goToAgendaTab(page);
+        await addSession(page, 'Afternoon 2026-11-01T16:30[Asia/Tokyo]', 60);
+        await addSession(page, 'Closing 2026-11-01T17:30[Asia/Tokyo]', 30);
+
+        const panel = page.getByRole('tabpanel', { name: 'Agenda' });
+        await expect(panel.locator('time[datetime="2026-11-01T07:30:00.000Z"]')).toHaveText(/\b0?1:30\sAM\s\(first\)$/);
+        await expect(panel.locator('time[datetime="2026-11-01T08:30:00.000Z"]')).toHaveText(
+          /\b0?1:30\sAM\s\(second\)$/,
+        );
+      });
+    });
   });
 
   test.describe('Sessions (Chair Only)', () => {

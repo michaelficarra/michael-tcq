@@ -19,6 +19,7 @@ import { plainTextOf } from '@tcq/shared';
 import { githubShortlink } from './githubLinks.js';
 import { parsedMarkdown } from './parsedMarkdown.js';
 import { formatLocalDateTime, type LocalDateTimeOptions } from './timeFormat.js';
+import { utcMs, zoneFormatter, zoneOffsetMs } from './zoneOffset.js';
 
 /** The numeric fields of a recognised date-time, for the `Date` fallback. */
 export interface ZonedDateTimeFields {
@@ -71,17 +72,6 @@ const ZONED_DATE_TIME_RE =
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 
-/**
- * Milliseconds since the epoch of a UTC date and time. Unlike `Date.UTC`,
- * this reads years 0–99 as written rather than as 1900–1999.
- */
-function utcMs(year: number, month: number, day: number, hour = 0, minute = 0, second = 0, ms = 0): number {
-  const date = new Date(0);
-  date.setUTCFullYear(year, month - 1, day);
-  date.setUTCHours(hour, minute, second, ms);
-  return date.getTime();
-}
-
 function daysInMonth(year: number, month: number): number {
   if (month !== 2) return [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
@@ -110,49 +100,6 @@ export const epochMsViaTemporal: ZonedDateTimeResolver = (source, fields) => {
     return null;
   }
 };
-
-/**
- * Formatters used to read a named zone's wall-clock time at an instant. Only
- * names that `Intl` accepts are cached, so the cache is bounded by the set
- * of IANA time zones however many invalid names users type.
- */
-const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
-
-function zoneFormatter(timeZone: string): Intl.DateTimeFormat | null {
-  const key = timeZone.toLowerCase();
-  let formatter = zoneFormatters.get(key);
-  if (!formatter) {
-    try {
-      formatter = new Intl.DateTimeFormat('en-US', {
-        timeZone,
-        hourCycle: 'h23',
-        year: 'numeric',
-        month: 'numeric',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: 'numeric',
-        second: 'numeric',
-      });
-    } catch {
-      return null;
-    }
-    zoneFormatters.set(key, formatter);
-  }
-  return formatter;
-}
-
-/**
- * The zone's UTC offset at `epochMs`, in milliseconds: its wall-clock time
- * read as if it were UTC, minus the instant.
- */
-function zoneOffsetMs(formatter: Intl.DateTimeFormat, epochMs: number): number {
-  const parts: Record<string, number> = {};
-  for (const { type, value } of formatter.formatToParts(epochMs)) parts[type] = Number(value);
-  const wall = utcMs(parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second);
-  // The parts stop at whole seconds, so compare with the instant truncated
-  // to one. No zone has had a sub-second offset.
-  return wall - (epochMs - (((epochMs % 1000) + 1000) % 1000));
-}
 
 /**
  * Resolve with `Date` and `Intl` alone, matching `Temporal`'s defaults: an

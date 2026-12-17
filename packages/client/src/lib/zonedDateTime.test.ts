@@ -91,6 +91,36 @@ describe('localiseDateTimes', () => {
   it('leaves text without a recognised date-time unchanged', () => {
     expect(localiseDateTimes('Day 1 10:00–12:00 2026-12-08T10:00', options)).toBe('Day 1 10:00–12:00 2026-12-08T10:00');
   });
+
+  describe("marks a time that happens twice in the viewer's time zone, however it was written", () => {
+    // On 1 November 2026, the clocks go back an hour at 02:00 in New York
+    // (06:00Z), in Chicago (07:00Z), and in Denver (08:00Z). Tokyo's never change.
+    const shownIn = (timeZone: string, text: string) =>
+      localiseDateTimes(text, { userLocale: 'en-US', timeZone, now: Date.UTC(2026, 11, 1) });
+
+    it.each([
+      ['America/Denver', '2026-11-01T16:30[Asia/Tokyo]', /^Sun, Nov 1, 01:30\sAM \(first\)$/],
+      ['America/Denver', '2026-11-01T17:30[Asia/Tokyo]', /^Sun, Nov 1, 01:30\sAM \(second\)$/],
+      ['America/Denver', '2026-11-01T08:30Z', /^Sun, Nov 1, 01:30\sAM \(second\)$/],
+      // The second 01:30 in New York, which is the first in Chicago.
+      ['America/Chicago', '2026-11-01T01:30-05:00[America/New_York]', /^Sun, Nov 1, 01:30\sAM \(first\)$/],
+      // The second 01:30 in Denver, which happens once in New York.
+      ['America/New_York', '2026-11-01T01:30-07:00[America/Denver]', /^Sun, Nov 1, 03:30\sAM$/],
+      // Without an offset, the first 01:30 in Denver.
+      ['America/Denver', '2026-11-01T01:30[America/Denver]', /^Sun, Nov 1, 01:30\sAM \(first\)$/],
+      ['America/New_York', '2026-11-01T01:30[America/Denver]', /^Sun, Nov 1, 02:30\sAM$/],
+    ])('in %s, shows %s as %s', (timeZone, text, expected) => {
+      expect(shownIn(timeZone, text)).toMatch(expected);
+    });
+
+    it('shows 1 instant the same way whichever zone it was written in', () => {
+      const ways = ['2026-11-01T16:30[Asia/Tokyo]', '2026-11-01T01:30-06:00[America/Denver]', '2026-11-01T07:30Z'].map(
+        (text) => shownIn('America/Denver', text),
+      );
+      expect(new Set(ways)).toEqual(new Set([shownIn('America/Denver', '2026-11-01T07:30Z')]));
+      expect(ways[0]).toMatch(/\(first\)$/);
+    });
+  });
 });
 
 describe('plainDisplayText', () => {
