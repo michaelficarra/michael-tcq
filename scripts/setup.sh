@@ -36,14 +36,16 @@
 #
 #   - installs gcloud (via Homebrew or the official tarball) if missing,
 #   - prompts for GCP project ID, region/zone, VM name, custom domain,
-#     admin usernames, the GitHub repository that deploys, and a budget,
+#     admin usernames, the GitHub repository that deploys, a budget, and an
+#     email address for alerts,
 #   - creates the project, links a billing account (chosen from a menu),
 #   - enables APIs, creates the Firestore database, service accounts,
 #     Artifact Registry repo, static external IP, and firewall rules,
 #   - provisions the VM with cloud-init that installs the systemd units,
 #     or brings an existing VM's units and Caddyfile up to date,
 #   - sets up the deployer service account and Workload Identity Federation,
-#   - creates a budget alert,
+#   - creates a budget alert, and alerts for when the site is down or its
+#     server logs an error,
 #   - prints OAuth app registration instructions and collects credentials,
 #   - uploads the runtime environment to Secret Manager,
 #   - checks the GitHub settings the Deploy workflow relies on (read-only;
@@ -58,7 +60,8 @@
 # On a machine without .env.production (a fresh clone, or after losing it),
 # the script restores it from the running deployment instead of prompting:
 # deploy settings from GitHub's DEPLOY_CONFIG variable, the server's settings
-# and secrets from Secret Manager, and the budget amount from the budget.
+# and secrets from Secret Manager, the budget amount from the budget, and the
+# address for alerts from their notification channel.
 #
 # Declining an OAuth provider's prompt writes its CLIENT_ID/CLIENT_SECRET as
 # empty lines, recording the decision so later runs treat the provider as
@@ -74,7 +77,7 @@
 #     SESSION_SECRET, STORE, CUSTOM_DOMAIN, DEPLOY_GITHUB_REPO
 #
 #   Optional (prompted if missing; an empty value records "none"):
-#     ADMIN_USERNAMES, BUDGET_MONTHLY_AMOUNT
+#     ADMIN_USERNAMES, BUDGET_MONTHLY_AMOUNT, ALERT_EMAIL
 #
 #   Optional:
 #     FIRESTORE_DATABASE_ID, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET,
@@ -421,7 +424,7 @@ ensure_apis() {
   # `secretmanager` holds the runtime environment. `iam`, `iamcredentials`,
   # and `sts` let GitHub Actions exchange its OIDC token for the deployer
   # service account; `oslogin` lets that account SSH to the VM.
-  # `billingbudgets` is for the budget alert.
+  # `billingbudgets` is for the budget alert; the email alerts use `monitoring`.
   local needed=(
     compute.googleapis.com
     firestore.googleapis.com
@@ -1086,6 +1089,253 @@ ensure_budget() {
 }
 
 # ---------------------------------------------------------------------------
+# Email alerts
+# ---------------------------------------------------------------------------
+
+# Names by which a later run finds what an earlier one created.
+ALERT_CHANNEL_NAME="TCQ alerts"
+UPTIME_CHECK_NAME="TCQ"
+DOWN_POLICY_NAME="TCQ is down"
+ERROR_POLICY_NAME="TCQ logged an error"
+
+# Roughly an email address. It leaves out the characters that would need
+# escaping in the JSON that the address goes into.
+EMAIL_PATTERN='^[^[:space:]"\\@]+@[^[:space:]"\\@]+\.[^[:space:]"\\@]+$'
+
+# Email ALERT_EMAIL when the site is down, or when the server logs an error.
+#
+# The address is kept only in .env.production and in the project's notification
+# channel. The repository is public, and so are the Deploy workflow's logs, so
+# it must never reach GitHub. It isn't passed to gcloud as an argument either,
+# as gcloud keeps a log of its command lines.
+#
+# Setting ALERT_EMAIL= (empty) in .env.production opts out.
+#
+# Like the budget, the alerts are a safety net, not a prerequisite, so a
+# failure here warns instead of aborting setup.
+ensure_alerts() {
+  if env_has_key ALERT_EMAIL && [ -z "${ALERT_EMAIL:-}" ]; then
+    return 0
+  fi
+  # The channel of an earlier run also has the address to restore.
+  local found channel address
+  if ! found="$(gcloud beta monitoring channels list \
+                  --project="$GCP_PROJECT_ID" \
+                  --filter="displayName=\"$ALERT_CHANNEL_NAME\"" \
+                  --format='value(name,labels.email_address)' \
+                  --verbosity=error </dev/null)"; then
+    echo "Warning: couldn't read the project's alerts, so they weren't set up. If gcloud's" >&2
+    echo "beta commands are missing, run 'gcloud components install beta', then re-run" >&2
+    echo "$SCRIPT_CMD." >&2
+    return 0
+  fi
+  IFS=$'\t' read -r channel address <<<"$found"
+
+  if ! env_has_key ALERT_EMAIL; then
+    echo ""
+    echo "Google Cloud can email you when the site is down, or when its server logs"
+    echo "an error. The address is never sent to GitHub."
+    while :; do
+      if [ -n "$address" ]; then
+        ALERT_EMAIL="$(prompt_with_default "Email address for alerts" "$address")"
+      else
+        read -r -p "Email address for alerts (blank for none): " ALERT_EMAIL
+      fi
+      [[ -z "$ALERT_EMAIL" || "$ALERT_EMAIL" =~ $EMAIL_PATTERN ]] && break
+      echo "  enter an address such as alerts@example.com"
+    done
+    upsert_env ALERT_EMAIL "$ALERT_EMAIL"
+    if [ -z "$ALERT_EMAIL" ]; then
+      return 0
+    fi
+  elif ! [[ "$ALERT_EMAIL" =~ $EMAIL_PATTERN ]]; then
+    echo "Warning: ALERT_EMAIL in .env.production isn't an email address, so the alerts" >&2
+    echo "weren't set up." >&2
+    return 0
+  fi
+
+  if ! apply_alerts "$channel" "$address"; then
+    echo "Warning: setting up the email alerts failed. Re-run $SCRIPT_CMD to try again." >&2
+  fi
+}
+
+# Create or update the notification channel, the uptime check, and the 2
+# policies that join them. $1 and $2 are the existing channel and the address
+# it has, if there is one. As errexit is off in a function whose status is
+# tested, each step returns its own failure.
+apply_alerts() {
+  local channel="$1" address="$2" checks id host check="" stale=""
+
+  if [ -z "$channel" ]; then
+    echo "Creating email alerts..."
+    channel="$(render_alert_channel \
+      | gcloud beta monitoring channels create \
+          --project="$GCP_PROJECT_ID" \
+          --channel-content-from-file=- \
+          --format='value(name)')" || return 1
+  elif [ "$address" != "$ALERT_EMAIL" ]; then
+    echo "Changing the address that alerts are sent to..."
+    render_alert_channel \
+      | gcloud beta monitoring channels update "$channel" \
+          --channel-content-from-file=- >/dev/null || return 1
+  fi
+
+  # A check can't be given another host, so after a change of domain the old
+  # domain's check is replaced.
+  checks="$(gcloud monitoring uptime list-configs \
+              --project="$GCP_PROJECT_ID" \
+              --filter="displayName=\"$UPTIME_CHECK_NAME\"" \
+              --format='value(name.basename(),monitoredResource.labels.host)' \
+              --verbosity=error </dev/null)" || return 1
+  while IFS=$'\t' read -r id host; do
+    if [ "$host" = "$CUSTOM_DOMAIN" ]; then
+      check="$id"
+    else
+      stale="$stale $id"
+    fi
+  done <<<"$checks"
+
+  # Each of Google's 6 locations makes its own request every 5 minutes, which
+  # is about 54,000 a month of the 1 million that are free.
+  if [ -z "$check" ]; then
+    echo "Creating an uptime check of https://$CUSTOM_DOMAIN..."
+    check="$(gcloud monitoring uptime create "$UPTIME_CHECK_NAME" \
+               --project="$GCP_PROJECT_ID" \
+               --resource-type=uptime-url \
+               --resource-labels="host=$CUSTOM_DOMAIN,project_id=$GCP_PROJECT_ID" \
+               --protocol=https \
+               --path=/api/health \
+               --validate-ssl=true \
+               --period=5 \
+               --timeout=10 \
+               --format='value(name.basename())' </dev/null)" || return 1
+    echo "If TCQ isn't deployed yet, expect an email that it's down, until it is."
+  fi
+
+  render_down_policy "$channel" "$check" | apply_alert_policy "$DOWN_POLICY_NAME" || return 1
+  render_error_policy "$channel" | apply_alert_policy "$ERROR_POLICY_NAME" || return 1
+
+  # Only now, as Google refuses to delete a check that a policy still uses.
+  for id in $stale; do
+    gcloud monitoring uptime delete "$id" \
+      --project="$GCP_PROJECT_ID" --quiet >/dev/null </dev/null || return 1
+  done
+}
+
+# Create the alert policy named $1 from the JSON on stdin, or replace it with
+# that if there is one.
+apply_alert_policy() {
+  local policy
+  policy="$(gcloud monitoring policies list \
+              --project="$GCP_PROJECT_ID" \
+              --filter="displayName=\"$1\"" \
+              --format='value(name)' \
+              --verbosity=error </dev/null)" || return 1
+  if [ -z "$policy" ]; then
+    gcloud monitoring policies create \
+      --project="$GCP_PROJECT_ID" --policy-from-file=- >/dev/null
+  else
+    gcloud monitoring policies update "${policy%%$'\n'*}" --policy-from-file=- >/dev/null
+  fi
+}
+
+render_alert_channel() {
+  cat <<EOF
+{
+  "type": "email",
+  "displayName": "$ALERT_CHANNEL_NAME",
+  "labels": { "email_address": "$ALERT_EMAIL" }
+}
+EOF
+}
+
+# A link to the Logs Explorer, showing what the filter $1 matches.
+logs_url() {
+  printf 'https://console.cloud.google.com/logs/query;query=%s?project=%s' \
+    "$(url_encode "$1")" "$GCP_PROJECT_ID"
+}
+
+# Alerts on the channel $1 when requests from 2 or more of Google's locations
+# keep failing for 5 minutes. A deploy or a reboot of the VM is over sooner, and
+# a single location can have trouble of its own. An expired certificate fails
+# the check too.
+render_down_policy() {
+  cat <<EOF
+{
+  "displayName": "$DOWN_POLICY_NAME",
+  "severity": "CRITICAL",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "Google has been unable to load https://$CUSTOM_DOMAIN/api/health from 2 or more locations for 5 minutes.\n\n[See the logs]($(logs_url 'log_id("cos_containers")')), or [check on the deployment](https://github.com/$DEPLOY_GITHUB_REPO/blob/main/docs/DEPLOYMENT.md#checking-deployment-status)."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "https://$CUSTOM_DOMAIN can't be reached",
+      "conditionThreshold": {
+        "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"$2\" AND resource.type=\"uptime_url\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "1200s",
+            "perSeriesAligner": "ALIGN_NEXT_OLDER",
+            "crossSeriesReducer": "REDUCE_COUNT_FALSE",
+            "groupByFields": ["resource.label.*"]
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 1,
+        "duration": "300s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ],
+  "notificationChannels": ["$1"]
+}
+EOF
+}
+
+# Alerts on the channel $1 when the server logs an error, at most once an hour
+# for each name that errors are logged under.
+#
+# Caddy's errors are left out, as it logs one for every request that arrives
+# while a deploy restarts the server. So is the access log, which counts any
+# answer of 500 or above as an error: the server logs what went wrong under
+# another name, and a link that an agenda can't be imported from isn't its fault.
+render_error_policy() {
+  local filter='log_id("cos_containers") AND jsonPayload.service="tcq" AND severity>=ERROR AND NOT jsonPayload.message="http_request"'
+  # ${filter//…} would do, but Bash 3.2, which macOS has, reads its quotes
+  # differently.
+  local json_filter
+  # shellcheck disable=SC2001
+  json_filter="$(sed 's/"/\\"/g' <<<"$filter")"
+  cat <<EOF
+{
+  "displayName": "$ERROR_POLICY_NAME",
+  "severity": "ERROR",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "The server of https://$CUSTOM_DOMAIN logged \`\${log.extracted_label.message}\`.\n\n[See its errors]($(logs_url "$filter"))."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "The server logged an error",
+      "conditionMatchedLog": {
+        "filter": "$json_filter",
+        "labelExtractors": { "message": "EXTRACT(jsonPayload.message)" }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": { "period": "3600s" },
+    "autoClose": "86400s"
+  },
+  "notificationChannels": ["$1"]
+}
+EOF
+}
+
+# ---------------------------------------------------------------------------
 # OAuth providers: prompt for credentials if missing
 # ---------------------------------------------------------------------------
 
@@ -1683,6 +1933,7 @@ EOF
   ensure_deployer_service_account
   ensure_workload_identity
   ensure_budget
+  ensure_alerts
 
   ensure_github_oauth
   ensure_orcid_oauth
