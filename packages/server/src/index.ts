@@ -39,6 +39,8 @@ const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpSe
   // Connect only TCQ's own pages. They reach this server at their own origin,
   // through Vite's proxy in development, so no other origin needs CORS either.
   allowRequest: (req, callback) => callback(null, !isFromAnotherOrigin(req)),
+  // The client bundles its own copy of Socket.IO's, so don't serve another.
+  serveClient: false,
   // Enable WebSocket per-message deflate. Socket.IO v4 disables it by
   // default (most apps send many small messages where compression is a
   // net loss), but TCQ's large messages — the full MeetingState a socket
@@ -180,6 +182,10 @@ app.use('/api', requireAuth, createMeetingRoutes(meetingManager, io, appSettings
 app.use(errorHandler);
 
 // --- Socket.IO ---
+
+// Socket.IO answers its own requests before Express sees them, so the security
+// headers have to be sent from here too.
+io.engine.use(securityHeaders);
 
 // Share the Express session with Socket.IO so that WebSocket connections
 // are authenticated using the same session cookie.
