@@ -61,6 +61,15 @@ describe('publicRoutes', () => {
     expect(afterwards).not.toHaveBeenCalled();
   });
 
+  // A page loaded before a deploy asks for files that only the last build had.
+  it.each(['GET', 'HEAD'])('answers %s for a file that the build doesn’t have with 404, not a page', async (method) => {
+    const res = await fetch(`${baseUrl}/assets/index-def456.js`, { method });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toMatch(/^text\/plain/);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(afterwards).not.toHaveBeenCalled();
+  });
+
   it.each(['/', '/meeting/bright-pine-lake'])('says that it has %s without sending it', async (path) => {
     const res = await fetch(baseUrl + path, { method: 'HEAD' });
     expect(res.status).toBe(200);

@@ -21,6 +21,7 @@ import { createMeetingRoutes } from './routes.js';
 import { createAuthRoutes } from './auth.js';
 import { enabledProviders } from './auth/registry.js';
 import { requireAuth } from './requireAuth.js';
+import { noStoreByDefault } from './cachePolicy.js';
 import { mockAuth, isMockAuthEnabled } from './mockAuth.js';
 import { onHandshake, refreshSessionUser } from './session.js';
 import { securityHeaders } from './securityHeaders.js';
@@ -162,6 +163,10 @@ app.use(securityHeaders);
 // response finishes, by when the middleware below has found the user, if the
 // request has one.
 app.use(httpLogger);
+
+// The caching of every answer that isn't one of the client's files. Mounted
+// before the public routes, as some of those are endpoints.
+app.use(['/api', '/auth'], noStoreByDefault);
 
 // The client's files and the endpoints for everyone, before the session
 // middleware so that they don't look up a session. In production, the client
