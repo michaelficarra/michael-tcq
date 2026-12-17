@@ -14,7 +14,16 @@
  * other in every run, however busy the machine, so about 5% is plenty, or 5 kB
  * for a step that loads next to nothing. Requests have 3 to spare, as the home
  * page asks for the user's meetings again every so often, which a slow machine
- * gives it longer to do. Times depend on the machine, so theirs have the most.
+ * gives it longer to do. Layout shift has about 0.01 or more, as how text wraps
+ * depends on the fonts installed.
+ *
+ * Times have the most, as some of GitHub's machines are almost twice as fast as
+ * others. Each limit is above the slowest of the 42 runs in the first 14 jobs
+ * there, though only the best of a job's 3 runs counts. `response` has 1.5 times
+ * what the slowest job measured, and `blocking`, which varies the most, 2 times,
+ * but neither is under 100 ms. So what they catch has become 2 to 3 times as
+ * slow, or worse. A new browser can move them as well: Chrome 160 takes 18% less
+ * time than 159 to run the same scripts.
  */
 
 /**
@@ -45,7 +54,7 @@ export const BUDGETS = {
     shift: 0.03,
     firstPaint: 1200,
     mainPaint: 4500,
-    blocking: 100,
+    blocking: 175,
   },
 
   'participant/open-meeting': {
@@ -57,15 +66,15 @@ export const BUDGETS = {
     shift: 0.01,
     firstPaint: 1200,
     mainPaint: 5000,
-    blocking: 150,
+    blocking: 550,
   },
-  'participant/add-topic': { scripts: 5, total: 5, requests: 3, shift: 0.01, blocking: 100, response: 100 },
-  // Over 0.1, but nothing moves that anyone can see. The participant has scrolled
-  // down the queue to the topic they added. As the entry at its top is called,
-  // the browser keeps what is on the screen where it was, and only the top of the
-  // queue's box moves, above it.
-  'participant/vote': { scripts: 5, total: 5, requests: 3, shift: 0.11, blocking: 100, response: 100 },
-  'participant/open-log': { scripts: 5, total: 5, requests: 4, shift: 0.05, blocking: 100, response: 150 },
+  'participant/add-topic': { scripts: 5, total: 5, requests: 3, shift: 0.01, blocking: 300, response: 100 },
+  // The shift is 0.02 in CI but 0.1 on a Mac, though nothing moves that anyone can
+  // see. The participant has scrolled down the queue to the topic they added. As
+  // the entry at its top is called, the browser keeps what is on the screen where
+  // it was, and only the top of the queue's box moves, above it.
+  'participant/vote': { scripts: 5, total: 5, requests: 3, shift: 0.12, blocking: 350, response: 100 },
+  'participant/open-log': { scripts: 5, total: 5, requests: 4, shift: 0.06, blocking: 350, response: 225 },
   'participant/reload': {
     scripts: 5,
     styles: 5,
@@ -74,7 +83,7 @@ export const BUDGETS = {
     shift: 0.01,
     firstPaint: 900,
     mainPaint: 1600,
-    blocking: 200,
+    blocking: 400,
   },
 
   'chair/home': {
@@ -86,41 +95,35 @@ export const BUDGETS = {
     shift: 0.01,
     firstPaint: 400,
     mainPaint: 1000,
-    blocking: 50,
+    blocking: 100,
   },
-  'chair/open-meeting': { scripts: 104, total: 110, requests: 8, shift: 0.01, blocking: 100, response: 100 },
-  'chair/next-speaker': { scripts: 5, total: 5, requests: 3, shift: 0.04, blocking: 50, response: 100 },
-  'chair/create-poll': { scripts: 100, total: 100, requests: 4, shift: 0.01, blocking: 50, response: 100 },
-  'chair/advance-agenda': { scripts: 5, total: 5, requests: 3, shift: 0.01, blocking: 50, response: 150 },
+  'chair/open-meeting': { scripts: 104, total: 110, requests: 8, shift: 0.02, blocking: 250, response: 100 },
+  'chair/next-speaker': { scripts: 5, total: 5, requests: 3, shift: 0.05, blocking: 100, response: 100 },
+  'chair/create-poll': { scripts: 100, total: 100, requests: 4, shift: 0.01, blocking: 100, response: 125 },
+  'chair/advance-agenda': { scripts: 5, total: 5, requests: 3, shift: 0.02, blocking: 100, response: 200 },
 };
 
 const BYTES_PER_KB = 1000;
 
 /**
  * How each limit is checked: Lighthouse's audit, or one that `run.mjs` adds,
- * what to multiply the limit by for its units, and how to treat the runs of a
- * step.
+ * what to multiply the limit by for its units, and which of a step's runs counts.
  *
- * For what hardly varies between runs, the middle one counts. For times it is
+ * For what hardly varies between runs, that is the middle one. For times it is
  * the best, as the others were only slowed by whatever else the machine was
  * doing.
- *
- * Going over a limit fails the check if it is the same on every machine. Times
- * aren't, and nor is shift, as how text wraps depends on the fonts installed. Going
- * over one of those is a warning, as their limits were set on a laptop, not from
- * CI's own runs.
  */
 const CHECKS = {
-  start: ['start-up-size', BYTES_PER_KB, 'error', 'median'],
-  scripts: ['resource-summary:script:size', BYTES_PER_KB, 'error', 'median'],
-  styles: ['resource-summary:stylesheet:size', BYTES_PER_KB, 'error', 'median'],
-  total: ['resource-summary:total:size', BYTES_PER_KB, 'error', 'median'],
-  requests: ['app-requests', 1, 'error', 'median'],
-  shift: ['cumulative-layout-shift', 1, 'warn', 'median'],
-  firstPaint: ['first-contentful-paint', 1, 'warn', 'optimistic'],
-  mainPaint: ['largest-contentful-paint', 1, 'warn', 'optimistic'],
-  blocking: ['total-blocking-time', 1, 'warn', 'optimistic'],
-  response: ['interaction-to-next-paint', 1, 'warn', 'optimistic'],
+  start: ['start-up-size', BYTES_PER_KB, 'median'],
+  scripts: ['resource-summary:script:size', BYTES_PER_KB, 'median'],
+  styles: ['resource-summary:stylesheet:size', BYTES_PER_KB, 'median'],
+  total: ['resource-summary:total:size', BYTES_PER_KB, 'median'],
+  requests: ['app-requests', 1, 'median'],
+  shift: ['cumulative-layout-shift', 1, 'median'],
+  firstPaint: ['first-contentful-paint', 1, 'optimistic'],
+  mainPaint: ['largest-contentful-paint', 1, 'optimistic'],
+  blocking: ['total-blocking-time', 1, 'optimistic'],
+  response: ['interaction-to-next-paint', 1, 'optimistic'],
 };
 
 /**
@@ -141,8 +144,8 @@ export default {
         matchingUrlPattern: `^${RegExp.escape(stepAddress(step))}$`,
         assertions: Object.fromEntries(
           Object.entries(limits).map(([measure, limit]) => {
-            const [audit, unit, level, aggregationMethod] = CHECKS[measure];
-            return [audit, [level, { maxNumericValue: limit * unit, aggregationMethod }]];
+            const [audit, unit, aggregationMethod] = CHECKS[measure];
+            return [audit, ['error', { maxNumericValue: limit * unit, aggregationMethod }]];
           }),
         ),
       })),

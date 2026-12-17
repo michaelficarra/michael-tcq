@@ -315,16 +315,15 @@ async function checkBudgets(steps, flowNames) {
   return code === 0;
 }
 
-/** A Markdown list of the limits exceeded in Lighthouse CI's `results`, with those that fail the check first. */
+/** A Markdown list of the limits exceeded in Lighthouse CI's `results`. */
 function listExceeded(results) {
   return results
     .filter(({ passed }) => !passed)
-    .sort((a, b) => a.level.localeCompare(b.level))
-    .map(({ level, name, url, auditId, auditProperty, actual, expected }) => {
+    .map(({ name, url, auditId, auditProperty, actual, expected }) => {
       const step = new URL(url).pathname.slice(1);
       const audit = auditProperty ? `${auditId} (${auditProperty})` : auditId;
       const problem = name === 'maxNumericValue' ? `is ${+actual.toFixed(3)}, over ${expected}` : 'has no result';
-      return `- ${level === 'error' ? '❌' : '⚠️'} **${step}**: ${audit} ${problem}`;
+      return `- ❌ **${step}**: ${audit} ${problem}`;
     })
     .join('\n');
 }
