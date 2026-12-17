@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Response } from 'express';
 import { githubUser } from './auth/githubUser.js';
 import { toSessionUser } from './session.js';
-import { RateLimiter, formatRetryAfter, allowRequest, allowUserRequest } from './rateLimit.js';
+import { RateLimiter, formatRetryAfter, allowRequest, allowUserRequest, withinUserLimit } from './rateLimit.js';
 
 /** A limiter on a hand-driven clock. */
 function makeLimiter(limit: number, windowMs: number) {
@@ -212,5 +212,17 @@ describe('allowUserRequest', () => {
     const admin = { ...toSessionUser(githubUser({ id: 3, login: 'root' })), isAdmin: true };
     expect(allowUserRequest(fakeResponse().res, limiter, admin, () => 'no')).toBe(true);
     expect(limiter.size).toBe(0);
+  });
+});
+
+describe('withinUserLimit', () => {
+  it('counts non-admins by user key, and exempts admins', () => {
+    const { limiter } = makeLimiter(1, 60_000);
+    const alice = toSessionUser(githubUser({ id: 1, login: 'alice' }));
+    const admin = { ...toSessionUser(githubUser({ id: 3, login: 'root' })), isAdmin: true };
+    expect(withinUserLimit(limiter, alice)).toBe(true);
+    expect(withinUserLimit(limiter, alice)).toBe(false);
+    expect(withinUserLimit(limiter, admin)).toBe(true);
+    expect(limiter.size).toBe(1);
   });
 });

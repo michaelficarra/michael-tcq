@@ -1745,14 +1745,6 @@ describe('Meeting REST routes', () => {
       }
       expect((await importFile(meeting.id)).status).toBe(200);
     });
-
-    it('limits autocomplete searches', async () => {
-      const search = () => fetch(`${baseUrl}/api/users/autocomplete?q=mi`);
-      for (let i = 0; i < RATE_LIMITS.autocomplete.limit; i++) expect((await search()).status).toBe(200);
-      const refused = await search();
-      expect(refused.status).toBe(429);
-      expect((await refused.json()).error).toMatch(/^Too many searches\. Try again in (\d+s|1m)\.$/);
-    });
   });
 
   describe('GET /api/users/autocomplete', () => {
@@ -1791,6 +1783,66 @@ describe('Meeting REST routes', () => {
       // read-only suggestion endpoint, not a meeting-scoped action.
       expect(await suggested('q=mike&meetingId=nope')).toEqual(expect.arrayContaining(['mikemurry', 'mikesamuel']));
     });
+  });
+});
+
+describe('GET /api/users/autocomplete with GitHub', () => {
+  const SEARCHER: User = githubUser({ id: 40, login: 'searcher', name: 'Searcher', organisation: '' });
+  const MIKE: User = githubUser({ id: 41, login: 'mikemurry', name: 'Mike Murry', organisation: '' });
+  const originalClientId = process.env.GITHUB_CLIENT_ID;
+  let baseUrl: string;
+  let meetingId: string;
+  // How many times GitHub's user search has been asked.
+  let searches: number;
+
+  beforeEach(async () => {
+    process.env.GITHUB_CLIENT_ID = 'test-client-id';
+    resetDirectoryForTesting();
+    searches = 0;
+    const restoreFetch = setFetchForTesting(async (url) => {
+      if (url.startsWith('https://api.github.com/search/users?')) {
+        searches++;
+        return Response.json({ items: [{ id: 42, login: 'mikesamuel', avatar_url: '' }] });
+      }
+      // The directory, refreshed in the background, finds the searcher in no organisation.
+      return Response.json([]);
+    });
+
+    const manager = new MeetingManager(new InMemoryStore());
+    meetingId = manager.create([MIKE]).id;
+    const app = express();
+    app.use(session({ secret: 'test', resave: false, saveUninitialized: false }));
+    app.use((req, _res, next) => {
+      req.session.user = toSessionUser(SEARCHER);
+      req.session.accessToken = 'token-searcher';
+      next();
+    });
+    app.use('/api', createMeetingRoutes(manager, {} as never, emptyAppSettings()));
+    const { baseUrl: url, close } = await listen(app);
+    baseUrl = url;
+    return () => {
+      close();
+      restoreFetch();
+      if (originalClientId === undefined) delete process.env.GITHUB_CLIENT_ID;
+      else process.env.GITHUB_CLIENT_ID = originalClientId;
+    };
+  });
+
+  /** The handles of the people suggested for "mike" in the meeting. */
+  async function suggested(): Promise<string[]> {
+    const res = await fetch(`${baseUrl}/api/users/autocomplete?q=mike&meetingId=${meetingId}`);
+    expect(res.status).toBe(200);
+    const { suggestions } = await res.json();
+    return suggestions.map((suggestion: { user: User }) => suggestion.user.handle);
+  }
+
+  it('stops searching GitHub for a user who searches too often, but still suggests the people TCQ knows', async () => {
+    const { limit } = RATE_LIMITS.autocomplete;
+    for (let i = 0; i < limit; i++) expect(await suggested()).toEqual(['mikemurry', 'mikesamuel']);
+    expect(searches).toBe(limit);
+
+    expect(await suggested()).toEqual(['mikemurry']);
+    expect(searches).toBe(limit);
   });
 });
 

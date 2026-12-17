@@ -35,9 +35,8 @@ import { providerById } from './auth/registry.js';
 import { GITHUB_PROVIDER_ID } from './auth/githubUser.js';
 import { mockUserFromLogin, mockUserFromId } from './mockUser.js';
 import { getKnownUser, getKnownUserByHandle } from './knownUsers.js';
-import { RateLimiter, RATE_LIMITS } from './rateLimit.js';
+import { RateLimiter, RATE_LIMITS, withinUserLimit } from './rateLimit.js';
 import { warning, serialiseError } from './logger.js';
-import { attributionFields } from './socketLogger.js';
 
 /** How long a lookup that found nobody is remembered. */
 const FAILED_LOOKUP_TTL_MS = 60 * 60 * 1000;
@@ -102,16 +101,7 @@ async function guardedLookup(
   key: string,
   lookup: () => Promise<User | null> | undefined,
 ): Promise<User | null> {
-  if (recentlyFailed(key)) return null;
-  if (!session.isAdmin) {
-    const budget = lookupLimiter.consume(userKey(session));
-    if (!budget.allowed) {
-      if (budget.firstRejection) {
-        warning('rate_limited', { limiter: lookupLimiter.name, ...attributionFields(session) });
-      }
-      return null;
-    }
-  }
+  if (recentlyFailed(key) || !withinUserLimit(lookupLimiter, session)) return null;
   let user: User | null;
   try {
     user = (await lookup()) ?? null;

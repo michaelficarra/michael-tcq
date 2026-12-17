@@ -52,7 +52,7 @@ import { attributionFields } from './socketLogger.js';
 import { getHttpCounters } from './httpCounters.js';
 import { getSocketCounters } from './socketCounters.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
-import { RateLimiter, RATE_LIMITS, allowUserRequest } from './rateLimit.js';
+import { RateLimiter, RATE_LIMITS, allowUserRequest, withinUserLimit } from './rateLimit.js';
 import { ADMINS_ONLY_MESSAGE, NOT_UNDERSTOOD_MESSAGE, SIGNED_OUT_MESSAGE } from './refusals.js';
 import { fetchPublicText, PublicFetchError, type PublicFetchFailure } from './publicFetch.js';
 
@@ -278,9 +278,6 @@ export function createMeetingRoutes(
       res.status(400).json({ error: `Search text must be at most ${MAX_USER_HANDLE_LENGTH} characters.` });
       return;
     }
-    if (!allowUserRequest(res, autocompleteLimiter, user, (retryIn) => `Too many searches. Try again in ${retryIn}.`)) {
-      return;
-    }
     const meetingIdRaw = typeof req.query.meetingId === 'string' ? req.query.meetingId : undefined;
     const limitRaw = typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : NaN;
     // Clamp to a sane window — protects the upstream GitHub call from a
@@ -290,9 +287,15 @@ export function createMeetingRoutes(
     const meeting = meetingIdRaw ? meetingManager.get(canonicalMeetingId(meetingIdRaw)) : undefined;
     // Dispatch to the searcher's provider directory (enabled-agnostic so the
     // GitHub seed directory still answers in mock-auth mode). A provider with
-    // no directory capability returns nothing.
+    // no directory capability returns nothing. Past the limit, it answers
+    // from the people the server knows, and doesn't search the provider.
     const directory = providerById(user.provider)?.directory;
-    const suggestions = directory ? await directory.searchUsers({ user, session: req.session }, q, meeting, limit) : [];
+    const searcher = { user, session: req.session };
+    const suggestions = !directory
+      ? []
+      : withinUserLimit(autocompleteLimiter, user)
+        ? await directory.searchUsers(searcher, q, meeting, limit)
+        : directory.searchUsersLocal(searcher, q, meeting, limit);
     res.json({ suggestions });
   });
 
