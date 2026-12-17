@@ -1275,21 +1275,28 @@ function cleanBlockNodes(nodes: ReadonlyArray<RootContent | BlockContent | Phras
 
 // -- Public: plain-text extraction --------------------------------------
 
+/** Rewrites what `extractPlainText` finds, before it is joined, to match what the client's renderers show. */
+interface PlainTextRewrites {
+  /** Rewrites each run of prose text, which leaves out the text of code and links. */
+  mapText: (text: string) => string;
+  /** Rewrites the text of a link to `url`. */
+  mapLink: (url: string, text: string) => string;
+}
+
 /**
  * Extract the readable text content of a markdown fragment, dropping all
  * formatting and links. Drop-in replacement for the regex-based
  * `stripMarkdown` previously in `parseAgenda.ts` — used for extracting
  * plain-text presenter / duration tokens during agenda import.
  *
- * `mapText`, if given, rewrites each run of prose text before it is joined.
- * Code and link text are left as written, matching the client's renderers,
- * which rewrite only prose (the client uses this to localise date-times).
- * A document that would cost too much to process is returned with its formatting
- * characters, which is how the renderers show it.
+ * The text is as written, unless the client has some of it rewritten, as it
+ * does to localise date-times and shorten links. A document that would cost too
+ * much to process is returned with its formatting characters, which is how the
+ * renderers show it.
  */
-export function extractPlainText(input: string, mapText?: (text: string) => string): string {
+export function extractPlainText(input: string, rewrites?: PlainTextRewrites): string {
   return plainText(input, (tree) => {
-    if (mapText) mapProseText(tree, mapText);
+    if (rewrites) rewriteText(tree, rewrites);
   });
 }
 
@@ -1367,14 +1374,16 @@ function markLinks(node: Root | RootContent): void {
 }
 
 /**
- * Rewrite every prose `text` node under `node` in place. Code nodes carry
- * their text in `value` rather than in `text` children, so they're skipped
- * without a check; links are skipped explicitly.
+ * Rewrite every prose `text` node and every link under `node` in place. Code
+ * nodes carry their text in `value` rather than in `text` children, so they're
+ * skipped without a check.
  */
-function mapProseText(node: Root | RootContent, mapText: (text: string) => string): void {
-  if (node.type === 'text') node.value = mapText(node.value);
-  else if ('children' in node && node.type !== 'link' && node.type !== 'linkReference') {
-    for (const child of node.children) mapProseText(child, mapText);
+function rewriteText(node: Root | RootContent, rewrites: PlainTextRewrites): void {
+  if (node.type === 'text') node.value = rewrites.mapText(node.value);
+  else if (node.type === 'link') {
+    node.children = [{ type: 'text', value: rewrites.mapLink(node.url, mdastToString(node)) }];
+  } else if ('children' in node && node.type !== 'linkReference') {
+    for (const child of node.children) rewriteText(child, rewrites);
   }
 }
 

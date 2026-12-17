@@ -16,6 +16,7 @@
  */
 
 import { extractPlainText } from '@tcq/shared';
+import { githubShortlink } from './githubLinks.js';
 import { formatLocalDateTime, type LocalDateTimeOptions } from './timeFormat.js';
 
 /** The numeric fields of a recognised date-time, for the `Date` fallback. */
@@ -263,10 +264,13 @@ export function localiseDateTimes(text: string, options: Omit<LocalDateTimeOptio
 }
 
 /**
- * The readable text of stored inline markdown, with date-times localised
- * as the renderers would (not in code or links), for attributes and
- * notifications that repeat a user-authored field.
+ * The readable text of stored inline markdown, with date-times localised (not
+ * in code or links), and GitHub links shortened, as the renderers would, for
+ * attributes and notifications that repeat a user-authored field.
  */
 export function plainDisplayText(markdown: string): string {
-  return extractPlainText(markdown, (text) => localiseDateTimes(text));
+  return extractPlainText(markdown, {
+    mapText: (text) => localiseDateTimes(text),
+    mapLink: (url, text) => githubShortlink(url, text) ?? text,
+  });
 }
