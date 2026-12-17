@@ -8,6 +8,7 @@ import {
   goToQueueTab,
   goToLogTab,
   addAgendaItem,
+  agendaRows,
   startMeeting,
   addQueueEntry,
   advanceAgenda,
@@ -1053,7 +1054,20 @@ test.describe('The Log once the meeting has concluded', () => {
   test('whoever is part-way down it keeps their place as it turns round', async ({ browser, page }) => {
     const items = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'];
     const meetingId = await createMeeting(page);
-    for (const item of items) await addAgendaItem(page, item, ['admin', 'bob']);
+    // A test that opens 4 windows has little time to spare, and importing items
+    // is much quicker than adding them in the form. Only the form gives Delta to
+    // Bob's own account, though, which lets him edit its conclusion.
+    const delta = items.indexOf('Delta');
+    const importItems = (names: string[]) =>
+      importAgenda(
+        page,
+        names.map((name) => ({ type: 'topic', name, presenters: ['admin', 'bob'] })),
+      );
+    await importItems(items.slice(0, delta));
+    await expect(agendaRows(page)).toHaveCount(delta);
+    await addAgendaItem(page, 'Delta', ['admin', 'bob']);
+    await importItems(items.slice(delta + 1));
+    await expect(agendaRows(page)).toHaveCount(items.length);
     await startMeeting(page);
     for (const item of items.slice(0, -1)) await advanceAgenda(page, `${item} is agreed`);
 
