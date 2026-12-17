@@ -122,3 +122,31 @@ jobs:
         with:
           browser: chromium
       - run: npm run screenshots -- --dry-run
+
+  # Catches changes that make the app slower to load or to respond, by checking
+  # what it costs to take part in a meeting against the limits in
+  # `scripts/lighthouse/lighthouserc.mjs`. The results are on the run's summary
+  # page, and Lighthouse's own reports, which say what the time went on, are
+  # kept as an artefact, as they are what to compare when a limit is exceeded.
+  lighthouse:
+    name: Lighthouse
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - uses: ./.github/actions/install-playwright
+        with:
+          browser: chromium
+      - run: npm run lighthouse
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lighthouse-reports
+          path: .lighthouseci/
+          # The folder's name starts with a dot, which the action otherwise skips.
+          include-hidden-files: true
+          retention-days: 14

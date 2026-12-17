@@ -40,6 +40,7 @@
 //   3000/5173 — dev mode (npm run dev)
 //   3001      — Playwright e2e tests
 //   3002/5175 — this script (isolated screenshot harness)
+//   3003      — Lighthouse (npm run lighthouse)
 //
 // See scripts/screenshots/README.md for how to add a new screenshot.
 

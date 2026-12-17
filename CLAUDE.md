@@ -19,6 +19,7 @@ Read `docs/PRD.md` to understand the product requirements and expected behaviour
 | Unit/integration tests | `npm test`             |
 | E2E tests (Playwright) | `npm run test:e2e`     |
 | Regenerate screenshots | `npm run screenshots`  |
+| Check performance      | `npm run lighthouse`   |
 | Full CI check locally  | `npm run ci`           |
 
 The root lint and typecheck also cover `e2e/`, and lint covers `scripts/`. To run them for one workspace:
@@ -81,6 +82,7 @@ Keep these up to date alongside code changes:
 - **`scripts/seed-meeting.mjs`** — seeds a meeting with sample TC39 members, agenda items, sessions, and queue entries for development/demo. Keep in sync with changes to the Socket.IO events it sends (`agenda:add`, `agenda:setPrologue`, `agenda:setEpilogue`, `session:add`, `meeting:nextAgendaItem`, `queue:add`, `queue:support`).
 - **`svgo.config.mjs`** — SVGO config for the build-time SVG optimiser. Consumed by an inline Vite plugin in `packages/client/vite.config.ts` that optimises every SVG in the build output at `closeBundle`. Source SVGs are left as-is — only build artefacts get optimised, so there's nothing to remember when adding a new asset.
 - **`scripts/regenerate-screenshots.mjs`** and **`scripts/screenshots/`** — master orchestrator plus per-screenshot Playwright scripts that regenerate every image in the README's "Screenshots" section. Keep `scripts/screenshots/seed.mjs` in sync with changes to the Socket.IO event names/payloads in `packages/shared/src/messages.ts` that it sends, and `home-page.mjs` with `/api/my-meetings`. The master script uses ports 3002 / 5175 by default — reserved for screenshots; don't reuse them.
+- **`scripts/lighthouse/`** — measures how fast the app is, with Lighthouse user flows, and checks it against the limits in `lighthouserc.mjs`; the `lighthouse` job in `.github/workflows/ci.yml` runs it. When it fails, find out what the change made slower before touching a limit. Raise one only for a cost that the change is worth, in the same commit, and say so; lower one when a change saves much. When a change alters what the flows press or wait for, update `flows/`, and when the proxy in front of the server changes (the Caddyfile in `scripts/setup.sh`), update its stand-in, `caddy.mjs`. It uses port 3003.
 - **`scripts/load-test/`** — Node-based load harness (virtual Socket.IO clients, plenary + stress scenarios, per-stage breaking-point report). Multi-process: `run.mjs` is the parent (chair + diagnostics), `worker.mjs` hosts ~100 participants per process. Each scenario file exports `startChairBehavior` and `startParticipantBehavior` separately. Keep the scenario emit shapes in sync with changes to `ClientToServerEvents` in `packages/shared/src/messages.ts`. The harness depends on the `/api/admin/diagnostics` shape — touch it and update `serverProbe.mjs` accordingly.
 - **`.github/workflows/ci.yml`** — development process changes.
 - **`CLAUDE.md`** - development process changes or project structure changes.

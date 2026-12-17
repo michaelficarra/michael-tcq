@@ -88,7 +88,7 @@ packages/
   server/   — Express + Socket.IO backend
   client/   — React + Vite frontend
 e2e/        — Playwright end-to-end tests
-scripts/    — seed, screenshot, load-test, setup, and deploy scripts
+scripts/    — seed, screenshot, Lighthouse, load-test, setup, and deploy scripts
 docs/       — PRD, architecture, testing, contributing, and deployment docs
 ```
 
@@ -109,6 +109,7 @@ docs/       — PRD, architecture, testing, contributing, and deployment docs
 | `npm test`             | Run all unit and integration tests                      |
 | `npm run test:e2e`     | Run Playwright end-to-end tests                         |
 | `npm run screenshots`  | Regenerate the README screenshots                       |
+| `npm run lighthouse`   | Check how fast the app is, with Lighthouse              |
 | `npm run ci`           | Run all CI checks locally                               |
 
 ### Per-workspace scripts
@@ -177,6 +178,29 @@ npm run test:e2e -- --debug
 ```
 
 Each failing test leaves a trace in `test-results/`, with the DOM, network traffic, and console output at every step. Open one with `npx playwright show-trace <path>/trace.zip`. In CI, a failing e2e job uploads its `test-results/` as an artefact, so a failure there can be inspected the same way.
+
+## Checking Performance
+
+CI measures what it costs to load the app and to take part in a meeting, and fails if a change goes over the limits in `scripts/lighthouse/lighthouserc.mjs`. [`TESTING.md`](TESTING.md#lighthouse-how-fast-the-app-is) describes what it measures. To do the same on your machine:
+
+```sh
+npm run lighthouse
+```
+
+This builds TCQ, serves it on port 3003, and takes about 5 minutes. Its useful flags:
+
+```sh
+# Run only the flows whose names contain this
+npm run lighthouse -- --filter=participant
+
+# See what slows down as a meeting grows, without checking any limits
+npm run lighthouse -- --large-meeting
+
+# Use another port, as when another worktree is using 3003
+npm run lighthouse -- --port=3013
+```
+
+If it fails, open the flow's report in `.lighthouseci/flows/`, or from the `lighthouse-reports` artefact of the CI run, and compare the step with the same one from `main`. A page that has started to load more code has often gained an import that could be loaded later, as `lib/lazyPage.tsx` and `LazyPollSetup.ts` do. If the cost is worth it, raise the limit in the same commit as the change. The comments in `lighthouserc.mjs` say how far. The sizes don't depend on the machine, but the times do, so those measured on yours may differ from CI's.
 
 ## Regenerating Screenshots
 

@@ -105,6 +105,7 @@ tcq/
 │   ├── seed-meeting.mjs         # Populate a meeting with sample data
 │   ├── regenerate-screenshots.mjs # Regenerate the README screenshots and Help pictures
 │   ├── screenshots/             # One Playwright script per README screenshot or set of Help pictures
+│   ├── lighthouse/              # User flows that measure how fast the app is, and their limits
 │   ├── load-test/               # Load-test harness
 │   ├── setup.sh                 # Provision GCP and apply configuration changes
 │   ├── deploy.sh                # Deploy a commit on main to the Compute Engine VM
@@ -261,6 +262,22 @@ Moving a row of the agenda or the queue can also take the focus away, though not
 ### Failures to render: `ErrorBoundary`
 
 React removes the whole page when a component throws while rendering, unless an error boundary contains it. Most of what is rendered comes from the meeting, so whatever one participant's browser fails on, everyone's does. `components/ErrorBoundary` therefore wraps the contents of each of the meeting's tabs separately, inside the tab's panel (`TabBoundary`), so that the others, and the footer below them, stay usable. It tries the tab again whenever the meeting changes. A last boundary around the whole app (`ErrorPage`, in `main.tsx`) offers to reload.
+
+### Loading: what is kept out of the first download
+
+The page is blank until the app's first scripts have all arrived, so on a phone with a slow connection, how much they weigh decides how long that lasts. `App.tsx` therefore imports only what every page needs, and the sign-in page, which is most people's first. The rest comes in chunks of its own:
+
+- **The home and meeting pages** (`lib/lazyPage`). The one at the address starts loading at once, alongside the request that asks who is signed in, and is shown as soon as both have arrived.
+- **The preferences dialog** (`LazyPreferences`), once the page is showing. It isn't left until somebody opens it, as they may have lost their connection by then.
+- **The poll form** (`LazyPollSetup`), when it is first opened, as the emoji in it are larger than any page.
+
+A chunk may be gone by the time that it's asked for, if a deploy has replaced the build that the page came from. `lib/loadChunk`, which all of these go through, then reloads the page.
+
+Libraries are split from TCQ's own code, in `vite.config.ts`, so that a deploy that changes only the latter leaves them in browsers' caches. Each group of them takes with it whatever its modules import, unless a group before it already has. React's is therefore first: in the group of any library that uses React, React would bring that library to every page.
+
+`@tcq/shared` is declared to have no side effects, so that the client's build leaves out whatever the client doesn't use. Most of that is the Zod schemas of `messages.ts`, which only the server checks messages against. The client imports their types, which cost nothing, but a schema imported from there by client code, or by a module of `@tcq/shared` that the client uses, would bring all of Zod with it.
+
+`npm run lighthouse` measures what each page downloads, before it can draw anything and in all, and CI fails if either grows past its limits (see [TESTING.md](TESTING.md#lighthouse-how-fast-the-app-is)).
 
 ### Form validation: native `:user-invalid` + `useAriaInvalidSync`
 

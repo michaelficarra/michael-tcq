@@ -53,6 +53,7 @@ Standalone runs use the defaults `localhost:3000` / `5173`, matching `scripts/se
 | 3000 / 5173 | Local development (`npm run dev`)             |
 | 3001        | Playwright e2e tests (`playwright.config.ts`) |
 | 3002 / 5175 | This screenshot harness                       |
+| 3003        | Lighthouse (`npm run lighthouse`)             |
 
 Do not reuse 3002 / 5175 elsewhere. The master script exits if anything already listens on either port, since that process would answer in place of the server or client it spawns. When another run legitimately holds them, such as a screenshot run in another worktree, pick a free pair:
 
