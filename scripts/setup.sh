@@ -7,17 +7,16 @@
 # Why this shape:
 #
 #   - **COS** is Google's container-optimised Linux distribution. It
-#     auto-updates the OS and the Docker runtime on a managed schedule,
 #     has no package manager surface area, and ships with the Cloud
-#     Logging integration enabled by default. Closest thing GCP has to
-#     a maintenance-free VM.
+#     Logging integration enabled by default. It doesn't install updates
+#     by default; docs/DEPLOYMENT.md says how to keep the VM patched.
 #   - **Caddy** runs as a Docker container in front of TCQ and handles
 #     HTTPS automatically — Let's Encrypt issuance, renewal, and
 #     redirection from HTTP to HTTPS. Zero TLS config beyond the domain
 #     name.
 #   - **systemd** units (one per container) provide crash recovery via
 #     `Restart=always`. If TCQ panics, systemd starts it back up; if
-#     COS reboots for an OS update, both containers come back on boot.
+#     the VM reboots, both containers come back on boot.
 #   - **Cloud Logging** picks up container stdout/stderr via the
 #     `google-logging-enabled=true` instance metadata flag. No agent
 #     install needed; the structured JSON logs the server already emits
@@ -169,8 +168,8 @@ ensure_project_id() {
 
 ensure_region() {
   if [ -z "${GCP_REGION:-}" ]; then
-    # us-east1, us-central1, and us-west1 are free-tier eligible for
-    # Firestore *and* Compute Engine's e2-micro Always-Free instance.
+    # Compute Engine's e2-micro is only always free in us-east1, us-central1,
+    # and us-west1. Firestore goes in the same region, to be near it.
     GCP_REGION="$(prompt_with_default "GCP region" "us-central1")"
     upsert_env GCP_REGION "$GCP_REGION"
   fi
@@ -693,7 +692,7 @@ EOF
 # VM. The server's env file is written by deploy.sh from Secret Manager.
 #
 # `Restart=always` on each service handles crash recovery; both units
-# come back automatically on COS auto-update reboots.
+# come back automatically when the VM reboots.
 generate_cloud_init() {
   local image_url="$1"
 
@@ -742,7 +741,7 @@ $(tcq_unit "$image_url" | sed 's/^/    /')
 # permitting only SSH/ICMP/established) on top of the VPC firewall rule. The
 # VPC rule alone isn't enough — without this the host drops inbound 80/443 and
 # Caddy can never complete the ACME challenge. Re-applied on every boot because
-# runtime iptables rules don't survive COS auto-update reboots.
+# runtime iptables rules don't survive a reboot.
 - path: /etc/systemd/system/tcq-firewall.service
   permissions: 0644
   owner: root
@@ -787,8 +786,8 @@ EOF
 VM_METADATA=google-logging-enabled=true,google-monitoring-enabled=true,enable-oslogin=TRUE,enable-guest-attributes=TRUE
 
 # Provision the VM if it doesn't exist. e2-micro is the always-free tier
-# instance type (744 hours/month per region). Container-Optimized OS
-# (`cos-stable`) auto-updates the OS and Docker on a managed schedule.
+# instance type (enough hours for 1 to run all month). It starts on the newest
+# image of Container-Optimized OS (`cos-stable`), and stays on it.
 ensure_vm() {
   VM_CREATED=0
   if gcloud_exists compute instances describe "$VM_NAME" \

@@ -56,7 +56,7 @@ A dialog has 1 button to leave it by:
 
 ESLint refuses the words that are wrong wherever they are, such as “Failed to”, and names what to write instead. They are in `REPLACED_WORDS` in `eslint.config.mjs`. These rules are for the rest.
 
-- A control or a heading is capitalised like a sentence: “Create poll”, not “Create Poll”. The 4 types of entry are names, and so are the tabs, so they keep their capitals wherever they are: “You can only raise a Point of Order.”, “Read the Log”. The agenda and the queue are also things, which have none: “This removes it from the agenda.”
+- A control or a heading is capitalised like a sentence: “Create poll”, not “Create Poll”. The 3 types of entry are names, as are Point of Order and the tabs, so they keep their capitals wherever they are: “You can only raise a Point of Order.”, “Read the Log”. The agenda and the queue are also things, which have none: “This removes it from the agenda.”
 - What stands alone is created, such as a meeting or a poll, and what goes in a list is added, such as an agenda item. 1 verb goes all the way through: “Add item” opens “Add agenda item”, which ends in **Add** and its hint, “Enter to add”.
 - Each thing has 1 name, so that nobody wonders whether 2 names are for 2 things:
 

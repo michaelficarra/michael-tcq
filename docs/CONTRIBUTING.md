@@ -50,7 +50,7 @@ To use real GitHub authentication instead of mock auth:
    ```
    `.env.development` is committed, so keep these lines out of your commits. Variables set in the shell take precedence over the file.
 
-Once any provider's credentials are set, the server offers real sign-in with each configured provider; with none set, it uses mock auth. The other providers (ORCID, Discord, Google, and Microsoft) are registered as in step 19 of [DEPLOYMENT.md](DEPLOYMENT.md#19-register-oauth-apps), with a redirect URI of `http://localhost:3000/auth/<provider>/callback`, and configured with the same keys as there. `.env.example` lists every setting the server reads.
+Once any provider's credentials are set, the server offers real sign-in with each configured provider; with none set, it uses mock auth. The other providers (ORCID, Discord, Google, and Microsoft) are registered as in step 20 of [DEPLOYMENT.md](DEPLOYMENT.md#20-register-oauth-apps), with a redirect URI of `http://localhost:3000/auth/<provider>/callback`, and configured with the same keys as there. `.env.example` lists every setting the server reads.
 
 ### 4. (Optional) Seed a meeting
 
@@ -89,7 +89,7 @@ packages/
   client/   — React + Vite frontend
 e2e/        — Playwright end-to-end tests
 scripts/    — seed, screenshot, Lighthouse, load-test, setup, and deploy scripts
-docs/       — PRD, architecture, testing, contributing, and deployment docs
+docs/       — PRD, architecture, design, contributing, testing, and deployment docs
 ```
 
 [ARCHITECTURE.md](ARCHITECTURE.md#repository-structure) describes the layout in more detail.
@@ -98,19 +98,19 @@ docs/       — PRD, architecture, testing, contributing, and deployment docs
 
 ### Root workspace
 
-| Command                | Description                                             |
-| ---------------------- | ------------------------------------------------------- |
-| `npm run dev`          | Start both servers in development mode with hot reload  |
-| `npm run build`        | Build all packages for production                       |
-| `npm run typecheck`    | Type-check all packages, their tests, and the e2e tests |
-| `npm run lint`         | Lint the whole repository                               |
-| `npm run format`       | Auto-fix formatting with Prettier                       |
-| `npm run format:check` | Check formatting without making changes                 |
-| `npm test`             | Run all unit and integration tests                      |
-| `npm run test:e2e`     | Run Playwright end-to-end tests                         |
-| `npm run screenshots`  | Regenerate the README screenshots                       |
-| `npm run lighthouse`   | Check how fast the app is, with Lighthouse              |
-| `npm run ci`           | Run all CI checks locally                               |
+| Command                | Description                                                   |
+| ---------------------- | ------------------------------------------------------------- |
+| `npm run dev`          | Start both servers in development mode with hot reload        |
+| `npm run build`        | Build all packages for production                             |
+| `npm run typecheck`    | Type-check all packages, their tests, and the e2e tests       |
+| `npm run lint`         | Lint the whole repository                                     |
+| `npm run format`       | Auto-fix formatting with Prettier                             |
+| `npm run format:check` | Check formatting without making changes                       |
+| `npm test`             | Run all unit and integration tests                            |
+| `npm run test:e2e`     | Run Playwright end-to-end tests                               |
+| `npm run screenshots`  | Regenerate the README screenshots and the Help tab's pictures |
+| `npm run lighthouse`   | Check how fast the app is, with Lighthouse                    |
+| `npm run ci`           | Run all CI checks locally                                     |
 
 ### Per-workspace scripts
 

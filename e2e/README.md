@@ -43,12 +43,14 @@ Each test file corresponds to a section of the PRD:
 | `dark-theme.spec.ts`                | Themes (what matches in the light theme matches in the dark one)                                                                                     |
 | `focus.spec.ts`                     | Accessibility (focus, as the control that has it goes away)                                                                                          |
 | `form-layout.spec.ts`               | Dialogs (how each is closed, and where focus then goes), and the shared layout of forms, which the PRD leaves out                                    |
+| `unavailable-buttons.spec.ts`       | Accessibility (why a button can't be used), Real-Time Updates (nothing pressed while disconnected is sent later)                                     |
+| `right-to-left-text.spec.ts`        | Right-to-Left Text                                                                                                                                   |
 | `form-validation.spec.ts`           | Accessibility (inline validation)                                                                                                                    |
 | `multi-context.spec.ts`             | Real-Time Updates and Toasts, across 2 browser contexts                                                                                              |
 | `version-update.spec.ts`            | Real-Time Updates (new-version banner)                                                                                                               |
 | `limits.spec.ts`                    | Limits                                                                                                                                               |
 
-`fixtures.ts` provides `test` and `expect` in place of `@playwright/test`, keeping browsers from reaching any other site, so that no test depends on one. `helpers.ts` contains shared utilities (creating meetings, adding agenda items, etc.), and `mocks.ts` stand-ins for browser APIs the tests need to control (fullscreen, notifications, the colour-scheme media query, and the clipboard).
+`fixtures.ts` provides `test` and `expect` in place of `@playwright/test`, keeping browsers from reaching any other site, so that no test depends on one. `helpers.ts` contains shared utilities (creating meetings, adding agenda items, etc.), and `mocks.ts` stand-ins for browser APIs the tests need to control (fullscreen, notifications, the colour-scheme media query, the clock, and the clipboard).
 
 ## Browsers
 

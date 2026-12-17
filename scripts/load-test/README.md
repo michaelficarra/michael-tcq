@@ -73,7 +73,8 @@ Each run writes to `scripts/load-test/runs/<iso-timestamp>/`:
 - `events.jsonl` — every per-client and per-server sample, one JSON
   object per line. Useful for drilling into a specific signal.
 - `summary.md` — per-stage probe latency table, per-stage server
-  resource peaks, total deltas/bytes/errors. The deliverable.
+  resource peaks, and how many connects, errors, refusals, resyncs,
+  reconnects, disconnects, and probe samples there were. The deliverable.
 
 ## Scenarios
 
@@ -84,10 +85,10 @@ Each run writes to `scripts/load-test/runs/<iso-timestamp>/`:
   the queue is at the server's limit.
 - Chair advances the speaker every 15–45 s, the agenda every 90–180 s,
   adding an agenda item whenever it reaches the last one.
-- Twice per agenda item, the chair starts a poll; every participant
-  reacts within ~5 s, then the chair stops it.
-- Each participant disconnects + reconnects every 10–20 minutes to
-  exercise the resync path.
+- The chair starts a poll every 60–120 s; every participant reacts
+  within ~2 s, and the chair stops it after 4–9 s.
+- Each participant disconnects + reconnects every 3–7 minutes, after
+  which the server sends them the whole meeting again.
 
 ### `stress` — adversarial mix
 
@@ -105,8 +106,8 @@ Each run writes to `scripts/load-test/runs/<iso-timestamp>/`:
 
 ## Stop conditions
 
-The ramp aborts as soon as any of these triggers (configurable via CLI
-flags):
+The ramp aborts as soon as any of these triggers (CLI flags set the
+latency and RSS thresholds):
 
 | Signal                    | Default threshold                          |
 | ------------------------- | ------------------------------------------ |
@@ -114,7 +115,7 @@ flags):
 | Probe RTT p99             | > 5000 ms                                  |
 | Server RSS                | > 400 MB (production's VM has 1 GB of RAM) |
 | Persistence dirty backlog | > 50 meetings                              |
-| `/api/health` failures    | ≥ 3 in a row                               |
+| `/api/health` failures    | ≥ 3 in a stage                             |
 | Per-client error rate     | > 1%                                       |
 
 Pass `--no-stop` to run every stage to completion regardless.
