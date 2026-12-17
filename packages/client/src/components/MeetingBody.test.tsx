@@ -1527,7 +1527,7 @@ describe('MeetingBody choosing what comes next', () => {
   const listed = () =>
     Array.from(list().children, (child) => {
       if (child instanceof HTMLOptGroupElement)
-        return [child.label, ...Array.from(child.children, (o) => o.textContent)];
+        return [child.label, ...Array.from(child.querySelectorAll('option'), (o) => o.textContent)];
       return child instanceof HTMLOptionElement ? child.textContent : [];
     }).filter((entry) => entry.length > 0);
   const heading = () => dialog().getByRole('heading').textContent;

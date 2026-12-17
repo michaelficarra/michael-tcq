@@ -733,6 +733,50 @@ test.describe('Agenda tab', () => {
       expect(buttonTop).toBeGreaterThanOrEqual(nameBottom);
     });
 
+    test('the list of what can start has each session on a band across it, its name in line with those of its items', async ({
+      page,
+    }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Alpha');
+      await addAgendaItem(page, 'Bravo');
+      await addSession(page, 'Afternoon', 60);
+      await addAgendaItem(page, 'Charlie', 'admin', 30);
+      await startMeeting(page);
+
+      // Other browsers draw the open list themselves.
+      if (!(await page.evaluate(() => CSS.supports('appearance', 'base-select')))) return;
+      await page.getByRole('button', { name: 'Next agenda item' }).click();
+      const list = page.getByRole('dialog').getByRole('combobox', { name: 'Change what comes next' });
+      await list.click();
+      await expect(list.locator('legend')).toHaveText(['Afternoon']);
+      // Where the text itself starts, inside any padding.
+      const starts = await list.evaluate((select) =>
+        Array.from(select.querySelectorAll('legend, .tcq-option-name'), (name) => {
+          const text = document.createRange();
+          text.selectNodeContents(name);
+          return { name: name.textContent, left: text.getBoundingClientRect().left };
+        }),
+      );
+      expect(starts.map(({ name }) => name)).toEqual([
+        expect.stringContaining('Bravo'),
+        'Afternoon',
+        expect.stringContaining('Charlie'),
+      ]);
+      expect(starts[0].left).toBeGreaterThan(0);
+      for (const { left } of starts) expect(left).toBeCloseTo(starts[0].left, 1);
+
+      // Some browsers make a legend only as wide as its text, unless told otherwise.
+      const [band, row] = await list.evaluate((select) =>
+        [select.querySelector('legend')!, select.querySelector('option')!].map((el) => {
+          const { left, right } = el.getBoundingClientRect();
+          return { left, right };
+        }),
+      );
+      expect(band.left).toBeCloseTo(row.left, 1);
+      expect(band.right).toBeCloseTo(row.right, 1);
+    });
+
     test('chair can record a conclusion when advancing past an agenda item, and it shows in the log and agenda', async ({
       page,
     }) => {
