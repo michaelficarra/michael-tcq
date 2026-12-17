@@ -102,7 +102,32 @@ export function useMeetingNotifications(): void {
     // under the same id. It isn't newly raised, so it isn't announced as such.
     const returnedId = prev.current.speaker?.id;
 
-    // 1. Your queue entry is now next (head of the queue changed, and it's yours).
+    // 1. Your queue entry was called, so the floor is yours. The author of an
+    //    EOM entry isn't to speak, and the turn that opens your own agenda item
+    //    comes with the agenda advancing, which has its own notification.
+    //    Suppress for a chair who called themselves, as they pressed the button.
+    const speaker = meeting.current.speaker;
+    if (
+      notificationPrefs.onCalledToSpeak &&
+      speaker &&
+      speaker.id !== prev.current.speaker?.id &&
+      speaker.userId === me &&
+      speaker.source === 'queue' &&
+      !speaker.eom &&
+      meeting.operational.lastAdvancementBy !== me
+    ) {
+      // An entry keeps its id if it's called again after an undo, so the start
+      // of the turn tells occurrences apart. An undo that gives the floor back
+      // restores the turn with the start it had, and so the tag it had.
+      notify(
+        meeting.id,
+        `called:${speaker.id}:${speaker.startTime}`,
+        'It’s your turn to speak',
+        written(speaker.topic),
+      );
+    }
+
+    // 2. Your queue entry is now next (head of the queue changed, and it's yours).
     if (notificationPrefs.onMyTurnToSpeak) {
       const prevHead = prev.queue.orderedIds[0];
       const nextHead = meeting.queue.orderedIds[0];
@@ -129,7 +154,7 @@ export function useMeetingNotifications(): void {
       }
     }
 
-    // 2. Your agenda item is next (upcoming item changed, and you are one
+    // 3. Your agenda item is next (upcoming item changed, and you are one
     //    of its presenters). Fires on each co-presenter's client independently.
     if (notificationPrefs.onMyAgendaItemNext) {
       const prevNext = nextAgendaItem(prev);
@@ -147,7 +172,7 @@ export function useMeetingNotifications(): void {
       }
     }
 
-    // 3. Meeting started / agenda advanced. Both are current.agendaItemId
+    // 4. Meeting started / agenda advanced. Both are current.agendaItemId
     //    transitions, but the first one is treated as "meeting started" and
     //    subsequent changes, including the item that resumes a paused or
     //    concluded meeting, are "agenda advanced" — they are mutually exclusive
@@ -174,7 +199,7 @@ export function useMeetingNotifications(): void {
       }
     }
 
-    // 3a. A poll was just started (meeting.poll transitioned from absent to present).
+    // 4a. A poll was just started (meeting.poll transitioned from absent to present).
     // Suppress for the chair who initiated it — they pressed the button and
     // don't need to be notified about their own action.
     if (notificationPrefs.onPollStarted && !prev.poll && meeting.poll && meeting.poll.startChairId !== me) {
@@ -183,7 +208,7 @@ export function useMeetingNotifications(): void {
       notify(meeting.id, `poll-started:${meeting.poll.startTime}`, 'Poll started', body);
     }
 
-    // 3a'. A participant requested a poll and you are a chair — the whole
+    // 4a'. A participant requested a poll and you are a chair — the whole
     //      point of the request flow is that a chair notices it. Fires once
     //      per new request id; the requester isn't notified about their own.
     if (notificationPrefs.onPollRequested && meeting.chairIds.includes(me)) {
@@ -200,7 +225,7 @@ export function useMeetingNotifications(): void {
       }
     }
 
-    // 3b. A clarifying question was raised while you are the current topic author.
+    // 4b. A clarifying question was raised while you are the current topic author.
 
     if (notificationPrefs.onClarifyingQuestionOnMyTopic && meeting.current.topic?.userId === me) {
       // Find any newly-added 'question' entries that aren't yours.
@@ -213,7 +238,7 @@ export function useMeetingNotifications(): void {
       }
     }
 
-    // 4. A point of order has been raised by someone other than you, since the
+    // 5. A point of order has been raised by someone other than you, since the
     //    meeting last changed here. One that is new to this page can be older:
     //    only chairs see those that are up while the meeting has concluded, and
     //    if it is then continued, everyone is sent them.
@@ -228,7 +253,7 @@ export function useMeetingNotifications(): void {
     }
   }, [meeting, user, notificationsEnabled, setNotificationsEnabled, notificationPrefs]);
 
-  // 5. Agenda item overrun — schedule a timer to fire when the current agenda
+  // 6. Agenda item overrun — schedule a timer to fire when the current agenda
   //    item crosses its estimate. Unlike the other notifications, this is a
   //    time-based event rather than a state diff, so it uses setTimeout. Any
   //    change to the item id, its name, its duration, or the start time tears

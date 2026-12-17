@@ -443,6 +443,19 @@ describe('PreferencesModal — notifications section', () => {
     expectAvailable(screen.getByRole('checkbox', { name: 'When a Point of Order is raised' }));
   });
 
+  it('offers a notification when it’s your turn to speak, and stores whether you want it', () => {
+    stubNotification('granted');
+    localStorage.setItem('tcq-notifications-enabled', 'true');
+    renderWithModal();
+    fireEvent.click(screen.getByText('open'));
+
+    const subToggle = screen.getByRole('checkbox', { name: 'When it’s your turn to speak' });
+    expect(subToggle).toBeChecked();
+    fireEvent.click(subToggle);
+    expect(subToggle).not.toBeChecked();
+    expect(JSON.parse(localStorage.getItem('tcq-notification-prefs')!)).toMatchObject({ onCalledToSpeak: false });
+  });
+
   it('registers the notification service worker once Notifications is enabled', async () => {
     stubNotification('default', 'granted');
     renderWithModal();
