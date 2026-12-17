@@ -218,6 +218,18 @@ describe('AgendaBeside', () => {
       expect(scroller().scrollTop).toBe(400);
     });
 
+    it('scrolls only as far as keeps the current item in view as what is above it grows', () => {
+      layOut({ listHeight: 600, currentTop: 460 });
+      const meeting = runningMeeting();
+      const { rerender } = render(panelOf(meeting));
+      expect(scroller().scrollTop).toBe(0);
+
+      // The item now ends at 575, and the list fades over its last 36.
+      layOut({ listHeight: 600, currentTop: 475 });
+      rerender(panelOf({ ...meeting, agenda: [...AGENDA, item('f')] }));
+      expect(scroller().scrollTop).toBe(11);
+    });
+
     it('stays where it is as the next speaker is called, whatever has become of the list', () => {
       layOut({ listHeight: 600, currentTop: 400 });
       const meeting = runningMeeting();
