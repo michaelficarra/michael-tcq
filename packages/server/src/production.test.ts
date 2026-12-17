@@ -73,6 +73,53 @@ describe('the server in production', () => {
     },
   );
 
+  describe('when asked for a Socket.IO connection', () => {
+    /** Ask for a connection, as a page at `origin` would over each transport, and say whether it opens. */
+    const opens = {
+      websocket: async (origin: string | undefined) => {
+        const client = ioClient(server.url, {
+          transports: ['websocket'],
+          parser: msgpackParser,
+          extraHeaders: { 'X-Forwarded-Proto': 'https', ...(origin === undefined ? {} : { Origin: origin }) },
+          reconnection: false,
+        });
+        try {
+          return await new Promise<boolean>((resolve) => {
+            client.once('connect', () => resolve(true));
+            client.once('connect_error', () => resolve(false));
+          });
+        } finally {
+          client.disconnect();
+        }
+      },
+      polling: async (origin: string | undefined) => {
+        const res = await fetch(`${server.url}/socket.io/?EIO=4&transport=polling`, {
+          headers: origin === undefined ? {} : { Origin: origin },
+        });
+        return res.ok;
+      },
+    };
+
+    describe.each(['websocket', 'polling'] as const)('over %s', (transport) => {
+      it('opens one for a page of its own', async () => {
+        expect(await opens[transport](server.url)).toBe(true);
+      });
+
+      it('opens one for a client that is not a page, as the scripts are', async () => {
+        expect(await opens[transport](undefined)).toBe(true);
+      });
+
+      it.each([
+        ['a page of another site', 'https://example.com'],
+        // The same site as far as cookies go, so a browser sends the session from it.
+        ['a page on another port of the same host', 'http://127.0.0.1:1'],
+        ['a sandboxed frame', 'null'],
+      ])('refuses one to %s', async (_whose, origin) => {
+        expect(await opens[transport](origin)).toBe(false);
+      });
+    });
+  });
+
   it('takes connections only from the same machine', async () => {
     const socket = connect({ host: '::1', port: server.port });
     const [outcome] = await Promise.race([once(socket, 'connect').then(() => ['connected']), once(socket, 'error')]);

@@ -1,5 +1,5 @@
 // Must come first (see env.ts).
-import { environment } from './env.js';
+import './env.js';
 
 import { join } from 'node:path';
 import express from 'express';
@@ -25,6 +25,7 @@ import { mockAuth, isMockAuthEnabled } from './mockAuth.js';
 import { onHandshake, refreshSessionUser } from './session.js';
 import { securityHeaders } from './securityHeaders.js';
 import { registerSocketHandlers } from './socket.js';
+import { isFromAnotherOrigin } from './socketOrigin.js';
 import { publicRoutes } from './publicRoutes.js';
 import { httpLogger } from './httpLogger.js';
 import { errorHandler } from './errorHandler.js';
@@ -35,23 +36,9 @@ const app = express();
 const httpServer = createServer(app);
 
 const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpServer, {
-  // In production, the client is served from the same Express server (same
-  // origin), so no CORS configuration is needed. In development, the Vite
-  // dev server proxies Socket.IO requests from a different port, so we
-  // allow any localhost origin.
-  cors:
-    environment === 'production'
-      ? undefined
-      : {
-          origin: (origin, callback) => {
-            if (!origin || /^https?:\/\/localhost(:\d+)?$/.test(origin)) {
-              callback(null, true);
-            } else {
-              callback(new Error('Not allowed by CORS'));
-            }
-          },
-          credentials: true,
-        },
+  // Connect only TCQ's own pages. They reach this server at their own origin,
+  // through Vite's proxy in development, so no other origin needs CORS either.
+  allowRequest: (req, callback) => callback(null, !isFromAnotherOrigin(req)),
   // Enable WebSocket per-message deflate. Socket.IO v4 disables it by
   // default (most apps send many small messages where compression is a
   // net loss), but TCQ's large messages — the full MeetingState a socket
