@@ -281,6 +281,42 @@ describe('sanitiseBlockMarkdown — HTML closing-tag pairing', () => {
     expect(out).toContain('foo');
     expect(out).toContain('bar');
   });
+
+  // Markdown takes tags on neighbouring lines as a single block of HTML, so the
+  // element that a later block closes can be any of several in this one.
+  it.each([
+    ['on the line before another element', '<details>\n<summary>more</summary>\n\n**hidden**\n\n</details>\n\nafter'],
+    ['on the same line as another element', '<details><summary>more</summary>\n\n**hidden**\n\n</details>\n\nafter'],
+    ['within another that is also left open', '<blockquote><details>\n\nhidden\n\n</details>\n\n</blockquote>'],
+  ])('keeps the closing tag of an element opened %s', (_label, source) => {
+    expect(sanitiseBlockMarkdown(source)).toBe(source);
+  });
+
+  it('escapes a closing tag whose element the same block of HTML has already closed', () => {
+    expect(sanitiseBlockMarkdown('<details>\n<summary>more</summary></details>\n\n</details>')).toBe(
+      '<details>\n<summary>more</summary></details>\n\n\\</details>',
+    );
+  });
+});
+
+describe('sanitiseBlockMarkdown — disallowed HTML in a block of its own', () => {
+  it.each([
+    ['a comment', '<!-- c -->', '\\<!-- c -->'],
+    ['a disallowed element', '<div>x</div>', '\\<div>x\\</div>'],
+    ['an element with a disallowed attribute', '<p onclick="x">y</p>', '\\<p onclick="x">y\\</p>'],
+    ['a closing tag without its opening tag', '</details>', '\\</details>'],
+  ])('escapes only %s, keeping the blocks around it apart', (_label, html, escaped) => {
+    const around = (block: string) => `# heading\n\nfirst\n\n${block}\n\nlast\n\n- one\n- two`;
+    const stored = around(escaped);
+    expect(sanitiseBlockMarkdown(around(html))).toBe(stored);
+    expect(validateBlockMarkdown(stored)).toEqual({ ok: true });
+    // Saving the field again, unedited, changes nothing.
+    expect(sanitiseBlockMarkdown(stored)).toBe(stored);
+  });
+
+  it('keeps 2 of them in a row apart', () => {
+    expect(sanitiseBlockMarkdown('<!-- a -->\n\n<!-- b -->')).toBe('\\<!-- a -->\n\n\\<!-- b -->');
+  });
 });
 
 describe('sanitiseInlineMarkdown — keeps the author’s text as typed', () => {
