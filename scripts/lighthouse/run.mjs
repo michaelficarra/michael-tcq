@@ -9,18 +9,25 @@
 // report of every step to `.lighthouseci/`. Open a report in
 // `.lighthouseci/flows/` to see what a flow spent its time on.
 //
+// Lighthouse CI then checks the reports against the limits in
+// `lighthouserc.mjs`. It can't run user flows itself, only single page loads,
+// so this does that part in its place. If a step goes over a limit, this exits
+// with an error, as it does in CI.
+//
 // Flags:
 //   --runs=<n>             Run each flow this many times (default 3). The
 //                          summary gives the best of them.
 //   --filter=<substring>   Only run flows whose name contains the substring.
 //   --port=<port>          Serve the app on this port instead of 3003.
 //   --skip-build           Measure the existing build, which must be current.
+//   --no-assert            Only measure, without checking any limits.
 //   --large-meeting        Use a meeting several times larger than any has
-//                          been, to see what slows down as one grows.
+//                          been, to see what slows down as one grows. The
+//                          limits aren't for such a meeting, so aren't checked.
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -30,6 +37,7 @@ import { desktopConfig, startFlow } from 'lighthouse';
 import { chromium } from 'playwright';
 import puppeteer from 'puppeteer-core';
 import { startCaddy } from './caddy.mjs';
+import { BUDGETS, stepAddress } from './lighthouserc.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 /** Where Lighthouse CI looks for reports, under the directory that it is run from. */
@@ -43,6 +51,7 @@ const { values: flags } = parseArgs({
     filter: { type: 'string', default: '' },
     port: { type: 'string', default: '3003' },
     'skip-build': { type: 'boolean', default: false },
+    'no-assert': { type: 'boolean', default: false },
     'large-meeting': { type: 'boolean', default: false },
   },
 });
@@ -129,10 +138,20 @@ const LIGHTHOUSE_FLAGS = {
   logLevel: 'error',
 };
 
+/**
+ * How many times to run a flow before giving up on it, if Lighthouse can't
+ * measure a step. Now and then the browser's recording of a page load lacks its
+ * beginning, and Lighthouse's own advice is to run it again.
+ */
+const MAX_ATTEMPTS = 3;
+
 /** How long to keep measuring after an interaction, for what it set off to finish, in ms. */
 const SETTLE_MS = 750;
 
-/** Run `flow` once, in a browser of its own making, and resolve with Lighthouse's report of it. */
+/** Lighthouse couldn't measure a step, through no fault of the page's. */
+class UnmeasuredError extends Error {}
+
+/** Run `flow` once, as a new visitor, and resolve with Lighthouse's report of it. */
 async function runFlow(browser, flow, meeting, signInTo) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
@@ -173,9 +192,10 @@ async function runFlow(browser, flow, meeting, signInTo) {
     const result = await userFlow.createFlowResult();
     // Lighthouse reports on a step that it couldn't measure, with nothing in the report.
     const unmeasured = result.steps.find(({ lhr }) => lhr.runtimeError);
-    if (unmeasured) throw new Error(`${unmeasured.name}: ${unmeasured.lhr.runtimeError.message}`);
+    if (unmeasured) throw new UnmeasuredError(`${unmeasured.name}: ${unmeasured.lhr.runtimeError.message}`);
     return { result, html: await userFlow.generateReport() };
   } catch (err) {
+    if (err instanceof UnmeasuredError) throw err;
     // What the page looked like is the quickest way to tell which step it stopped at, and why.
     const path = join(FLOW_REPORTS_DIR, `${flow.name}-failed.png`);
     await page.screenshot({ path }).catch(() => {});
@@ -187,16 +207,11 @@ async function runFlow(browser, flow, meeting, signInTo) {
 
 // --- Reports ----------------------------------------------------------------
 
-/**
- * Save the report of each step for Lighthouse CI, which takes files with names
- * of this form, and groups them by address to find the runs of the same thing.
- * The address of a meeting is different every time, and several steps share it,
- * so each step is given one of its own, in a domain that can't exist.
- */
+/** Save the report of each step for Lighthouse CI, which takes files with names of this form. */
 function saveReports(flow, number, { result, html }) {
   writeFileSync(join(FLOW_REPORTS_DIR, `${flow.name}-${number}.html`), html);
   for (const [i, { name, lhr }] of result.steps.entries()) {
-    const address = stepAddress(flow.name, name);
+    const address = stepAddress(`${flow.name}/${name}`);
     writeFileSync(
       join(REPORTS_DIR, `lhr-${Date.now()}-${i}.json`),
       JSON.stringify({ ...lhr, requestedUrl: address, finalUrl: address }),
@@ -204,8 +219,25 @@ function saveReports(flow, number, { result, html }) {
   }
 }
 
-function stepAddress(flowName, step) {
-  return `https://tcq.invalid/${flowName}/${step}`;
+/**
+ * Add an audit of our own to the report of a page load: the size of what it had
+ * to download before it could draw anything. That is the scripts and styles that
+ * the page's HTML names, as those are the app's entry point and all that it
+ * imports, and the app is what draws the page. What it loads later isn't there.
+ */
+function addStartUpSize(lhr, startUpFiles) {
+  if (lhr.gatherMode !== 'navigation') return;
+  const requests = lhr.audits['network-requests'].details.items;
+  lhr.audits['start-up-size'] = {
+    id: 'start-up-size',
+    title: 'Downloaded before anything is drawn',
+    score: null,
+    scoreDisplayMode: 'informative',
+    numericValue: requests
+      .filter(({ url }) => startUpFiles.has(new URL(url).pathname))
+      .reduce((total, { transferSize }) => total + transferSize, 0),
+    numericUnit: 'byte',
+  };
 }
 
 const kilobytes = (bytes) => (bytes === undefined ? '' : `${(bytes / 1000).toFixed(1)} kB`);
@@ -213,6 +245,7 @@ const milliseconds = (ms) => (ms === undefined ? '' : `${Math.round(ms)} ms`);
 
 /** The columns of the summary: each a heading, what to read from a report, and how to write it. */
 const COLUMNS = [
+  ['To start', (lhr) => lhr.audits['start-up-size']?.numericValue, kilobytes],
   ['Scripts', (lhr) => resources(lhr, 'script')?.transferSize, kilobytes],
   ['Styles', (lhr) => resources(lhr, 'stylesheet')?.transferSize, kilobytes],
   ['Total', (lhr) => resources(lhr, 'total')?.transferSize, kilobytes],
@@ -241,6 +274,52 @@ function summarise(reports) {
   const table = [['Step', ...COLUMNS.map(([heading]) => heading)], COLUMNS.map(() => '---:'), ...rows];
   table[1].unshift('---');
   return table.map((cells) => `| ${cells.join(' | ')} |`).join('\n');
+}
+
+/**
+ * Have Lighthouse CI check the reports, and resolve with whether every step is
+ * within its limits.
+ *
+ * It says nothing of limits for a step that no report is of, or of a report that
+ * has no limits, so a step that was added or renamed would go unchecked. Here
+ * that is an error.
+ */
+async function checkBudgets(steps, flowNames) {
+  const budgeted = Object.keys(BUDGETS).filter((step) => flowNames.includes(step.split('/')[0]));
+  const unchecked = [
+    ...steps.filter((step) => !budgeted.includes(step)).map((step) => `${step} has no limits.`),
+    ...budgeted.filter((step) => !steps.includes(step)).map((step) => `${step} has limits, but no flow has that step.`),
+  ];
+  if (unchecked.length > 0) {
+    const problem = `${unchecked.join('\n')}\nCorrect BUDGETS in scripts/lighthouse/lighthouserc.mjs.`;
+    console.error(problem);
+    addToJobSummary(problem);
+    return false;
+  }
+  const lhci = join(REPO_ROOT, 'node_modules/@lhci/cli/src/cli.js');
+  const config = join(REPO_ROOT, 'scripts/lighthouse/lighthouserc.mjs');
+  const code = await run(process.execPath, [lhci, 'assert', `--config=${config}`]);
+  addToJobSummary(listExceeded(JSON.parse(readFileSync(join(REPORTS_DIR, 'assertion-results.json'), 'utf8'))));
+  return code === 0;
+}
+
+/** A Markdown list of the limits exceeded in Lighthouse CI's `results`, with those that fail the check first. */
+function listExceeded(results) {
+  return results
+    .filter(({ passed }) => !passed)
+    .sort((a, b) => a.level.localeCompare(b.level))
+    .map(({ level, name, url, auditId, auditProperty, actual, expected }) => {
+      const step = new URL(url).pathname.slice(1);
+      const audit = auditProperty ? `${auditId} (${auditProperty})` : auditId;
+      const problem = name === 'maxNumericValue' ? `is ${+actual.toFixed(3)}, over ${expected}` : 'has no result';
+      return `- ${level === 'error' ? '❌' : '⚠️'} **${step}**: ${audit} ${problem}`;
+    })
+    .join('\n');
+}
+
+/** Show `markdown` on the page of the CI run, if this is one. */
+function addToJobSummary(markdown) {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${markdown}\n\n`);
 }
 
 // --- The run ----------------------------------------------------------------
@@ -278,12 +357,12 @@ try {
 // server's rate limit.
 console.log(`Building ${flows.length * runs} meetings…`);
 const size = flags['large-meeting'] ? 'large' : 'standard';
-const meetings = await Promise.all(
-  Array.from({ length: flows.length * runs }, async (_, i) => {
-    const chair = await buildMeeting(origin, size, `chair-${i}`);
-    return { chair, path: `/meeting/${chair.meetingId}` };
-  }),
-);
+let meetingCount = 0;
+async function newMeeting() {
+  const chair = await buildMeeting(origin, size, `chair-${meetingCount++}`);
+  return { chair, path: `/meeting/${chair.meetingId}` };
+}
+const meetings = await Promise.all(Array.from({ length: flows.length * runs }, newMeeting));
 
 const browser = await puppeteer.launch({
   executablePath: chromium.executablePath(),
@@ -302,12 +381,32 @@ const warmUp = await browser.newPage();
 await warmUp.goto(origin);
 await warmUp.close();
 
+// The same page is served at every address of the app.
+const appHtml = await (await fetch(origin)).text();
+/** The paths of the scripts and styles that the page's HTML names. */
+const startUpFiles = new Set([...appHtml.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(([, path]) => path));
+// Their total would be 0, which is within any limit.
+if (startUpFiles.size === 0) throw new Error('Found no scripts in the app’s HTML. Has the build changed their names?');
+
+/** Run `flow`, again if Lighthouse can't measure it, and resolve with the report. */
+async function measure(flow) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await runFlow(browser, flow, meetings.pop() ?? (await newMeeting()), signIn);
+    } catch (err) {
+      if (!(err instanceof UnmeasuredError) || attempt === MAX_ATTEMPTS) throw err;
+      console.warn(`Running ${flow.name} again, as Lighthouse couldn't measure it. ${err.message}`);
+    }
+  }
+}
+
 /** The reports of each step, by its name in the summary. */
 const reports = new Map();
 for (let number = 1; number <= runs; number++) {
   for (const flow of flows) {
     console.log(`${flow.name}, run ${number} of ${runs}`);
-    const report = await runFlow(browser, flow, meetings.pop(), signIn);
+    const report = await measure(flow);
+    for (const { lhr } of report.result.steps) addStartUpSize(lhr, startUpFiles);
     saveReports(flow, number, report);
     for (const { name, lhr } of report.result.steps) {
       const step = `${flow.name}/${name}`;
@@ -316,5 +415,13 @@ for (let number = 1; number <= runs; number++) {
   }
 }
 
-console.log(`\n${summarise(reports)}\n`);
-process.exit(0);
+const summary = summarise(reports);
+console.log(`\n${summary}\n`);
+addToJobSummary(summary);
+
+if (flags['no-assert'] || flags['large-meeting']) process.exit(0);
+const withinBudgets = await checkBudgets(
+  [...reports.keys()],
+  flows.map((flow) => flow.name),
+);
+process.exit(withinBudgets ? 0 : 1);

@@ -66,6 +66,31 @@ When something looks like a distributed concern — ordering, drops, delays, con
 
 Out of the default `npm test` path: a Node-based load harness lives under `scripts/load-test/`. It spawns N virtual Socket.IO participants against a locally running dev server, ramps up in stages, and reports the per-stage breaking point (latency, RSS, persistence dirty backlog, client error rate). Realistic-plenary and adversarial-stress scenarios are both included. Run it before each plenary or after any change to the broadcast/persistence path. See `scripts/load-test/README.md` for the prerequisites (the server must be started with `ADMIN_USERNAMES=load-admin` so the harness can poll diagnostics) and the CLI flags.
 
+## Lighthouse: how fast the app is
+
+Also outside `npm test`: `npm run lighthouse` measures how fast TCQ is for somebody taking part in a meeting, and fails if any part of that costs more than the limits in `scripts/lighthouse/lighthouserc.mjs`. CI runs it on every pull request and every push to `main`. The other suites pass however slow the app is, and nobody notices a page that loads code it doesn't use.
+
+Each file in `scripts/lighthouse/flows/` is a [Lighthouse user flow](https://web.dev/articles/lighthouse-user-flows), made of page loads and of things done once there:
+
+| Flow          | Device  | What it does                                                                                                        |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| `newcomer`    | Phone   | Follows a meeting's link while signed out                                                                           |
+| `participant` | Phone   | Opens the meeting, adds a topic, sees the next speaker called and votes in a poll, opens the Log, and reloads       |
+| `chair`       | Desktop | Opens the home page and a meeting from it, calls the next speaker, opens Create poll, and advances to the next item |
+
+Each takes place in a meeting midway through a plenary, with a real TC39 agenda, a log, and a queue (`meeting.mjs`). Lighthouse CI can't run user flows, only load single pages, so `run.mjs` runs them, several times each, and has Lighthouse CI check the reports.
+
+- **Sizes, requests, and layout shift** hardly vary between runs, so their limits are tight, and going over one fails the check. The one that matters most is our own: what a page has to download before it can draw anything.
+- **Times** depend on the machine, so theirs are looser, the best run counts, and going over one is only a warning. A page load's are worked out by Lighthouse for a mid-range phone on a slow connection. An interaction's are measured, with the processor slowed down.
+
+Add a step for a new page, or for something that many participants do and that has a lot to load or draw. It then needs limits, without which the check fails.
+
+The flows can't tell you everything:
+
+- The server compresses nothing, as Caddy does that in production, so `caddy.mjs` stands in for it. The real Caddyfile, which `scripts/setup.sh` writes, is never tested here: if it stopped compressing, every page would be about 3 times larger, and this check would still pass.
+- Nothing but the app itself can be reached, so avatars never load.
+- A page really appears later than the time given. Lighthouse takes scripts of type `module` not to hold it up, though the app draws nothing until they have loaded. Compare these times with each other, and see the size of what is downloaded first for what they miss.
+
 ## Notable test files
 
 - `packages/server/src/githubDirectory.test.ts` — tier ordering, ACL (only orgs the searcher belongs to surface), dedup (by ghid and login), tier-3 top-up against `/search/users`, case-insensitive matching against login/name/company, and 401 token-revocation handling. Uses `setFetchForTesting` to install a deterministic stand-in for the module's outbound `fetch` without touching globals.
