@@ -7,7 +7,8 @@
  * moved, taking the viewer along, and they also lose hold of it when React
  * takes it out of the page and puts it back, which it does to each row that
  * another moves up past, and to one that moves down. Nor can they tell that a
- * row is hidden behind something pinned.
+ * row is hidden behind something pinned, or which end of a tall one is being
+ * read as its height changes.
  *
  * That would also close a menu that the viewer has open in such a row, and take
  * the keyboard focus from the row itself, so this puts both back.
@@ -60,8 +61,8 @@ interface Before {
   writingInView: boolean;
   places: Places;
   view: View;
-  /** The row that filled the view, if one was too tall for any other to start in it. */
-  filling?: Element;
+  /** The row that took up most of the view, if it started above that, and where it ended. */
+  main?: { row: Element; bottom: number };
   /** How far the scroller was scrolled, and how far down its content the list started, if the list's top was in view. */
   top?: { scrollTop: number; listStart: number };
   /** Ends what `refocusInPlace` does. */
@@ -111,10 +112,9 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
       writingInView: isTextField() && isPartlyInView(document.activeElement!, scroller),
       places,
       view,
-      filling: [...places.keys()].find((row) => {
-        const { top, bottom } = row.getBoundingClientRect();
-        return top < view.top && bottom > view.bottom;
-      }),
+      main: [...places]
+        .map(([row, top]) => ({ row, top, bottom: row.getBoundingClientRect().bottom }))
+        .find(({ top, bottom }) => top < view.top && bottom > (view.top + view.bottom) / 2),
       top: list.getBoundingClientRect().top >= view.top ? { scrollTop, listStart } : undefined,
       refocused: refocusInPlace(),
     };
@@ -125,7 +125,7 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
     const list = this.props.listRef.current;
     const scroller = this.scroller();
     if (!before || !list || !scroller) return;
-    const { focused, writingInView, places, view, filling, top } = before;
+    const { focused, writingInView, places, view, main, top } = before;
     reopenPopovers(list);
     if (focused) giveFocusBack(focused);
 
@@ -144,16 +144,18 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
     }
 
     const kept = unmoved([...places.keys()], [...list.children]);
-    const row =
-      (writingInView && writingIn) || (filling && kept.has(filling) ? filling : firstInView(places, kept, view));
+    const mainRow = main && kept.has(main.row) ? main.row : undefined;
+    const row = (writingInView && writingIn) || mainRow || firstInView(places, kept, view);
     if (!row) return;
     const { top: rowTop, height } = row.getBoundingClientRect();
     let place = places.get(row)!;
-    if (row === filling) {
-      // It may have become too short to fill the view from there, or even to
-      // reach it. Then as much of it is in view as can be.
+    if (row === mainRow && row !== writingIn) {
+      // Its end stays where it was, along with what is below that. If that wasn't
+      // in view, its start does instead, unless it has become too short to fill the
+      // view from there, or even to reach it. Then as much of it is in view as can be.
       const now = viewOf(scroller);
-      place = Math.min(now.top, Math.max(place, now.bottom - height));
+      if (main!.bottom <= view.bottom) place = main!.bottom - height;
+      else place = Math.min(now.top, Math.max(place, now.bottom - height));
     }
     if (rowTop !== place) scroller.scrollTop += rowTop - place;
   }

@@ -506,6 +506,29 @@ test.describe('reading along while others make changes', () => {
     await drawn(row.page());
   }
 
+  test('the Queue tab stays at a long entry that ends in view, as the one below it is deleted', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createStartedMeeting(page);
+    await fillQueue(page, ['Before', LONG, 'Just below', ...Array.from({ length: 9 }, (_, i) => `After ${i}`)]);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await second.page.setViewportSize({ width: 390, height: 700 });
+      await goToQueueTab(second.page);
+      const long = entryRow(second.page, LONG);
+      await scrollTo(long, 'bottom', 70);
+      const place = await placeOf(long);
+      expect(place).toBeLessThan(0);
+
+      await deleteEntry(entryRow(page, 'Just below'));
+      await expect(entryRow(second.page, 'Just below')).toHaveCount(0);
+      await expectStillAt(long, place);
+    } finally {
+      await second.context.close();
+    }
+  });
+
   test('the Queue tab stays where it is as an entry is deleted under what is pinned over its top', async ({
     browser,
     page,
