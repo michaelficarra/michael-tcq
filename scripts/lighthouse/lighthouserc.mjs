@@ -47,10 +47,10 @@
 export const BUDGETS = {
   'newcomer/sign-in': {
     start: 137,
-    scripts: 375,
+    scripts: 403,
     styles: 24,
-    total: 402,
-    requests: 20,
+    total: 430,
+    requests: 21,
     shift: 0.03,
     firstPaint: 1200,
     mainPaint: 4500,

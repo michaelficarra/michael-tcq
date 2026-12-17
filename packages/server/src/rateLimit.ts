@@ -26,7 +26,8 @@ const DAY = 24 * HOUR;
  * Every rate limit, in one place. Each is set at 2–3× the most a legitimate
  * user plausibly needs. All are keyed per user except `oauthStart` and
  * `meetingPreview`, which run before anyone is signed in and are keyed per
- * client IP, and those on what is sent to Sentry, which are for all users
+ * client IP; `clientErrors`, which is keyed per client IP for those who aren't
+ * signed in; and those on what is sent to Sentry, which are for everyone
  * together.
  */
 export const RATE_LIMITS = {
@@ -63,7 +64,11 @@ export const RATE_LIMITS = {
   pointOfOrderEdits: { limit: 50, windowMs: 5 * MINUTE },
   /** User lookups that spend the app's shared GitHub/ORCID credentials. */
   providerLookups: { limit: 250, windowMs: HOUR },
-  /** Reports of errors in the app. Each page sends at most 5 (`MAX_REPORTS` in the client's `reportError.ts`). */
+  /**
+   * Reports of errors in the app, from each user, or from each address for
+   * those who aren't signed in. Each page sends at most 5 (`MAX_REPORTS` in the
+   * client's `reportError.ts`).
+   */
   clientErrors: { limit: 15, windowMs: HOUR },
   /** Errors in the app sent on to Sentry. Its free plan takes 5,000 a month, and this comes to at most 4,650. */
   sentryEvents: { limit: 150, windowMs: DAY },

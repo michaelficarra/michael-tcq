@@ -29,6 +29,7 @@ import { registerSocketHandlers } from './socket.js';
 import { logRefusedHandshakes } from './socketLogger.js';
 import { isFromAnotherOrigin } from './socketOrigin.js';
 import { publicRoutes } from './publicRoutes.js';
+import { clientErrorRoutes } from './clientErrorRoutes.js';
 import { httpLogger } from './httpLogger.js';
 import { errorHandler } from './errorHandler.js';
 import { saveBeforeExit } from './shutdown.js';
@@ -170,6 +171,10 @@ app.use(mockAuth);
 // --- Auth routes (no requireAuth — these handle the login flow) ---
 
 app.use('/auth', createAuthRoutes());
+
+// Reports of errors in people's browsers, from anyone, as one of those is the
+// sign-in page.
+app.use('/api', clientErrorRoutes());
 
 // --- Protected API routes ---
 

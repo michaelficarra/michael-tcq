@@ -1,4 +1,4 @@
-import { Router, text, type Response } from 'express';
+import { Router, type Response } from 'express';
 import type { Server } from 'socket.io';
 import type {
   AgendaDocumentEntry,
@@ -11,7 +11,6 @@ import type {
 } from '@tcq/shared';
 import {
   canonicalMeetingId,
-  ClientErrorBodySchema,
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
   ReadAgendaBodySchema,
@@ -24,7 +23,6 @@ import {
   userKey,
   utf8ByteLength,
   MAX_AGENDA_FILE_BYTES,
-  MAX_CLIENT_ERROR_EVENT_BYTES,
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
 import { canonicaliseMeetingId } from './meetingId.js';
@@ -50,14 +48,13 @@ import { applyImport } from './slotImportedItems.js';
 import { toSessionUser, toClientUser, type SessionUser } from './session.js';
 import { getRecentErrors, getErrorCount } from './errorBuffer.js';
 import { info, notice, warning, serialiseError } from './logger.js';
-import { attributionFields, truncateForLog } from './socketLogger.js';
+import { attributionFields } from './socketLogger.js';
 import { getHttpCounters } from './httpCounters.js';
 import { getSocketCounters } from './socketCounters.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
 import { RateLimiter, RATE_LIMITS, allowUserRequest } from './rateLimit.js';
 import { ADMINS_ONLY_MESSAGE, NOT_UNDERSTOOD_MESSAGE, SIGNED_OUT_MESSAGE } from './refusals.js';
 import { fetchPublicText, PublicFetchError, type PublicFetchFailure } from './publicFetch.js';
-import { createSentryRelay, readErrorEvent, SENTRY_ENVELOPE_TYPE } from './sentry.js';
 
 /** The largest agenda document fetched for a URL import. TC39's are up to 17 KB. */
 const MAX_IMPORT_DOCUMENT_BYTES = 128 * 1024;
@@ -103,8 +100,6 @@ function importFetchErrorMessage(err: PublicFetchError): string {
  * POST /api/meetings/:id/read-agenda — Read the agenda at a markdown URL, to choose from
  * POST /api/meetings/:id/read-agenda-file — Read the agenda in a JSON file, to choose from
  * POST /api/meetings/:id/import-agenda — Add entries chosen from an agenda that was read
- * POST /api/client-errors — Log an error in the app in the user's browser
- * POST /api/client-errors/event — Pass the same error on to Sentry
  */
 export function createMeetingRoutes(
   meetingManager: MeetingManager,
@@ -119,12 +114,6 @@ export function createMeetingRoutes(
   const agendaReadLimiter = new RateLimiter({ name: 'agenda_read', ...RATE_LIMITS.agendaImport });
   const agendaImportLimiter = new RateLimiter({ name: 'agenda_import', ...RATE_LIMITS.agendaImport });
   const autocompleteLimiter = new RateLimiter({ name: 'autocomplete', ...RATE_LIMITS.autocomplete });
-  const clientErrorLimiter = new RateLimiter({ name: 'client_errors', ...RATE_LIMITS.clientErrors });
-  // Each error is reported to both endpoints, so this one needs as many.
-  const clientErrorEventLimiter = new RateLimiter({ name: 'client_error_events', ...RATE_LIMITS.clientErrors });
-
-  /** Passes errors in the app on to Sentry, or is null if this server has none to pass them on to. */
-  const sentry = createSentryRelay();
 
   /** Spend one of the user's readings of an agenda, or of their imports, answering 429 if none are left. */
   const allowImport = (res: Response, limiter: RateLimiter, user: SessionUser) =>
@@ -228,7 +217,7 @@ export function createMeetingRoutes(
 
   // Return the currently authenticated user from the session.
   // Includes a `mockAuth` flag so the client knows whether to show
-  // the dev user-switcher UI, and `reportsErrors` if it is to load Sentry's SDK.
+  // the dev user-switcher UI.
   router.get('/me', (req, res) => {
     const user = req.session.user;
     if (!user) {
@@ -236,11 +225,7 @@ export function createMeetingRoutes(
       return;
     }
     // toClientUser strips the OAuth access token (server-only) before serialising.
-    res.json({
-      ...toClientUser(user, appSettings),
-      mockAuth: isMockAuthEnabled(),
-      ...(sentry ? { reportsErrors: true } : {}),
-    });
+    res.json({ ...toClientUser(user, appSettings), mockAuth: isMockAuthEnabled() });
   });
 
   // --- Dev-only: switch the mock user ---
@@ -610,62 +595,6 @@ export function createMeetingRoutes(
 
     res.json({ imported: added.items, sessions: added.sessions });
   });
-
-  // Log an error in the app in the user's browser, which nobody who could fix
-  // it would otherwise hear of. It is a warning, not an error, as anyone can
-  // send whatever they like, and the admins' list of recent errors is short.
-  router.post('/client-errors', (req, res) => {
-    const user = req.session.user;
-    if (!user) {
-      res.status(401).json({ error: SIGNED_OUT_MESSAGE });
-      return;
-    }
-    const parsed = ClientErrorBodySchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: NOT_UNDERSTOOD_MESSAGE });
-      return;
-    }
-    if (!allowUserRequest(res, clientErrorLimiter, user, (retryIn) => `Too many reports. Try again in ${retryIn}.`)) {
-      return;
-    }
-    warning('client_error', {
-      clientError: parsed.data,
-      userAgent: truncateForLog(req.get('user-agent')),
-      ...attributionFields(user),
-    });
-    res.status(204).end();
-  });
-
-  // Pass the same error on to Sentry, as its SDK in the page describes it. The
-  // path names neither Sentry nor its format, as ad blockers look for both.
-  router.post(
-    '/client-errors/event',
-    text({ type: SENTRY_ENVELOPE_TYPE, limit: MAX_CLIENT_ERROR_EVENT_BYTES }),
-    (req, res) => {
-      const user = req.session.user;
-      if (!user) {
-        res.status(401).json({ error: SIGNED_OUT_MESSAGE });
-        return;
-      }
-      if (!sentry) {
-        res.status(404).json({ error: 'Not available' });
-        return;
-      }
-      const event = readErrorEvent(req.body);
-      if (!event) {
-        res.status(400).json({ error: NOT_UNDERSTOOD_MESSAGE });
-        return;
-      }
-      if (
-        !allowUserRequest(res, clientErrorEventLimiter, user, (retryIn) => `Too many reports. Try again in ${retryIn}.`)
-      ) {
-        return;
-      }
-      // Nothing in the page depends on whether Sentry gets it, so don't wait.
-      void sentry.send(event, user, req.get('user-agent'));
-      res.status(204).end();
-    },
-  );
 
   // --- Admin endpoints ---
 

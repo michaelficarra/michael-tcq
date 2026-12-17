@@ -1,9 +1,9 @@
 /**
  * Sentry's SDK, which describes an error in the app along with what happened on
  * the page before it. `reportError.ts` decides which errors it is told of, and
- * is the only module to load this one, after the page has rendered: imported
- * directly, the SDK would be in what every page downloads before it can show
- * anything.
+ * is the only module to load this one, once the page's own files have loaded:
+ * imported directly, the SDK would be in what every page downloads before it
+ * can show anything.
  *
  * What it describes goes to TCQ's own server, which leaves out whatever Sentry
  * isn't to have and sends on the rest (the server's `sentry.ts`). The server
