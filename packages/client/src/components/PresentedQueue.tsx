@@ -135,10 +135,8 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
             <TypingDots disconnected={entry.disconnected} />
           ) : (
             <>
-              <span className="min-w-0 truncate">
-                {entry.eom && <EomPill className="mr-1.5" />}
-                <InlineMarkdown>{entry.topic}</InlineMarkdown>
-              </span>
+              {entry.eom && <EomPill />}
+              <InlineMarkdown className="truncate">{entry.topic}</InlineMarkdown>
               {entry.eom && (
                 <EomSupport
                   className="shrink-0"

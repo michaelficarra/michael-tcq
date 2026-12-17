@@ -17,6 +17,12 @@
  *   3. Draw the tree as React elements (see `renderMarkdownTree`). How the
  *      block elements look (heading sizing, blockquote accent, code-block
  *      background, table borders) is decided here, as Tailwind classes.
+ *
+ * Blocks can be in scripts of different directions. One that holds text has the
+ * direction of its own (`bidi-plaintext`). One that holds others, such as a list,
+ * has that of the first text in it (`dir="auto"`), which says on which side its
+ * bullets, bar, or first column go. Browsers pass over anything with a `dir` as
+ * they look for that text, so the blocks of text have none.
  */
 
 import { useMemo, type ReactNode } from 'react';
@@ -37,43 +43,60 @@ interface BlockMarkdownProps {
 }
 
 // Tailwind classes of the block elements that are drawn as they are, with no
-// attributes. The heading sizes are tuned to read as a sectional hierarchy
+// attributes of their author's. The heading sizes are tuned to read as a sectional hierarchy
 // inside a prologue/epilogue without overpowering surrounding agenda
 // items — `h1` is roughly the size of the agenda item names; deeper
 // levels step down from there.
 const PLAIN_BLOCK_CLASSES = {
-  h1: 'text-xl font-bold text-strong mt-3 mb-2 first:mt-0',
-  h2: 'text-lg font-bold text-strong mt-3 mb-2 first:mt-0',
-  h3: 'text-base font-semibold text-strong mt-2 mb-1 first:mt-0',
-  h4: 'text-sm font-semibold text-strong mt-2 mb-1 first:mt-0',
-  h5: 'text-sm font-medium text-strong mt-2 mb-1 first:mt-0',
+  h1: 'bidi-plaintext text-xl font-bold text-strong mt-3 mb-2 first:mt-0',
+  h2: 'bidi-plaintext text-lg font-bold text-strong mt-3 mb-2 first:mt-0',
+  h3: 'bidi-plaintext text-base font-semibold text-strong mt-2 mb-1 first:mt-0',
+  h4: 'bidi-plaintext text-sm font-semibold text-strong mt-2 mb-1 first:mt-0',
+  h5: 'bidi-plaintext text-sm font-medium text-strong mt-2 mb-1 first:mt-0',
   // eslint-disable-next-line no-restricted-syntax -- too small to stand out from the text below it otherwise
-  h6: 'text-xs font-medium uppercase tracking-wide text-label mt-2 mb-1 first:mt-0',
-  p: 'mb-2 last:mb-0',
-  ul: 'list-disc pl-6 mb-2 last:mb-0 space-y-0.5',
-  li: undefined,
-  blockquote: 'border-l-4 border-stone-300 dark:border-stone-600 pl-3 italic text-label mb-2 last:mb-0',
+  h6: 'bidi-plaintext text-xs font-medium uppercase tracking-wide text-label mt-2 mb-1 first:mt-0',
+  p: 'bidi-plaintext mb-2 last:mb-0',
+  ul: 'list-disc ps-6 mb-2 last:mb-0 space-y-0.5',
+  // On the side that the list has its bullets on, whichever way its own text runs.
+  // Only Chromium needs telling, and it knows this value by its prefixed name.
+  // `ltr:` and `rtl:` wouldn't do: the build replaces the `:dir()` in them, for
+  // browsers without it, with a check of the page's language.
+  li: 'bidi-plaintext [text-align:-webkit-match-parent]',
+  blockquote: 'border-s-4 border-stone-300 dark:border-stone-600 ps-3 italic text-label mb-2 last:mb-0',
   pre: 'bg-stone-100 dark:bg-stone-800 text-title rounded-control p-2 overflow-x-auto text-sm font-mono mb-2 last:mb-0',
   table: 'table-auto border-collapse my-2 text-sm',
   thead: undefined,
   tbody: undefined,
   tr: undefined,
-  summary: 'cursor-pointer font-medium text-title',
+  summary: 'bidi-plaintext cursor-pointer font-medium text-title',
 };
 
-const CELL_CLASS = 'border border-stone-300 dark:border-stone-600 px-2 py-1';
+/** The `dir` of those that don't hold text themselves, and of code, which runs from left to right. */
+const PLAIN_BLOCK_DIRECTIONS: Partial<Record<keyof typeof PLAIN_BLOCK_CLASSES, 'auto' | 'ltr'>> = {
+  ul: 'auto',
+  blockquote: 'auto',
+  pre: 'ltr',
+  table: 'auto',
+};
+
+const CELL_CLASS = 'bidi-plaintext border border-stone-300 dark:border-stone-600 px-2 py-1';
 
 /** Draw a block element (see `MarkdownRules.renderBlock`). */
 function renderBlock(tag: string, attributes: MarkdownAttributes, contents: ReactNode): ReactNode | undefined {
   if (Object.hasOwn(PLAIN_BLOCK_CLASSES, tag)) {
     const Tag = tag as keyof typeof PLAIN_BLOCK_CLASSES;
-    return <Tag className={PLAIN_BLOCK_CLASSES[Tag]}>{contents}</Tag>;
+    return (
+      <Tag dir={PLAIN_BLOCK_DIRECTIONS[Tag]} className={PLAIN_BLOCK_CLASSES[Tag]}>
+        {contents}
+      </Tag>
+    );
   }
   switch (tag) {
     case 'ol':
       return (
         <ol
-          className="list-decimal pl-6 mb-2 last:mb-0 space-y-0.5"
+          dir="auto"
+          className="list-decimal ps-6 mb-2 last:mb-0 space-y-0.5"
           start={typeof attributes.start === 'number' ? attributes.start : undefined}
         >
           {contents}
@@ -87,7 +110,7 @@ function renderBlock(tag: string, attributes: MarkdownAttributes, contents: Reac
       const align = attributes.align as 'left' | 'center' | 'right' | undefined;
       return (
         <Cell
-          className={`${CELL_CLASS} ${tag === 'th' ? 'font-semibold text-left bg-stone-100 dark:bg-stone-800' : ''}`}
+          className={`${CELL_CLASS} ${tag === 'th' ? 'font-semibold text-start bg-stone-100 dark:bg-stone-800' : ''}`}
           style={align ? { textAlign: align } : undefined}
         >
           {contents}
@@ -97,7 +120,7 @@ function renderBlock(tag: string, attributes: MarkdownAttributes, contents: Reac
     case 'details': {
       const { open } = attributes;
       return (
-        <details className="mb-2 last:mb-0" open={open === true || open === '' || open === 'open'}>
+        <details dir="auto" className="mb-2 last:mb-0" open={open === true || open === '' || open === 'open'}>
           {contents}
         </details>
       );

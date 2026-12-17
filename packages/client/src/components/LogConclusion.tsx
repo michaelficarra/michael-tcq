@@ -98,7 +98,7 @@ export function LogConclusion({ versions, users, canEdit, presenting, headingId,
           )}
           {change && (
             <span className={MUTED}>
-              {CONCLUSION_CHANGE_LABELS[change]} {nameIn(users, latest.authorId)}
+              {CONCLUSION_CHANGE_LABELS[change]} <bdi>{nameIn(users, latest.authorId)}</bdi>
             </span>
           )}
           <EarlierVersions
@@ -192,7 +192,7 @@ function EarlierVersions({ versions, itemEnd, users, headingId, children }: Earl
                 <InlineMarkdown>{version.text ?? ''}</InlineMarkdown>
               </p>
               <p className={MUTED}>
-                {nameIn(users, version.authorId)},{' '}
+                <bdi>{nameIn(users, version.authorId)}</bdi>,{' '}
                 <ClockTime iso={version.timestamp} withDate={!isSameDay(version.timestamp, itemEnd)} />
               </p>
             </li>
@@ -237,7 +237,7 @@ function ConclusionEditor({ finishedId, latest, users, headingId, item, presenti
   return (
     <EditorForm
       title="Conclusion"
-      note={item}
+      note={<bdi>{item}</bdi>}
       submitLabel="Save"
       multiline
       changed={draft !== (openedOn.text ?? '')}
@@ -259,7 +259,8 @@ function ConclusionEditor({ finishedId, latest, users, headingId, item, presenti
         // It has all of their version, so in the sheet, which is only so tall,
         // it scrolls.
         <p role="alert" className="text-sm text-amber-900 max-sm:min-h-10 max-sm:overflow-y-auto dark:text-amber-200">
-          {nameIn(users, latest.authorId)} has {latest.text ? 'changed' : 'removed'} this conclusion since you started.{' '}
+          <bdi>{nameIn(users, latest.authorId)}</bdi> has {latest.text ? 'changed' : 'removed'} this conclusion since
+          you started.{' '}
           {latest.text ? (
             <>
               Saving replaces their version: <InlineMarkdown>{latest.text}</InlineMarkdown>

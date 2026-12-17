@@ -32,7 +32,7 @@
  * `lib/logMarkdown.ts` writes the log out in full, oldest first, for Export.
  */
 
-import { memo, useEffect, useId, useMemo, useState } from 'react';
+import { Fragment, memo, useEffect, useId, useMemo, useState } from 'react';
 import type {
   LogEntry,
   MeetingState,
@@ -76,7 +76,7 @@ import {
 } from '../lib/logSections.js';
 import { useCoarseNow } from '../lib/clock.js';
 import { choicesAllowed } from '../lib/poll.js';
-import { parseRestoreText } from '../lib/queueText.js';
+import { parseRestoreText, queueLineParts } from '../lib/queueText.js';
 import { formatDateRange, formatDuration, formatLongDate, isSameDay, timeZoneName } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ui/ActionButton.js';
@@ -355,7 +355,7 @@ function PollResults({ entry, users }: { entry: PollRanLog; users: Record<string
           <li key={i} className="col-span-full grid grid-cols-subgrid items-center text-sm text-label">
             <span className="flex gap-1.5">
               <span className="shrink-0">{result.emoji}</span>{' '}
-              <span className="min-w-0 wrap-break-word">
+              <span dir="auto" className="min-w-0 wrap-break-word">
                 <LocalisedText>{result.label}</LocalisedText>
               </span>
             </span>
@@ -500,13 +500,26 @@ const LogSectionView = memo(function LogSectionView({
           <summary className={`cursor-pointer text-xs print:list-none ${MUTED}`}>Remaining queue</summary>
           {isChair && !presenting && <RemainingQueueActions text={remainingQueue} headingId={headingId} />}
           <pre className="mt-1 whitespace-pre-wrap wrap-break-word rounded-control bg-stone-100 p-2 font-mono text-xs text-body dark:bg-stone-800">
-            {remainingQueue}
+            <QueueText text={remainingQueue} />
           </pre>
         </details>
       )}
     </section>
   );
 });
+
+/**
+ * A queue as text, with each topic and author isolated, by elements, so that
+ * what is copied from it can still be restored.
+ */
+function QueueText({ text }: { text: string }) {
+  return text.split('\n').map((line, i) => (
+    <Fragment key={i}>
+      {i > 0 && '\n'}
+      {queueLineParts(line).map((part, j) => (j % 2 === 0 ? part : <bdi key={j}>{part}</bdi>))}
+    </Fragment>
+  ));
+}
 
 /**
  * Buttons for chairs to copy the queue that an item left behind, or to add it to
@@ -605,9 +618,9 @@ function LogContents({ groups, sectionIds, itemNumbers, minutes, inSheet }: LogC
                 numberClassName="mr-2 min-w-[1.5em] text-right"
               >
                 <span className="flex items-baseline gap-1.5">
-                  <span className="truncate" title={title}>
+                  <bdi className="truncate" title={title}>
                     {title}
-                  </span>
+                  </bdi>
                   {section.live && (
                     <>
                       {' '}
@@ -676,7 +689,9 @@ interface PrintedTitleProps {
 function PrintedTitle({ title, start, end }: PrintedTitleProps) {
   return (
     <header className="mb-4 hidden border-b border-stone-300 pb-3 print:block">
-      <h1 className="text-2xl font-bold text-strong">{title}</h1>
+      <h1 className="text-2xl font-bold text-strong">
+        <bdi>{title}</bdi>
+      </h1>
       <p className={`mt-1 text-sm ${MUTED}`}>
         {start !== undefined &&
           `${end === undefined ? `Started on ${formatLongDate(start)}` : formatDateRange(start, end)} · `}

@@ -18,6 +18,7 @@ export function EntryNameField({ value, onChange, maxLength, label, placeholder,
     <input
       ref={dialogAutoFocusAtEnd}
       type="text"
+      dir="auto"
       value={value}
       onChange={(e) => onChange(e.target.value)}
       required

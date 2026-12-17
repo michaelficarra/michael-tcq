@@ -1815,11 +1815,11 @@ describe('AgendaPanel', () => {
 
       const dialog = openManageChairs();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Remove chair bob' }));
-      expect(within(dialog).getByText('Remove Bob as a chair?')).toBeInTheDocument();
+      expect(dialog).toHaveTextContent('Remove Bob as a chair?');
       expect(emit).not.toHaveBeenCalled();
 
       fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-      expect(within(dialog).queryByText('Remove Bob as a chair?')).not.toBeInTheDocument();
+      expect(dialog).not.toHaveTextContent('as a chair?');
       expect(emit).not.toHaveBeenCalled();
     });
 

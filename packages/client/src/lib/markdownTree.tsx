@@ -3,6 +3,10 @@
  * `BlockMarkdown`. Each gives the subset it supports, as `MarkdownRules`;
  * links, code, and the other inline elements look the same in both.
  *
+ * Links and code are isolated from the text around them, which may run from right
+ * to left: a link in the direction of its own text, as a URL runs from left to
+ * right, and so does code, whatever is in it.
+ *
  * The elements are made directly, with no `dangerouslySetInnerHTML`. Text
  * outside code and links shows zoned date-times in the viewer's time zone
  * (`<LocalisedText>`).
@@ -30,7 +34,7 @@ interface MarkdownRules {
 // rendered link is external (target="_blank") so the class is always
 // applied.
 const LINK_CLASS =
-  'external-link text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 underline';
+  'external-link bidi-plaintext text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 underline';
 // Inside a code block, which has its own padding, a code span's would indent
 // only the first line.
 const CODE_CLASS = 'bg-stone-100 dark:bg-stone-800 text-title px-1 rounded-chip text-[0.9em] [pre>&]:px-0';
@@ -96,7 +100,13 @@ function renderNode(node: RootContent, rules: MarkdownRules, literal: boolean): 
   if (tag === 'br') return <br />;
 
   const contents = renderMarkdownTree(node.children, rules, literal || tag === 'code' || tag === 'pre');
-  if (tag === 'code') return <code className={CODE_CLASS}>{contents}</code>;
+  if (tag === 'code') {
+    return (
+      <code dir="ltr" className={CODE_CLASS}>
+        {contents}
+      </code>
+    );
+  }
 
   const block = rules.renderBlock?.(tag, attributes, contents);
   if (block !== undefined) return block;

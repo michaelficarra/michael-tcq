@@ -10,6 +10,12 @@
  *   2. Parses the cleaned input into a hast tree (markdown → mdast →
  *      hast, with raw inline HTML resolved into proper element nodes).
  *   3. Draws the tree as React elements (see `renderMarkdownTree`).
+ *
+ * The text is in a `<bdi>`, so that it has the direction of its own script, and
+ * right-to-left text leaves whatever is around it in order. To cut it short, give
+ * this the `truncate`, in a flex container, rather than an element around it:
+ * text is cut at the end that its own direction gives it only where the element
+ * that cuts it has that direction.
  */
 
 import { useMemo } from 'react';
@@ -40,5 +46,5 @@ export function InlineMarkdown({ children, className = '' }: InlineMarkdownProps
   }, [children]);
   // People paste links, which can be wider than the column the text is in, and
   // a browser breaks a line only between words unless told otherwise.
-  return <span className={`wrap-anywhere ${className}`}>{tree && renderMarkdownTree(tree.children, RULES)}</span>;
+  return <bdi className={`wrap-anywhere ${className}`}>{tree && renderMarkdownTree(tree.children, RULES)}</bdi>;
 }

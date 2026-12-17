@@ -5,6 +5,7 @@
  * works these out for itself, in `agendaMoves` and `queueMoves`.
  */
 
+import { isolate } from '@tcq/shared';
 import { plainDisplayText } from './zonedDateTime.js';
 
 /** A place that an entry could be moved to, as the Move dialog lists it. */
@@ -56,8 +57,8 @@ export interface GroupEnds {
 /** The longest name a place gives before shortening it. */
 const MAX_PLACE_NAME_LENGTH = 80;
 
-/** The markdown `name` as plain text, shortened to fit in the name of a place. */
+/** The markdown `name` as plain text, shortened to fit in the name of a place, and isolated from the rest of it. */
 export function placeName(name: string): string {
   const plain = plainDisplayText(name);
-  return plain.length > MAX_PLACE_NAME_LENGTH ? `${plain.slice(0, MAX_PLACE_NAME_LENGTH - 1)}…` : plain;
+  return isolate(plain.length > MAX_PLACE_NAME_LENGTH ? `${plain.slice(0, MAX_PLACE_NAME_LENGTH - 1)}…` : plain);
 }

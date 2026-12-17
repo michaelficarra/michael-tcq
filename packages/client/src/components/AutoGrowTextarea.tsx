@@ -104,6 +104,7 @@ export function AutoGrowTextarea({
   return (
     <textarea
       ref={setField}
+      dir="auto"
       rows={rows}
       value={value}
       onChange={(e) => {

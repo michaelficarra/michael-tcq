@@ -575,6 +575,19 @@ describe('useMeetingNotifications', () => {
     expect(notificationCtor).toHaveBeenCalledOnce();
   });
 
+  it('isolates the right-to-left names and topics that a body holds', () => {
+    seedPreferences({ enabled: true, prefs: { onPointOfOrder: true } });
+    const users = { 'github:alice': alice, 'github:bob': { ...bob, name: 'ليلى' } };
+    const { rerender } = render(<Scene meeting={makeMeeting({ users })} />);
+
+    const point: PointOfOrder = { id: 'p1', userId: 'github:bob', reason: '3 **مشاكل** في الصوت', raisedAt: at(1) };
+    rerender(<Scene meeting={makeMeeting({ users, pointsOfOrder: [point] })} />);
+    expect(notificationCtor).toHaveBeenCalledExactlyOnceWith(
+      'Point of Order',
+      expect.objectContaining({ body: '\u2068ليلى\u2069 · \u20683 مشاكل في الصوت\u2069' }),
+    );
+  });
+
   it('names only who raised a point of order while they are still writing the reason', () => {
     seedPreferences({ enabled: true, prefs: { onPointOfOrder: true } });
     const { rerender } = render(<Scene meeting={makeMeeting({})} />);

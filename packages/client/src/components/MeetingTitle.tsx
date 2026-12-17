@@ -28,9 +28,9 @@ export function MeetingTitle() {
 
   if (!isChair) {
     return (
-      <span title={title} className="block min-w-0 truncate text-base font-semibold text-title">
+      <bdi title={title} className="block min-w-0 truncate text-base font-semibold text-title">
         {title}
-      </span>
+      </bdi>
     );
   }
 
@@ -56,7 +56,7 @@ export function MeetingTitle() {
                    dark:not-aria-disabled:hover:bg-stone-800 aria-disabled:cursor-not-allowed
                    focus-visible:bg-stone-100 dark:focus-visible:bg-stone-800"
       >
-        <span className="truncate">{title}</span>
+        <bdi className="truncate">{title}</bdi>
       </ActionButton>
       <RenameMeetingDialog
         open={renaming}

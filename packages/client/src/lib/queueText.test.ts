@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SavedQueueEntry, User } from '@tcq/shared';
-import { parseRestoreText, parseSavedQueue, savedQueueAsText } from './queueText.js';
+import { parseRestoreText, parseSavedQueue, queueLineParts, savedQueueAsText } from './queueText.js';
 
 describe('the text of a saved queue', () => {
   const person = (provider: User['provider'], accountId: string, handle?: string): User => ({
@@ -76,5 +76,19 @@ describe('parseRestoreText', () => {
     expect(parseRestoreText('Notes\n\nNew Topic: One (@Alice)\n…and 3 more')).toEqual([
       { type: 'topic', topic: 'One', asUsername: 'Alice' },
     ]);
+  });
+});
+
+describe('the parts of a line of a queue as text', () => {
+  it.each([
+    ['Reply: اقتراح 2 (ليلى)', ['Reply: ', 'اقتراح 2', ' (', 'ليلى', ')']],
+    ['Clarifying Question: How (and why)? (alice)', ['Clarifying Question: ', 'How (and why)?', ' (', 'alice', ')']],
+    ['New Topic: Agreed (EOM) (google:2)', ['New Topic: ', 'Agreed (EOM)', ' (', 'google:2', ')']],
+  ])('finds what was written by somebody in “%s”', (line, parts) => {
+    expect(queueLineParts(line)).toEqual(parts);
+  });
+
+  it.each(['…and 3 more', 'Reply: no author', ''])('takes “%s”, which has no author, for a single part', (line) => {
+    expect(queueLineParts(line)).toEqual([line]);
   });
 });

@@ -53,7 +53,7 @@ import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
-import { nameIn } from '../lib/userNames.js';
+import { nameIn, namesIn } from '../lib/userNames.js';
 import { QUEUE_EMPTY, type Unavailable } from '../lib/unavailable.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ui/ActionButton.js';
@@ -156,8 +156,11 @@ export function ChairDock({
   if (start) {
     const itemToCome = nextAgendaItem(meeting);
     preview = itemToCome && (
-      <PreviewOf prefix={meeting.current.paused ? 'Next up:' : 'First up:'}>
-        {`${agendaItemNumbers(meeting.agenda).get(itemToCome.id)} · ${plainDisplayText(itemToCome.name)}`}
+      <PreviewOf
+        prefix={meeting.current.paused ? 'Next up:' : 'First up:'}
+        itemNumber={agendaItemNumbers(meeting.agenda).get(itemToCome.id)}
+      >
+        {plainDisplayText(itemToCome.name)}
       </PreviewOf>
     );
   } else if (outcome.kind === 'call') {
@@ -168,7 +171,7 @@ export function ChairDock({
         {/* U+FE0E asks for the arrow's text form; without it, macOS draws it
             in its emoji font, unlike the → beside a name. */}
         <span aria-hidden="true">{'↩\uFE0E'}</span>
-        {` Back to ${presenterIds.map((key) => nameIn(meeting.users, key)).join(', ')}`}
+        {` Back to ${namesIn(meeting.users, presenterIds)}`}
       </>
     );
   } else {
@@ -276,19 +279,33 @@ export function ChairDock({
   );
 }
 
+interface PreviewOfProps {
+  /** What screen readers read in place of the arrow. */
+  prefix: string;
+  /** The number on the agenda of what comes next, if it is an agenda item. */
+  itemNumber?: number;
+  /** Its name, or the next speaker's. */
+  children: string;
+}
+
 /**
- * The preview of who or what comes next: an arrow before its name, which
- * screen readers read as `prefix`.
+ * The preview of who or what comes next: an arrow before its name. Only the name
+ * gives way where there isn't room for it all, so that it is cut short at its
+ * own end, whichever side its script puts that on.
  */
-function PreviewOf({ prefix, children }: { prefix: string; children: string }) {
+function PreviewOf({ prefix, itemNumber, children }: PreviewOfProps) {
   return (
-    <>
+    <span className="flex gap-1">
       <span aria-hidden="true">→</span>
-      <span className="sr-only">{prefix}</span>
-      {/* The space is in the same text node as the name, where computing the
-          button's description keeps it. */}
-      {` ${children}`}
-    </>
+      {/* The spaces are only for the button's description, as the layout has a gap. */}
+      <span className="sr-only">{prefix}</span>{' '}
+      {itemNumber !== undefined && (
+        <>
+          <span className="shrink-0">{itemNumber} ·</span>{' '}
+        </>
+      )}
+      <bdi className="truncate">{children}</bdi>
+    </span>
   );
 }
 

@@ -43,7 +43,7 @@ export function ConclusionSheet({ conclusion, item, onSave, onClose }: Conclusio
   return (
     <EditorForm
       title="Conclusion"
-      note={item}
+      note={<bdi>{item}</bdi>}
       submitLabel="Save"
       multiline
       changed={draft !== null && draft !== conclusion}

@@ -73,6 +73,16 @@ function parseLine(line: string): TextEntry | null {
 }
 
 /**
+ * A line of the Log's snapshot of a queue, taken apart so that the page can
+ * isolate what people wrote in it: its 2nd and 4th parts, the topic and the
+ * author. A line that isn't an entry, or has no author, is a single part.
+ */
+export function queueLineParts(line: string): string[] {
+  const match = line.match(/^([^:]+:\s*)(.*?)(\s*\()([^()]+)(\)\s*)$/);
+  return match && !isEomMarker(`(${match[4]})`) ? match.slice(1) : [line];
+}
+
+/**
  * Parse pasted Restore queue text into entries. Any line that isn't one,
  * including the "…and N more" that ends a long remaining-queue snapshot in the
  * Log, is skipped.

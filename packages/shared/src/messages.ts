@@ -11,7 +11,7 @@
  */
 
 import { z } from 'zod';
-import { normaliseGithubUsername, canonicalUserRef, joinLines } from './helpers.js';
+import { normaliseGithubUsername, canonicalUserRef, isolate, joinLines } from './helpers.js';
 import { cleanBlockMarkdown, cleanInlineMarkdown, type CleanedMarkdown } from './markdown.js';
 import type {
   ActivePoll,
@@ -925,7 +925,7 @@ export type SwitchUserBody = z.infer<typeof SwitchUserBodySchema>;
 
 /** Says which field an entry of `kind` in an agenda document can't have, and leaves its other faults to their fields. */
 const unknownField = (kind: string) => (issue: { code: string; keys?: string[] }) =>
-  issue.code === 'unrecognized_keys' ? `“${issue.keys?.[0]}” isn’t a field of a ${kind}.` : undefined;
+  issue.code === 'unrecognized_keys' ? `“${isolate(issue.keys?.[0] ?? '')}” isn’t a field of a ${kind}.` : undefined;
 
 const DOCUMENT_CAPACITY = 'Session capacity must be a positive whole number of minutes.';
 
@@ -1037,9 +1037,9 @@ const userRef = z
     const provider = ref.slice(0, colon);
     const rest = ref.slice(colon + 1);
     if (!/^[a-z][a-z0-9-]*$/.test(provider))
-      ctx.addIssue({ code: 'custom', message: `“${provider}” isn’t the name of a provider.` });
+      ctx.addIssue({ code: 'custom', message: `“${isolate(provider)}” isn’t the name of a provider.` });
     if (rest.length === 0 || /\s/.test(rest))
-      ctx.addIssue({ code: 'custom', message: `“${rest}” isn’t an account ID.` });
+      ctx.addIssue({ code: 'custom', message: `“${isolate(rest)}” isn’t an account ID.` });
   })
   .transform((raw) => canonicalUserRef(raw) as string);
 

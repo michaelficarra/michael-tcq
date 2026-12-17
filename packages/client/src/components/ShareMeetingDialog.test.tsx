@@ -42,7 +42,8 @@ describe('ShareMeetingDialog', () => {
 
   it('shows the meeting ID and a QR code for the link', () => {
     renderDialog();
-    expect(screen.getByText(MEETING_ID)).toBeInTheDocument();
+    // The heading has it too, as the meeting’s title.
+    expect(screen.getByText(MEETING_ID, { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'QR code for the meeting link' })).toBeInTheDocument();
   });
 

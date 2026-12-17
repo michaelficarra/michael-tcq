@@ -66,9 +66,9 @@ export const AgendaContents = memo(function AgendaContents({
               <span className="flex items-baseline justify-between gap-2">
                 {/* Names that carry a date or time often differ only at the
                     end, so they have a second line before they are cut short. */}
-                <span className="line-clamp-2 min-w-0 wrap-break-word" title={name}>
+                <bdi className="line-clamp-2 min-w-0 wrap-break-word" title={name}>
                   {name}
-                </span>{' '}
+                </bdi>{' '}
                 <ItemNumbers items={items} itemNumbers={itemNumbers} />
               </span>
               {items.some((item) => item.id === currentItemId) && (

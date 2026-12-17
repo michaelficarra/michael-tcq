@@ -28,6 +28,13 @@ describe('agendaMoves', () => {
     });
   });
 
+  it('isolates a right-to-left name, including one that is shortened', () => {
+    const named = (id: string, name: string): AgendaEntry => ({ ...item(id), name });
+    const places = movesIn([named('a', 'اقتراح 2'), named('b', 'ا'.repeat(100)), item('c')], 'c')?.places;
+    expect(places?.[1].label).toBe('After “\u2068اقتراح 2\u2069”');
+    expect(places?.[2].label).toBe(`After “\u2068${'ا'.repeat(79)}…\u2069”`);
+  });
+
   it('starts the first entry at the start', () => {
     expect(movesIn(agenda, 's')?.current).toBe('');
   });

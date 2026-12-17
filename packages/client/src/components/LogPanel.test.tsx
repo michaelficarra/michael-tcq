@@ -279,7 +279,24 @@ describe('LogPanel', () => {
     ]);
     const section = itemSection(/Proposal A/);
     expect(within(section).getByText('Remaining queue')).toBeTruthy();
-    expect(within(section).getByText('New Topic: Leftover (bob)')).toBeTruthy();
+    expect(section.querySelector('pre')).toHaveTextContent('New Topic: Leftover (bob)');
+  });
+
+  it('isolates each topic and author of a remaining queue, and leaves its text as it was', () => {
+    const remainingQueue = 'Reply: اقتراح 2 (ليلى)\nNew Topic: Leftover (bob)\n…and 3 more';
+    renderLog(makeMeeting(), [
+      started(at(0), 'Proposal A'),
+      finished(at(5), 'Proposal A', 5 * 60_000, { remainingQueue }),
+    ]);
+    const snapshot = itemSection(/Proposal A/).querySelector('pre')!;
+    expect([...snapshot.querySelectorAll('bdi')].map((part) => part.textContent)).toEqual([
+      'اقتراح 2',
+      'ليلى',
+      'Leftover',
+      'bob',
+    ]);
+    // For whoever copies it by hand, to restore.
+    expect(snapshot.textContent).toBe(remainingQueue);
   });
 
   it('does not show remaining queue when absent', () => {

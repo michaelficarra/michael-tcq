@@ -1692,6 +1692,7 @@ emoji-picker.light {
     .tcq-option-name {
       flex: 1;
       min-width: 0;
+      text-align: left;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -1852,7 +1853,7 @@ emoji-picker.light {
   display: inline-block;
   width: 0.75em;
   height: 0.75em;
-  margin-left: 0.15em;
+  margin-inline-start: 0.15em;
   /* Centre the arrow on the text's mid-line. Default baseline alignment
      puts the icon's bottom on the baseline, which makes a tall icon look
      top-aligned next to lowercase text. */
@@ -1873,6 +1874,18 @@ emoji-picker.light {
   :is(button, a[href], [role='button'], select, summary, input[type='checkbox'], input[type='radio']):not(dialog *) {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/*
+ * Lays out an element's text by itself, in the direction of its own first
+ * letter, as `dir="auto"` does. But it leaves `direction` alone, and with it
+ * whatever isn't text, such as the side that a list has its bullets on. Nor does
+ * it hide the text from whatever is around it with a `dir="auto"` of its own,
+ * which looks for the first letter in what has no `dir`. For what people write in
+ * markdown: elsewhere, use `<bdi>` or `dir="auto"` (see docs/DESIGN.md).
+ */
+@utility bidi-plaintext {
+  unicode-bidi: plaintext;
 }
 
 /*

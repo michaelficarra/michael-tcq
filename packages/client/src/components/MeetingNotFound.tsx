@@ -41,7 +41,7 @@ export function MeetingNotFound({ meetingId }: { meetingId: string }) {
       <PageMain layout="column">
         {/* The ID is whatever the address bar held, so it may be long, with nowhere to break. */}
         <h1 className="mb-2 text-2xl font-semibold text-balance [overflow-wrap:anywhere] text-title">
-          There’s no meeting called “{meetingId}”
+          There’s no meeting called “<bdi>{meetingId}</bdi>”
         </h1>
         <p className="mb-4 text-body">
           Check the link for a typing mistake. Meetings are also deleted some time after their last use.

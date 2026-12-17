@@ -122,7 +122,9 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
             <li key={chairId} data-focus-home="" className="flex items-center gap-3 py-0.5 min-h-10 text-sm">
               {confirming === chairId ? (
                 <>
-                  <span className="flex-1 text-label">Remove {nameIn(meeting.users, chairId)} as a chair?</span>
+                  <span className="flex-1 text-label">
+                    Remove <bdi>{nameIn(meeting.users, chairId)}</bdi> as a chair?
+                  </span>
                   <ActionButton
                     // Takes the focus from the ✕ that it replaces.
                     autoFocus

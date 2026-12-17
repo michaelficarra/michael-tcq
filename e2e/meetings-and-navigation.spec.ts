@@ -393,7 +393,7 @@ test.describe('Navigation', () => {
       page,
       Array.from({ length: 40 }, (_, i) => ({ type: 'topic', name: `Item number ${i + 1}` })),
     );
-    const firstItem = page.getByText('Item number 1', { exact: true });
+    const firstItem = agendaRows(page).getByText('Item number 1', { exact: true });
     await page.getByText('Item number 40').scrollIntoViewIfNeeded();
     await expect(firstItem).not.toBeInViewport();
 

@@ -1,5 +1,5 @@
 import type { User, UserKey } from '@tcq/shared';
-import { userLabel } from '@tcq/shared';
+import { isolate, userLabel } from '@tcq/shared';
 import { nameIn } from '../lib/userNames.js';
 import { UserAvatar, type ImageSize } from './UserBadge.js';
 
@@ -40,7 +40,8 @@ export function AvatarStack({ userKeys, users, viewerKey, ariaLabel, size, maxVi
   const hidden = ordered.slice(maxVisible);
 
   const nameOf = (key: UserKey) => nameIn(users, key);
-  const hoverTextOf = (key: UserKey) => (users[key] ? `${nameOf(key)} (${userLabel(users[key])})` : nameOf(key));
+  const hoverTextOf = (key: UserKey) =>
+    users[key] ? `${isolate(nameOf(key))} (${userLabel(users[key])})` : nameOf(key);
 
   return (
     <span role="group" aria-label={ariaLabel} className="group/avatars inline-flex items-center">

@@ -396,6 +396,7 @@ function SingleCombobox({
         ref={inputRef}
         id={id}
         {...inputProps}
+        dir="auto"
         onKeyDown={(e) => {
           inputProps.onKeyDown(e);
           // Closes the suggestions and whatever the input belongs to in 1 press.
@@ -480,13 +481,14 @@ function MultiCombobox({
               className="contrast-edge inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-800 rounded-full pl-0.5 pr-1 py-0.5 text-xs text-label cursor-default select-none"
             >
               <UserAvatar user={user} size={16} />
-              <span>{label}</span>
+              <bdi>{label}</bdi>
               <RemoveButton size="small" onClick={() => removeAt(i)} aria-label={`Remove ${label}`} />
             </span>
           );
         })}
         <input
           {...inputProps}
+          dir="auto"
           onChange={full ? undefined : inputProps.onChange}
           onKeyDown={(e) => {
             // Delete the last token when backspacing into an empty input.
@@ -810,16 +812,22 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
               // Provider with a handle (GitHub): handle is the primary label,
               // display name follows when it differs.
               <>
-                <span className={identifier}>{user.handle}</span>
+                <span dir="auto" className={identifier}>
+                  {user.handle}
+                </span>
                 {user.name && user.name !== user.handle && (
-                  <span className={`${identifier} ${secondaryText}`}>{user.name}</span>
+                  <span dir="auto" className={`${identifier} ${secondaryText}`}>
+                    {user.name}
+                  </span>
                 )}
               </>
             ) : (
               // Handle-less provider (ORCID): name is primary; the account id
               // (iD) appears only to disambiguate a duplicate (name, org) pair.
               <>
-                <span className={identifier}>{user.name}</span>
+                <span dir="auto" className={identifier}>
+                  {user.name}
+                </span>
                 {ambiguous && user.name !== user.accountId && (
                   <span className={`${secondaryText} text-xs`}>{user.accountId}</span>
                 )}
@@ -834,7 +842,11 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
               // parens stay outside the truncation so the closing `)` is
               // always visible.
               <span className="flex min-w-0 shrink-999 text-body text-xs" title={user.organisation}>
-                (<span className="max-w-[12rem] min-w-0 truncate">{user.organisation}</span>)
+                (
+                <span dir="auto" className="max-w-[12rem] min-w-0 truncate">
+                  {user.organisation}
+                </span>
+                )
               </span>
             )}
             {suggestion.badge && (

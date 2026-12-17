@@ -16,7 +16,7 @@ import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
 import { parseMinutes } from '../lib/minutes.js';
-import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_PRESENTERS_PER_ITEM, roundToMinutes } from '@tcq/shared';
+import { isolate, MAX_AGENDA_ITEM_NAME_LENGTH, MAX_PRESENTERS_PER_ITEM, roundToMinutes } from '@tcq/shared';
 import { EditorForm } from './EditorForm.js';
 import { EntryNameField } from './EntryNameField.js';
 import { MinutesField } from './MinutesField.js';
@@ -114,7 +114,7 @@ export function AgendaForm({ afterId, below, onCancel, onSubmit }: AgendaFormPro
   return (
     <EditorForm
       title="Add agenda item"
-      note={below !== undefined ? `Below “${below}”` : undefined}
+      note={below !== undefined ? `Below “${isolate(below)}”` : undefined}
       label="Add agenda item"
       submitLabel="Add"
       error={error}

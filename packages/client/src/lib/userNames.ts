@@ -1,4 +1,4 @@
-import { userDisplayName, type User, type UserKey } from '@tcq/shared';
+import { isolate, userDisplayName, type User, type UserKey } from '@tcq/shared';
 
 /**
  * The name to show for somebody in a meeting (see `userDisplayName`), given
@@ -9,6 +9,11 @@ export function nameIn(users: Record<UserKey, User>, key: UserKey): string {
   // Typed as always present, but a meeting may lack somebody it refers to.
   const user: User | undefined = users[key];
   return user ? userDisplayName(user) : 'unknown';
+}
+
+/** The names of several people, in order, as a list, such as "Alice, Bob" (see `nameIn`), each isolated from the next. */
+export function namesIn(users: Record<UserKey, User>, keys: readonly UserKey[]): string {
+  return keys.map((key) => isolate(nameIn(users, key))).join(', ');
 }
 
 /**

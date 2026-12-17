@@ -6,7 +6,7 @@
  * confirming.
  */
 
-import { isSession, type AgendaEntry } from '@tcq/shared';
+import { isolate, isSession, type AgendaEntry } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useLastShown } from '../hooks/useLastShown.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -45,7 +45,7 @@ export function DeleteAgendaEntryDialog({ entry, onConfirm, onCancel }: DeleteAg
  * they stay.
  */
 function question(entry: AgendaEntry): string {
-  const name = `“${plainDisplayText(entry.name)}”`;
+  const name = `“${isolate(plainDisplayText(entry.name))}”`;
   return isSession(entry)
     ? `Delete the session ${name}? This removes it from the agenda for everyone, but not the items in it. You can’t undo it.`
     : `Delete ${name}? This removes it from the agenda for everyone. You can’t undo it.`;

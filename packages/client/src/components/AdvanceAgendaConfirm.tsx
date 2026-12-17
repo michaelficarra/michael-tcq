@@ -240,6 +240,7 @@ export function AdvanceAgendaConfirm({
           {(field) => (
             <textarea
               {...field}
+              dir="auto"
               // Focus on open so the chair can start typing immediately, or carry
               // on from a draft, without having to click into the field.
               ref={dialogAutoFocusAtEnd}

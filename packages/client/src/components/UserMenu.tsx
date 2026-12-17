@@ -11,7 +11,7 @@
  */
 
 import { useRef, useState } from 'react';
-import { userDisplayName, userLabel } from '@tcq/shared';
+import { isolate, userDisplayName, userLabel } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
@@ -61,7 +61,7 @@ export function UserMenu({ onShare, onPresent, compact = false, avatarOnly = com
         // The avatar's hover text, which says who is signed in while their
         // name is hidden. The name, while shown, has hover text of its own.
         <span
-          title={`${userDisplayName(user)} (${userLabel(user)})`}
+          title={`${isolate(userDisplayName(user))} (${userLabel(user)})`}
           className="text-sm text-stone-500 dark:text-stone-400"
         >
           <UserBadge user={user} size={20} nameClassName={avatarOnly ? 'sr-only' : ''} />

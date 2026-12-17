@@ -57,6 +57,7 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onClose }: 
               {...field}
               ref={dialogAutoFocus}
               type="text"
+              dir="auto"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               maxLength={MAX_MEETING_TITLE_LENGTH}

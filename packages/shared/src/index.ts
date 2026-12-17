@@ -215,6 +215,7 @@ export {
   asUserKey,
   userLabel,
   userDisplayName,
+  isolate,
   countSupporters,
   queueTypeFits,
   indexAfterTypeChange,

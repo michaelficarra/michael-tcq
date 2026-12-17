@@ -9,6 +9,23 @@ describe('InlineMarkdown', () => {
     expect(screen.getByText('Hello world')).toBeInTheDocument();
   });
 
+  it('isolates the text from whatever is around it', () => {
+    render(<InlineMarkdown className="truncate">اقتراح 2</InlineMarkdown>);
+    const text = screen.getByText('اقتراح 2');
+    expect(text.tagName).toBe('BDI');
+    // The same element is cut short, as its direction says at which end.
+    expect(text).toHaveClass('truncate');
+  });
+
+  it('keeps code, links, and converted times in order within right-to-left text', () => {
+    const { container } = render(
+      <InlineMarkdown>{'انظر `f()` و https://example.com/ في 2026-05-19T10:00Z'}</InlineMarkdown>,
+    );
+    expect(screen.getByText('f()')).toHaveAttribute('dir', 'ltr');
+    expect(screen.getByRole('link')).toHaveClass('bidi-plaintext');
+    expect(container.querySelector('time')).toHaveAttribute('dir', 'auto');
+  });
+
   it('renders markdown links as anchor tags', () => {
     render(<InlineMarkdown>{'Check [this](https://example.com) out'}</InlineMarkdown>);
     const link = screen.getByText('this');

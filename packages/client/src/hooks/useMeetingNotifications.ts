@@ -19,7 +19,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { MeetingState, QueueEntry } from '@tcq/shared';
-import { currentAgendaItem, formatShortDuration, nextAgendaItem, roundToMinutes, userKey } from '@tcq/shared';
+import { currentAgendaItem, formatShortDuration, isolate, nextAgendaItem, roundToMinutes, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { showNotification } from '../lib/notifications.js';
@@ -38,19 +38,27 @@ import { nameIn } from '../lib/userNames.js';
  * between separate occurrences, or a later one would silently replace an
  * earlier one rather than alert.
  *
- * The body is rendered as plain text. Topics, item names, and conclusions are
- * user-authored markdown, but the Web Notifications API shows `body` verbatim
- * with no markup support, so raw `[label](url)` syntax would leak through.
- * Running it through the markdown parser pulls out just the readable text
- * (links become their label), and zoned date-times are shown in the
- * viewer's time zone, as they are on the page.
+ * The body is shown verbatim, so whatever markdown goes in it is given as plain
+ * text (see `written`).
  */
 function notify(meetingId: string, event: string, title: string, body: string): void {
   showNotification(title, {
-    body: plainDisplayText(body),
+    body,
     tag: `${meetingId}:${event}`,
     data: { url: `/meeting/${encodeURIComponent(meetingId)}` },
   });
+}
+
+/**
+ * A topic or an item's name, as it goes in the body of a notification. It is
+ * user-authored markdown, but the Web Notifications API has no markup support,
+ * so raw `[label](url)` syntax would leak through. Running it through the
+ * markdown parser pulls out just the readable text (links become their label),
+ * and zoned date-times are shown in the viewer's time zone, as they are on the
+ * page. It is also isolated from the rest of the body.
+ */
+function written(markdown: string): string {
+  return isolate(plainDisplayText(markdown));
 }
 
 /**
@@ -61,10 +69,10 @@ function notify(meetingId: string, event: string, title: string, body: string): 
 function summaryOf(
   meeting: MeetingState,
   { userId, pending }: Pick<QueueEntry, 'userId' | 'pending'>,
-  written: string,
+  text: string,
 ): string {
-  const author = nameIn(meeting.users, userId);
-  return pending ? author : `${author} · ${written}`;
+  const author = isolate(nameIn(meeting.users, userId));
+  return pending ? author : `${author} · ${written(text)}`;
 }
 
 export function useMeetingNotifications(): void {
@@ -115,7 +123,7 @@ export function useMeetingNotifications(): void {
             meeting.id,
             `queue-next:${nextHead}:${meeting.current.speaker?.id ?? ''}`,
             'You’re up next',
-            entry.topic,
+            written(entry.topic),
           );
         }
       }
@@ -134,7 +142,7 @@ export function useMeetingNotifications(): void {
           meeting.id,
           `agenda-next:${next.id}:${meeting.current.agendaItemStartTime ?? meeting.current.paused?.since ?? ''}`,
           'Your agenda item is next',
-          next.name,
+          written(next.name),
         );
       }
     }
@@ -152,11 +160,16 @@ export function useMeetingNotifications(): void {
           if (notificationPrefs.onMeetingStarted) {
             // A page that slept through the start can find the meeting further on.
             const isFirst = meeting.current.agendaItemStartTime === meeting.current.startedAt;
-            const body = `${isFirst ? 'First item' : 'Now discussing'}: ${current.name}`;
+            const body = `${isFirst ? 'First item' : 'Now discussing'}: ${written(current.name)}`;
             notify(meeting.id, `meeting-started:${occurrence}`, 'Meeting started', body);
           }
         } else if (notificationPrefs.onAgendaAdvance) {
-          notify(meeting.id, `agenda-advanced:${occurrence}`, 'Agenda advanced', `Now discussing: ${current.name}`);
+          notify(
+            meeting.id,
+            `agenda-advanced:${occurrence}`,
+            'Agenda advanced',
+            `Now discussing: ${written(current.name)}`,
+          );
         }
       }
     }
@@ -165,7 +178,7 @@ export function useMeetingNotifications(): void {
     // Suppress for the chair who initiated it — they pressed the button and
     // don't need to be notified about their own action.
     if (notificationPrefs.onPollStarted && !prev.poll && meeting.poll && meeting.poll.startChairId !== me) {
-      const body = meeting.poll.topic ? `Topic: ${meeting.poll.topic}` : 'A poll is now open.';
+      const body = meeting.poll.topic ? `Topic: ${written(meeting.poll.topic)}` : 'A poll is now open.';
       // A poll has no id; its start time identifies it.
       notify(meeting.id, `poll-started:${meeting.poll.startTime}`, 'Poll started', body);
     }
@@ -177,12 +190,12 @@ export function useMeetingNotifications(): void {
       const prevIds = new Set((prev.pollRequests ?? []).map((r) => r.id));
       for (const request of meeting.pollRequests ?? []) {
         if (prevIds.has(request.id) || request.requesterId === me) continue;
-        const requesterName = nameIn(meeting.users, request.requesterId);
+        const requesterName = isolate(nameIn(meeting.users, request.requesterId));
         notify(
           meeting.id,
           `poll-requested:${request.id}`,
           'Poll requested',
-          request.topic ? `${requesterName} · ${request.topic}` : requesterName,
+          request.topic ? `${requesterName} · ${written(request.topic)}` : requesterName,
         );
       }
     }
@@ -246,7 +259,7 @@ export function useMeetingNotifications(): void {
         meetingId,
         `overrun:${currentAgendaId}:${currentItemStartTime}`,
         'Over its estimate',
-        `“${currentItemName}” is over its ${formatShortDuration(roundToMinutes(currentEstimateMs))} estimate.`,
+        `“${written(currentItemName)}” is over its ${formatShortDuration(roundToMinutes(currentEstimateMs))} estimate.`,
       );
     }, delay);
 

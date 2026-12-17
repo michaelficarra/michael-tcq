@@ -159,8 +159,8 @@ export const SortableSession = memo(function SortableSession({
       {/* On a phone, the name wraps beside the ⋯ menu rather than truncating,
           and the session's time takes a line of its own beneath them. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-        <span {...handleProps} className={`${sectionHeading} min-w-0 flex-1 truncate max-sm:whitespace-normal`}>
-          <InlineMarkdown>{session.name}</InlineMarkdown>
+        <span {...handleProps} className={`${sectionHeading} flex min-w-0 flex-1`}>
+          <InlineMarkdown className="truncate max-sm:whitespace-normal">{session.name}</InlineMarkdown>
         </span>
         {hasHandle && hint}
 
