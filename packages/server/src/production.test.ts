@@ -120,6 +120,21 @@ describe('the server in production', () => {
     });
   });
 
+  it.each(['/api/health', '/socket.io/?EIO=4&transport=polling'])(
+    'sends its security headers with %s',
+    async (path) => {
+      const res = await fetch(server.url + path);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('strict-transport-security')).toBeTruthy();
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    },
+  );
+
+  // The client is bundled with its own.
+  it('does not serve the copy of the Socket.IO client that comes with the library', async () => {
+    expect((await fetch(`${server.url}/socket.io/socket.io.js`)).status).toBe(400);
+  });
+
   it('takes connections only from the same machine', async () => {
     const socket = connect({ host: '::1', port: server.port });
     const [outcome] = await Promise.race([once(socket, 'connect').then(() => ['connected']), once(socket, 'error')]);
