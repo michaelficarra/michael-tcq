@@ -606,6 +606,63 @@ test.describe('reading along while others make changes', () => {
     }
   });
 
+  for (const tab of ['Agenda', 'Queue'] as const) {
+    test(`a row being dragged on the ${tab} tab stays under the pointer as another chair adds one`, async ({
+      browser,
+      page,
+    }) => {
+      const meetingId = await createMeeting(page);
+      await importAgenda(page, importedItems(40));
+      await goToAgendaTab(page);
+      await addChair(page, 'bob');
+      await startMeeting(page);
+      await fillQueue(
+        page,
+        Array.from({ length: 30 }, (_, i) => `Queued ${i + 1}`),
+      );
+      const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+      try {
+        const goToTab = tab === 'Agenda' ? goToAgendaTab : goToQueueTab;
+        await goToTab(page);
+        await goToTab(second.page);
+        const rows =
+          tab === 'Agenda'
+            ? agendaRows(page)
+            : page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+        const row = rows.filter({
+          has: page.getByText(tab === 'Agenda' ? 'Item 12' : 'Queued 12', { exact: true }),
+        });
+        await scrollTo(row, 'top', 250);
+        const handle = (await row.locator('[aria-roledescription="sortable"]').boundingBox())!;
+        const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height / 2];
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y - 20, { steps: 4 });
+        const place = await placeOf(row);
+        const scrolledTo = () => row.evaluate((el) => el.closest('[data-tab-scroller]')!.scrollTop);
+        const turnWheel = async () => {
+          const before = await scrolledTo();
+          await page.mouse.wheel(0, 150);
+          await expect.poll(scrolledTo).toBeGreaterThan(before + 100);
+        };
+        await turnWheel();
+        await expectStillAt(row, place);
+
+        const count = await rows.count();
+        if (tab === 'Agenda') await addAgendaItem(second.page, 'Another');
+        else await addQueueEntry(second.page, 'New Topic', 'Another');
+        await expect(rows).toHaveCount(count + 1);
+        await expectStillAt(row, place);
+        // And as it is scrolled further.
+        await turnWheel();
+        await expectStillAt(row, place);
+        await page.mouse.up();
+      } finally {
+        await second.context.close();
+      }
+    });
+  }
+
   test('the Queue tab stays at the start of the queue as another entry comes first in it, by somebody with a shorter name', async ({
     browser,
     page,

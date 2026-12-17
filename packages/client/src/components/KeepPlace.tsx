@@ -16,6 +16,7 @@
 
 import { Component, type ReactNode, type RefObject } from 'react';
 import { useDndContext } from '@dnd-kit/core';
+import { useSteadyDrag } from '../hooks/useSteadyDrag.js';
 import { focusOnce } from '../lib/focusOnce.js';
 import { isPartlyInView } from '../lib/isPartlyInView.js';
 import { refocusInPlace } from '../lib/refocusInPlace.js';
@@ -41,6 +42,7 @@ interface KeepPlaceProps {
  */
 export function KeepPlace(props: KeepPlaceProps) {
   const { active } = useDndContext();
+  useSteadyDrag();
   return <PlaceKeeper {...props} dragging={active !== null} />;
 }
 

@@ -423,6 +423,8 @@ dnd-kit's `verticalListSortingStrategy` would slide rows past the headers, previ
 
 The projection assumes that the rows of a run touch, and that a header's share of the list runs from its top to its first row's: the rows' and headers' list items have no outer margins (`flow-root` contains the margin of a premium user's). A keyboard drag places the dragged row midway between two items rather than where the drop will put it, so during a keyboard drag that row is drawn in its projected place instead. The drag's screen-reader announcements (`lib/queueAnnouncements`) describe entries by position, topic, and the type a move would give them, including a change of type in place, rather than dnd-kit's default of naming them by id.
 
+In either list, others can change the page during a drag. dnd-kit then measures the dragged row again, but goes on drawing it as far from there as the list had scrolled, and counts later scrolling only from where the next scroll ends. So the row would leave the pointer for the rest of the drag. `hooks/useSteadyDrag`, which `KeepPlace` calls, sends the list's scroller a `scroll` event after each measurement, which makes dnd-kit count from there at once.
+
 ## Backend
 
 ### Framework: Express
