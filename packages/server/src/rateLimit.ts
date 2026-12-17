@@ -78,8 +78,13 @@ export const RATE_LIMITS = {
    * whether it affects one person or everyone, and the log has them all.
    */
   sentrySameError: { limit: 25, windowMs: DAY },
-  /** Starts of an OAuth login, per client IP. */
-  oauthStart: { limit: 100, windowMs: 15 * MINUTE },
+  /**
+   * Starts of an OAuth login, per client IP. Sessions last a week, so at a
+   * meeting that is held every few months, nearly everyone in the room signs in
+   * again as it opens, all from the venue's address, and some on 2 devices or
+   * twice. This allows for a room of 150 or so.
+   */
+  oauthStart: { limit: 500, windowMs: 15 * MINUTE },
   /**
    * Lookups of meetings that don't exist, per client IP, by the sign-in page
    * and Join (see `MeetingLookups`). They bound how fast someone can guess at

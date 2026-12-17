@@ -1300,7 +1300,7 @@ Each signed-in user may perform these actions at most so often, counted over a r
 | Raising points of order in one meeting                                            | 10 per 5 minutes   | The point of order isn't raised, and a message says how long to wait                                                          |
 | Rewording points of order in one meeting, once they have a reason                 | 50 per 5 minutes   | The point of order isn't reworded, and a message says how long to wait                                                        |
 | Looking people up by username or account                                          | 250 per hour       | The name is recorded as typed, as for someone without an account                                                              |
-| Starting a sign-in, per network address                                           | 100 per 15 minutes | A plain-text page saying how long to wait                                                                                     |
+| Starting a sign-in, per network address                                           | 500 per 15 minutes | A plain-text page saying how long to wait                                                                                     |
 | Looking up meetings that don't exist (sign-in page and Join), per network address | 30 per 15 minutes  | No meeting can be looked up for a while: Join says how long to wait; the login page doesn't name the meeting, but still works |
 
 An action with a lot of text, such as saving a long prologue or restoring a queue, counts as 1 action for each 500 characters of it, up to 20.
