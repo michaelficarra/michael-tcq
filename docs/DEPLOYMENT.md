@@ -4,9 +4,9 @@ TCQ is deployed as Docker containers on a Google Compute Engine VM running Conta
 
 The architecture is chosen to be as hands-off as a self-hosted setup gets:
 
-- **COS** auto-updates the OS and Docker on a managed schedule. No package manager, no SSH-driven OS patches.
+- **COS** is a minimal OS for running containers, with no packages to manage. It doesn't update itself by default, so keeping it patched is the one thing to remember (see [Configuration Notes](#configuration-notes)).
 - **Caddy** runs as a Docker container in front of TCQ and obtains a Let's Encrypt certificate for the configured domain automatically. Renewals happen on its own; nothing to remember.
-- **systemd** units (one per container) restart automatically on crash and on boot — including after COS auto-update reboots — so the only manual recovery scenario is a VM-wide failure.
+- **systemd** units (one per container) restart automatically on crash and on boot, so the only manual recovery scenario is a VM-wide failure.
 - **Cloud Logging** picks up container stdout/stderr via the COS-built-in fluent-bit forwarding, activated by the `google-logging-enabled=true` instance metadata flag. The structured JSON logs the server emits show up as queryable LogEntry records.
 - **Cloud Monitoring** picks up VM metrics the same way via `google-monitoring-enabled=true`. It can also email you when the site is down or the server logs an error.
 
@@ -33,7 +33,9 @@ In production, `.env.production` is where settings are edited, and `scripts/setu
 | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | The server's settings and secrets (`SESSION_SECRET`, OAuth credentials, `ADMIN_USERNAMES`, and so on) | The `tcq-env` secret in Secret Manager, which the VM reads at each deploy           |
 | Where to deploy (`GCP_PROJECT_ID`, `GCP_REGION`, `GCP_ZONE`, `VM_NAME`, `CUSTOM_DOMAIN`)              | The `DEPLOY_CONFIG` variable of the repository's `production` environment on GitHub |
-| `CUSTOM_DOMAIN`                                                                                       | Also the VM's Caddyfile                                                             |
+| `CUSTOM_DOMAIN`                                                                                       | Also the VM's Caddyfile, and the uptime check behind the email alerts               |
+| `DEPLOY_GITHUB_REPO`                                                                                  | The Workload Identity Federation condition that says which repository may deploy    |
+| `GCP_SERVICE_ACCOUNT`                                                                                 | The VM, as the service account it runs as                                           |
 | `BUDGET_MONTHLY_AMOUNT`                                                                               | The project's budget alert                                                          |
 | `ALERT_EMAIL`                                                                                         | The notification channel of the project's email alerts                              |
 
@@ -46,7 +48,7 @@ On the VM, the systemd unit passes `NODE_ENV=production` and the rest of the ser
 - The repository on GitHub, and admin access to it for a few one-time settings in its web UI.
 - The [GitHub CLI](https://cli.github.com) (`gh`), signed in. The setup script only reads from GitHub, so a token with read-only access to the repository is enough.
 - The [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) (`gcloud`) — the setup script offers to install it if it's missing. Setup is interactive: it needs a terminal both for its own prompts and in case your gcloud session has expired and needs re-authenticating.
-- [Docker](https://docs.docker.com/get-docker/), only if you'll [deploy from your machine](#deploying-from-your-machine) a commit that has no image yet. Deploys from GitHub need nothing installed locally.
+- [Docker](https://docs.docker.com/get-docker/), only if you'll [deploy from your machine](#from-your-machine) a commit that has no image yet. Deploys from GitHub need nothing installed locally.
 
 ## First-Time Setup (Recommended)
 
@@ -74,7 +76,7 @@ The script will:
 - Store the server's settings in the `tcq-env` secret in Secret Manager.
 - Check the GitHub settings the Deploy workflow relies on, and print step-by-step instructions for any that are missing: the `production` environment limited to `main`, its `DEPLOY_CONFIG` variable (the script prints the exact value to paste), and a ruleset that stops `main` from being force-pushed or deleted.
 
-Every step is idempotent. Re-running the script with a fully populated `.env.production` skips every prompt and only applies what has changed.
+Every step is idempotent. Re-running the script with a fully populated `.env.production` applies only what has changed, and asks only to confirm a change of configuration (see [Changing Configuration](#changing-configuration)).
 
 Until the first deploy, the VM's `tcq` unit fails and retries every 5 seconds, because there's no image or configuration on the VM yet. That's harmless; the first deploy starts it.
 
@@ -93,7 +95,7 @@ gcloud config set project <your-project-id>
 
 ### 2. Link a billing account
 
-_Why:_ Compute Engine, Artifact Registry, and Firestore all require a billing account attached, even though TCQ on an `e2-micro` fits comfortably inside the always-free tier (744 hours/month per region in `us-east1`, `us-central1`, or `us-west1`).
+_Why:_ Compute Engine, Artifact Registry, and Firestore all require a billing account attached, even though TCQ on an `e2-micro` fits comfortably inside the always-free tier (enough hours for 1 `e2-micro` to run all month, in `us-east1`, `us-central1`, or `us-west1`).
 
 ```sh
 gcloud billing accounts list --filter=open=true
@@ -121,7 +123,7 @@ gcloud services enable \
 
 ### 4. Create a Firestore database
 
-_Why:_ Firestore holds persistent meeting state. Use a free-tier eligible region: `us-east1`, `us-central1`, or `us-west1`. Keep the VM in the same region for low-latency reads and to avoid cross-region egress charges.
+_Why:_ Firestore holds persistent meeting state. Use the region that the VM will be in, for low-latency reads and to avoid cross-region egress charges, which means one of those where an `e2-micro` is free: `us-east1`, `us-central1`, or `us-west1`. Firestore's own free quota goes to the first database created in a project, whatever its ID or location, and to no others.
 
 ```sh
 gcloud firestore databases create --location=us-central1
@@ -226,7 +228,8 @@ ADMIN_USERNAMES=your-github-username
 
 # Persistence
 STORE=firestore
-FIRESTORE_DATABASE_ID=<your-database-id>    # omit if using (default)
+# Omit if using the "(default)" database.
+FIRESTORE_DATABASE_ID=<your-database-id>
 
 # Session
 SESSION_SECRET=<random-secret>
@@ -296,7 +299,7 @@ If you also want the apex domain or a different subdomain to work, add an A reco
 
 ### 14. Create the deployer service account
 
-_Why:_ this is the identity the Deploy workflow acts as. Each grant is scoped to the one resource it needs, so it can push images, SSH to this VM (with sudo, through OS Login), and see the configuration secret's version numbers — and nothing else. It can't create resources, change IAM, or read secret values.
+_Why:_ this is the identity the Deploy workflow acts as. The grants let it push images, SSH to this VM (with sudo, through OS Login), see the configuration secret's version numbers, and view, but not change, the rest of the project's Compute Engine resources. It can't create resources, change IAM, or read secret values.
 
 ```sh
 gcloud iam service-accounts create tcq-deployer --display-name="TCQ deployer (GitHub Actions)"
@@ -622,7 +625,7 @@ Edit `.env.production`, run `./scripts/setup.sh`, then deploy. The setup script 
 
 1. Point the new domain's A record at the VM's static IP.
 2. Change `CUSTOM_DOMAIN` in `.env.production`.
-3. Run `./scripts/setup.sh`. It updates the VM's Caddyfile and restarts Caddy, which then obtains a certificate for the new domain; offers to update `OAUTH_CALLBACK_BASE_URL` to match, listing the redirect URI each configured sign-in provider needs; and prints the new `DEPLOY_CONFIG`.
+3. Run `./scripts/setup.sh`. It updates the VM's Caddyfile and restarts Caddy, which then obtains a certificate for the new domain; points the email alerts at the new domain; offers to update `OAUTH_CALLBACK_BASE_URL` to match, listing the redirect URI each configured sign-in provider needs; and prints the new `DEPLOY_CONFIG`.
 4. Update the redirect URI registered with each sign-in provider, and paste the new `DEPLOY_CONFIG` into the `production` environment on GitHub.
 5. Deploy.
 
@@ -662,7 +665,6 @@ The CI check before a deploy is a safety net, not a security boundary: anyone wh
 
 Further hardening worth considering:
 
-- Allow SSH (port 22) only from Google's IAP range and use `gcloud compute ssh --tunnel-through-iap`.
 - Disable the default Compute Engine service account (`<project-number>-compute@developer.gserviceaccount.com`), which TCQ doesn't use and which has broad rights by default.
 - Cap the project's Compute Engine CPU quota, so stolen credentials can't run up a large bill.
 - Add a CAA record for your domain naming `letsencrypt.org`, and enable two-factor authentication with your domain registrar.
@@ -696,10 +698,16 @@ The same logs are also available in Cloud Logging — search for `log_id("cos_co
 
 ## Configuration Notes
 
-- **Container-Optimized OS** — auto-updates the OS and Docker. The default channel (`cos-stable`) takes update reboots on a managed schedule; the systemd units are configured with `Restart=always` so both containers come back automatically. No manual patching.
+- **Container-Optimized OS** — the VM keeps the versions of the OS and Docker that it was created with, as COS has installed no updates by default since milestone 117. There are 2 ways to patch it:
+  - Recreate the VM from the newest `cos-stable` image: delete it, re-run `./scripts/setup.sh`, and deploy. Nothing that matters is on its disk, as meetings are in Firestore and Caddy obtains a new certificate.
+  - Have COS install updates, by setting `cos-update-strategy=update_enabled` in the VM's metadata. Each one takes effect only when the VM next reboots, which COS never does by itself, and both containers come back on boot. Updates stay within the VM's milestone, and a recreated VM needs the setting again.
+
+    ```sh
+    gcloud compute instances add-metadata tcq --zone=us-central1-a --metadata=cos-update-strategy=update_enabled
+    ```
 - **Caddyfile** — kept in step with `CUSTOM_DOMAIN` by `scripts/setup.sh` (see [Changing Configuration](#changing-configuration)). COS keeps changes to `/etc` in memory only, so cloud-init rewrites the Caddyfile and the systemd units from the VM's metadata at every boot, and `setup.sh` updates both together. An edit made on the VM itself is lost at the next reboot: for anything else (a second hostname, say), edit the `caddyfile` function in the script and re-run it.
 - **Static IP** — `${VM_NAME}-ip` is reserved as a regional external address. Keep it attached to the VM; if you delete the VM without releasing the address, GCP charges a small idle-IP fee. Before releasing the address for good, remove the DNS record pointing at it, so it can't end up pointing at someone else's server.
-- **Firewall** — only ports 80 and 443 are open externally (and only to VMs tagged `tcq-server`). Port 3000 is bound to `127.0.0.1` inside the VM and never reachable from the public internet; Caddy is the only thing talking to it. There are **two** firewall layers: the GCP VPC rule (`tcq-allow-http-https`) and the COS host firewall. COS defaults its host `iptables` INPUT chain to deny (only SSH, ICMP, and established connections), so the VPC rule alone leaves 80/443 dropped at the VM. The `tcq-firewall` systemd unit (installed by cloud-init) inserts the host `iptables` ACCEPT rule for 80/443 on every boot — re-applied each boot because runtime iptables changes don't survive COS auto-update reboots. If HTTPS is unreachable but `gcloud compute instances list` shows the VM running with the right IP and tag, check this unit (`sudo systemctl status tcq-firewall` and `sudo iptables -L INPUT -nv`) before suspecting DNS or Caddy.
+- **Firewall** — setup opens only ports 80 and 443 (and only to VMs tagged `tcq-server`). SSH (port 22), which deploys use, is already open through the rules that come with the project's default network. Port 3000 is bound to `127.0.0.1` inside the VM and never reachable from the public internet; Caddy is the only thing talking to it. There are **two** firewall layers: the GCP VPC rule (`tcq-allow-http-https`) and the COS host firewall. COS defaults its host `iptables` INPUT chain to deny (only SSH, ICMP, and established connections), so the VPC rule alone leaves 80/443 dropped at the VM. The `tcq-firewall` systemd unit (installed by cloud-init) inserts the host `iptables` ACCEPT rule for 80/443 on every boot — re-applied each boot because runtime iptables changes don't survive a reboot. If HTTPS is unreachable but `gcloud compute instances list` shows the VM running with the right IP and tag, check this unit (`sudo systemctl status tcq-firewall` and `sudo iptables -L INPUT -nv`) before suspecting DNS or Caddy.
 - **Firestore credentials** — the VM's attached service account has Firestore access via `roles/datastore.user`. No key file needed in production.
 - **Server environment** — `/var/lib/tcq/env` on the VM, written by each deploy from the `tcq-env` secret. It lives under `/var/lib` because that survives reboots on COS, unlike `/etc`.
 - **Images** — each deployed commit's image is tagged with its full SHA in Artifact Registry. `latest` names the image that's running: the VM's `tcq.service` runs its local `latest`, and the deploy script moves the registry's `latest` only after a deploy succeeds.

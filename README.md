@@ -128,7 +128,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>The Agenda tab as a chair sees it, with a drag handle and a ⋯ menu on each row. Add item below in a row's menu opens the new item's form in place, beneath that row. Along the bottom, as on every tab, sit the entry buttons, which say why only a Point of Order can be raised before the meeting starts, and the chair dock.</figcaption>
+<figcaption>The Agenda tab as a chair sees it, with a drag handle and a ⋯ menu on each row. Add item below in a row's menu opens the new item's form in place, beneath that row. Along the bottom, as on every tab, sit the chair dock and, above it, the bar for entering the queue, which says that only a Point of Order can be raised until the meeting starts.</figcaption>
 <img src="docs/screenshots/agenda.png" alt="Agenda tab">
 </figure>
 
