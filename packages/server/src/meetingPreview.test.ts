@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import type { MeetingState, User } from '@tcq/shared';
 import { githubUser } from './auth/githubUser.js';
+import { MeetingLookups } from './meetingLookups.js';
 import { createMeetingPreviewHandler } from './meetingPreview.js';
 import { MeetingManager } from './meetings.js';
 import { RATE_LIMITS } from './rateLimit.js';
@@ -18,7 +19,7 @@ describe('GET /api/meetings/:id/preview', () => {
     manager = new MeetingManager(new InMemoryStore());
     // No session at all, as the people it serves haven't signed in.
     const app = express();
-    app.get('/api/meetings/:id/preview', createMeetingPreviewHandler(manager));
+    app.get('/api/meetings/:id/preview', createMeetingPreviewHandler(new MeetingLookups(manager)));
     const server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     const address = server.address();
@@ -83,18 +84,26 @@ describe('GET /api/meetings/:id/preview', () => {
     expect(await deleted.json()).toEqual(await unknown.json());
   });
 
-  it('limits how many links one address can look up, counting the ones that lead nowhere', async () => {
+  it('limits how many links to no meeting one address can look up, then refuses every link', async () => {
     const meeting = createMeeting(0);
-    const { limit } = RATE_LIMITS.meetingPreview;
-    // Sent in batches, as this many in turn can outlast the test's time limit on a busy machine.
+    const { limit } = RATE_LIMITS.meetingLookupMisses;
     const guesses = Array.from({ length: limit }, (_, i) => `guess-${i}`);
-    while (guesses.length > 0) {
-      const answers = await Promise.all(guesses.splice(0, 50).map(preview));
-      expect(answers.map(({ status }) => status)).toEqual(answers.map(() => 404));
-    }
+    const answers = await Promise.all(guesses.map(preview));
+    expect(answers.map(({ status }) => status)).toEqual(answers.map(() => 404));
 
+    // Answering for this meeting would tell that it exists.
     const refused = await preview(meeting.id);
     expect(refused.status).toBe(429);
     expect(refused.headers.has('retry-after')).toBe(true);
+    expect((await refused.json()).error).toMatch(
+      /^You’ve looked up too many meetings that don’t exist\. Try again in /,
+    );
+  });
+
+  it('never counts the links that lead to a meeting, as a whole room may follow one', async () => {
+    const meeting = createMeeting(0);
+    const { limit } = RATE_LIMITS.meetingLookupMisses;
+    for (let i = 0; i <= limit; i++) expect((await preview(meeting.id)).status).toBe(200);
+    expect((await preview('no-such-meeting')).status).toBe(404);
   });
 });

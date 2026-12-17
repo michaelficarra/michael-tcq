@@ -3,7 +3,7 @@
  * the effort of requesting them: creating meetings, importing agendas (an
  * outbound fetch), username lookups, Socket.IO events, and, for visitors who
  * aren't signed in, starting an OAuth login (a session write) and looking up
- * the meeting a link leads to.
+ * meetings that don't exist (see `MeetingLookups`).
  *
  * State is held in process memory, so it is shared correctly only because
  * TCQ runs as a single server process, and it resets on restart. That is
@@ -25,7 +25,7 @@ const DAY = 24 * HOUR;
 /**
  * Every rate limit, in one place. Each is set at 2–3× the most a legitimate
  * user plausibly needs. All are keyed per user except `oauthStart` and
- * `meetingPreview`, which run before anyone is signed in and are keyed per
+ * `meetingLookupMisses`, which run before anyone is signed in and are keyed per
  * client IP; `clientErrors`, which is keyed per client IP for those who aren't
  * signed in; and those on what is sent to Sentry, which are for everyone
  * together.
@@ -81,12 +81,13 @@ export const RATE_LIMITS = {
   /** Starts of an OAuth login, per client IP. */
   oauthStart: { limit: 100, windowMs: 15 * MINUTE },
   /**
-   * Lookups of a meeting by its link before signing in, per client IP. A whole
-   * room can share an address, and each person may open or reload the sign-in
-   * page several times before they start a login, so this allows 3 for each of
-   * `oauthStart`'s.
+   * Lookups of meetings that don't exist, per client IP, by the sign-in page
+   * and Join (see `MeetingLookups`). They bound how fast someone can guess at
+   * meeting IDs. Only those that find nothing are counted, so a whole room that
+   * shares an address and opens the same link spends none of it; a person
+   * finds nothing only by following a stale link or mistyping an ID.
    */
-  meetingPreview: { limit: 300, windowMs: 15 * MINUTE },
+  meetingLookupMisses: { limit: 30, windowMs: 15 * MINUTE },
 } as const satisfies Record<string, { limit: number; windowMs: number }>;
 
 /** The outcome of `RateLimiter.consume`. */
@@ -147,6 +148,21 @@ export class RateLimiter {
    * at most `limit`, or it would never be allowed.
    */
   consume(key: string, cost = 1): RateLimitResult {
+    return this.admit(key, cost, true);
+  }
+
+  /**
+   * Answer as `consume` would, but without recording the request, for a limit
+   * on requests with some outcomes only: check before the request is served,
+   * and consume once its outcome is known to count. A rejection still counts
+   * towards the run that `firstRejection` reports.
+   */
+  check(key: string, cost = 1): RateLimitResult {
+    return this.admit(key, cost, false);
+  }
+
+  /** `consume`, or, unless `record`, `check`. */
+  private admit(key: string, cost: number, record: boolean): RateLimitResult {
     const now = this.now();
     const cutoff = now - this.windowMs;
     this.sweep(now, cutoff);
@@ -169,7 +185,7 @@ export class RateLimiter {
       return { allowed: false, retryAfterMs: lastToLeave + this.windowMs - now, firstRejection };
     }
 
-    for (let i = 0; i < cost; i++) state.hits.push(now);
+    if (record) for (let i = 0; i < cost; i++) state.hits.push(now);
     state.rejected = false;
     return { allowed: true };
   }
@@ -204,6 +220,12 @@ export function formatRetryAfter(ms: number): string {
   return `${Math.ceil(ms / HOUR)}h`;
 }
 
+/** How `allowRequest` refuses: in plain text, and with what else to log. */
+interface RefusalOptions {
+  plainText?: boolean;
+  logFields?: Record<string, unknown>;
+}
+
 /**
  * Consume one request for `key` from `limiter`. Within the limit, returns
  * true and leaves the response alone. Otherwise sends `429 Too Many
@@ -216,9 +238,22 @@ export function allowRequest(
   limiter: RateLimiter,
   key: string,
   message: (retryIn: string) => string,
-  options: { plainText?: boolean; logFields?: Record<string, unknown> } = {},
+  options: RefusalOptions = {},
 ): boolean {
-  const result = limiter.consume(key);
+  return allowResult(res, limiter, limiter.consume(key), message, options);
+}
+
+/**
+ * `allowRequest` for a caller that has asked `limiter` itself, as with
+ * `check`, and has its `result`.
+ */
+export function allowResult(
+  res: Response,
+  limiter: RateLimiter,
+  result: RateLimitResult,
+  message: (retryIn: string) => string,
+  options: RefusalOptions = {},
+): boolean {
   if (result.allowed) return true;
 
   if (result.firstRejection) {
