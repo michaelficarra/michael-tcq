@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { BlockMarkdown } from './BlockMarkdown.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 
@@ -7,6 +7,11 @@ describe('BlockMarkdown', () => {
   it('numbers an ordered list from the number it starts with', () => {
     const { container } = render(<BlockMarkdown>{'3. Third\n4. Fourth'}</BlockMarkdown>);
     expect(container.querySelector('ol')).toHaveAttribute('start', '3');
+  });
+
+  it('draws a heading by itself as one, though it would be text in a name', () => {
+    render(<BlockMarkdown>{'# Welcome'}</BlockMarkdown>);
+    expect(screen.getByRole('heading', { name: 'Welcome' })).toBeInTheDocument();
   });
 
   it('shortens a bare link to a GitHub issue, as elsewhere', () => {

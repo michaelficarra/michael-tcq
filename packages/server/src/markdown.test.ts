@@ -159,7 +159,7 @@ describe('stripUnsupportedMarkdown', () => {
   });
 
   it('flattens a heading to its text content', () => {
-    expect(stripUnsupportedMarkdown('# A heading')).toBe('A heading');
+    expect(stripUnsupportedMarkdown('A heading\n=========')).toBe('A heading');
   });
 
   it('flattens a list to a single line of text', () => {
@@ -503,6 +503,12 @@ describe('sanitiseInlineMarkdown — a single line that markdown would read as a
     const stored = sanitiseInlineMarkdown(typed);
     expect(validateInlineMarkdown(stored)).toEqual({ ok: true });
     expect(treeToString(inlineToHast(parseForDisplay(stored)))).toBe(typed);
+    expect(extractPlainText(stored)).toBe(typed);
+    // An imported agenda's names can be stored without having been sanitised.
+    expect(treeToString(inlineToHast(parseForDisplay(typed)))).toBe(typed);
+    expect(extractPlainText(typed)).toBe(typed);
+    expect(extractPlainText(stripUnsupportedMarkdown(typed))).toBe(typed);
+    expect(extractTextWithoutAsides(typed)).toBe(typed);
   });
 
   it('escapes only the marker, keeping the formatting after it', () => {
@@ -522,6 +528,20 @@ describe('sanitiseInlineMarkdown — a single line that markdown would read as a
 });
 
 describe('validateBlockMarkdown', () => {
+  // Each names what its author wrote, in words that they would know it by.
+  const referenceLinks =
+    'Reference links are not supported. Write each link’s address beside its text, as in [text](https://example.com).';
+  it.each([
+    ['a link definition', '[docs]: https://example.com\n\nSee the [docs].', referenceLinks],
+    ['a link that refers to one', 'See the [docs].\n\n[docs]: https://example.com', referenceLinks],
+    ['an image that refers to one', '![logo]\n\n[logo]: https://example.com/logo.png', 'Images are not supported.'],
+    ['a footnote', '[^1]: See the notes.\n\nAgreed.[^1]', 'Footnotes are not supported.'],
+    ['a reference to a footnote', 'Agreed.[^1]\n\n[^1]: See the notes.', 'Footnotes are not supported.'],
+  ])('refuses %s, saying so', (_, input, reason) => {
+    expect(validateBlockMarkdown(input)).toEqual({ ok: false, reason });
+    expect(cleanBlockMarkdown(input)).toEqual({ ok: false, reason });
+  });
+
   describe('accepts every supported block construct', () => {
     const cases: Array<[string, string]> = [
       ['empty input', ''],
@@ -624,7 +644,7 @@ describe('validateBlockMarkdown', () => {
 });
 
 describe('blockToHast', () => {
-  const draw = (source: string) => blockToHast(parseForDisplay(source));
+  const draw = (source: string) => blockToHast(parseForDisplay(source, true));
   /** The names of the elements at the top of what is drawn. */
   const blocks = (source: string) =>
     draw(source).children.flatMap((node) => (node.type === 'element' ? [node.tagName] : []));
@@ -650,6 +670,13 @@ describe('blockToHast', () => {
 });
 
 describe('parseForDisplay', () => {
+  it('reads a single line as a block only for a block field', () => {
+    const source = '# Welcome';
+    expect(inlineToHast(parseForDisplay(source)).children).toMatchObject([{ tagName: 'p' }]);
+    expect(plainTextOf(parseForDisplay(source))).toBe(source);
+    expect(blockToHast(parseForDisplay(source, true)).children).toMatchObject([{ tagName: 'h1' }]);
+  });
+
   // The client keeps each parse to draw it again elsewhere.
   it('gives a tree that drawing it, or taking its text, leaves as it was', () => {
     const source = '# One ![alt](x.png)\n\n- <img src="x"> **two** [three](javascript:alert) [four](url)\n\n<b>five';
@@ -729,7 +756,7 @@ describe('nesting limit', () => {
     const asWritten = source.replace(/\s+/g, ' ');
     const drawn = (tree: ReturnType<typeof inlineToHast>) => treeToString(tree).replace(/\s+/g, ' ');
     expect(drawn(inlineToHast(parseForDisplay(source)))).toBe(asWritten);
-    expect(drawn(blockToHast(parseForDisplay(source)))).toBe(asWritten);
+    expect(drawn(blockToHast(parseForDisplay(source, true)))).toBe(asWritten);
     expect(extractPlainText(source)).toBe(asWritten);
     // Stripped, it is source again, so what matters is the text that comes out
     // of that, not how the text was escaped.
@@ -764,7 +791,7 @@ describe('nesting limit', () => {
   it('renders stored inline HTML that nests too deeply as written', () => {
     const source = '<b>'.repeat(1200) + 'a';
     expect(treeToString(inlineToHast(parseForDisplay(source)))).toBe(source);
-    expect(treeToString(blockToHast(parseForDisplay(source)))).toBe(source);
+    expect(treeToString(blockToHast(parseForDisplay(source, true)))).toBe(source);
   });
 
   it('keeps long raw HTML that nests within the limit', () => {
@@ -850,7 +877,7 @@ describe('limits on what markdown costs to process', () => {
     ['punctuation', '?'.repeat(MAX_MARKDOWN_WORD_PUNCTUATION + 1)],
   ])('shows stored text with too much %s as written', (_, source) => {
     expect(treeToString(inlineToHast(parseForDisplay(source)))).toBe(source);
-    expect(treeToString(blockToHast(parseForDisplay(source)))).toBe(source);
+    expect(treeToString(blockToHast(parseForDisplay(source, true)))).toBe(source);
     expect(extractPlainText(source)).toBe(source);
   });
 

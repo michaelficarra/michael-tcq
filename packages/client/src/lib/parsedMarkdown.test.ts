@@ -10,6 +10,15 @@ describe('parsedMarkdown', () => {
     expect(parsedMarkdown(name)).toBe(first);
   });
 
+  it('keeps the parse of a text in a block field apart from that of the same text in an inline one', () => {
+    const inline = parsedMarkdown('# Welcome');
+    const block = parsedMarkdown('# Welcome', true);
+    expect(inline.tree.children).toMatchObject([{ type: 'paragraph' }]);
+    expect(block.tree.children).toMatchObject([{ type: 'heading' }]);
+    expect(parsedMarkdown('# Welcome')).toBe(inline);
+    expect(parsedMarkdown('# Welcome', true)).toBe(block);
+  });
+
   it('keeps only so much, forgetting what was shown the longest ago', () => {
     const [old, inUse] = [parsedMarkdown('An old topic'), parsedMarkdown('A topic still in use')];
     // Nearly as much as is kept.

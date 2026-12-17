@@ -29,9 +29,10 @@
  *   - **Display (render path).** `parseForDisplay` parses a stored field, and
  *     never throws. `inlineToHast` and `blockToHast` turn the result into the
  *     tree that the client draws, and `plainTextOf` into its readable text. A
- *     field stored before the validator existed can hold anything, so these
- *     escape what sanitisation would, and flatten block constructs to inline
- *     content where only that is supported.
+ *     field that never went through the validator, as it was stored before that
+ *     existed or imported in an agenda, can hold anything, so these escape what
+ *     sanitisation would, and flatten block constructs to inline content where
+ *     only that is supported.
  *   - **Lenient strip (agenda import).** `stripUnsupportedMarkdown` does the
  *     same to markdown written elsewhere, as source to be stored.
  *
@@ -586,7 +587,7 @@ function checkInlineStructure(tree: Root): ValidationResult {
   }
   const { type } = tree.children[0];
   if (type !== 'paragraph' && type !== 'html') {
-    return { ok: false, reason: `${describeBlock(type)} are not supported.` };
+    return { ok: false, reason: unsupportedReason(type) };
   }
   return { ok: true };
 }
@@ -610,34 +611,42 @@ function checkInlineDocument(tree: Root): ValidationResult {
   return checkInlineSubtree(top);
 }
 
-/** Friendly name for the offending block type in error messages. */
-function describeBlock(type: string): string {
+/**
+ * Why a field can't hold a node of `type`, for its author. Where the construct
+ * has another form that the field accepts, this says what that is.
+ */
+function unsupportedReason(type: string): string {
   switch (type) {
     case 'heading':
-      return 'Headings';
+      return 'Headings are not supported.';
     case 'list':
-      return 'Lists';
+      return 'Lists are not supported.';
     case 'table':
-      return 'Tables';
+      return 'Tables are not supported.';
     case 'blockquote':
-      return 'Blockquotes';
+      return 'Blockquotes are not supported.';
     case 'thematicBreak':
-      return 'Horizontal rules';
+      return 'Horizontal rules are not supported.';
     case 'code':
-      return 'Code blocks';
+      return 'Code blocks are not supported.';
     case 'image':
-      return 'Images';
+    case 'imageReference':
+      return 'Images are not supported.';
+    // `[text][name]` or `[name]`, and the `[name]: address` that it refers to.
+    case 'linkReference':
+    case 'definition':
+      return 'Reference links are not supported. Write each link’s address beside its text, as in [text](https://example.com).';
+    case 'footnoteReference':
+    case 'footnoteDefinition':
+      return 'Footnotes are not supported.';
     default:
-      return `\`${type}\``;
+      return `\`${type}\` is not supported.`;
   }
 }
 
 function checkInlineSubtree(node: Paragraph | PhrasingContent): ValidationResult {
   if (!(INLINE_MDAST_TYPES as readonly string[]).includes(node.type)) {
-    return { ok: false, reason: `${describeBlock(node.type)} are not supported.` };
-  }
-  if (node.type === 'image') {
-    return { ok: false, reason: 'Images are not supported.' };
+    return { ok: false, reason: unsupportedReason(node.type) };
   }
   if (node.type === 'link') {
     if (!isAllowedUrl(node.url)) {
@@ -698,11 +707,8 @@ function checkBlockNode(node: RootContent | BlockContent): ValidationResult {
   // Images are rejected at every level — both markdown `![](…)` (which
   // appears as `type: 'image'` in phrasing content) and raw `<img>`
   // (caught by the HTML allowlist below).
-  if (node.type === 'image') {
-    return { ok: false, reason: 'Images are not supported.' };
-  }
   if (!(BLOCK_MDAST_TYPES as readonly string[]).includes(node.type)) {
-    return { ok: false, reason: `${describeBlock(node.type)} are not supported.` };
+    return { ok: false, reason: unsupportedReason(node.type) };
   }
   switch (node.type) {
     case 'paragraph':
@@ -970,16 +976,17 @@ function spliceLiterals(input: string, spans: readonly SourceSpan[]): ParsedMark
  * runs the same HTML-escape pass as `sanitiseInlineMarkdown`, and also
  * flattens block-level wrappers (headings, lists, blockquotes, …) to
  * their inline text content so the result is a single paragraph the
- * inline renderer can display. Used by the agenda import parser, where
- * pre-existing TC39 markdown often includes constructs we don't render
- * but the surviving inline content is still useful.
+ * inline renderer can display. A single line is text even if it starts like
+ * one of those, as it is when typed (see `parseAsInlineText`). Used by the
+ * agenda import parser, where pre-existing TC39 markdown often includes
+ * constructs we don't render but the surviving inline content is still useful.
  *
  * A document that would cost too much to process is escaped whole, so it appears
  * as written.
  */
 export function stripUnsupportedMarkdown(input: string): string {
   return unlessTooCostly(
-    () => stringifier.stringify(inlineDocument(flattenToInline(parse(input).children))).trim(),
+    () => stringifier.stringify(inlineDocument(flattenToInline(parseAsInlineText(input).tree.children))).trim(),
     () => literalMarkdown(input),
   );
 }
@@ -1260,7 +1267,7 @@ interface PlainTextRewrites {
 }
 
 /**
- * Extract the readable text content of a markdown fragment, dropping all
+ * Extract the readable text content of an inline field's markdown, dropping all
  * formatting and links. Drop-in replacement for the regex-based
  * `stripMarkdown` previously in `parseAgenda.ts` — used for extracting
  * plain-text presenter / duration tokens during agenda import.
@@ -1360,13 +1367,17 @@ function markLinks(node: Root | RootContent): void {
 /**
  * Parse a stored field to show it, whatever is in it. One that would cost too
  * much to process is taken to be plain text, so that it appears as written.
+ * Unless it is a `block` field, so is a single line that starts like a heading,
+ * list, or quote, as it is when typed (see `parseAsInlineText`). The names in an
+ * imported agenda are stored without the escaping that typed ones get.
  *
  * The client keeps the result, to draw the field again and to get its plain
  * text, so nothing that is given it may change it.
  */
-export function parseForDisplay(input: string): ParsedMarkdown {
+export function parseForDisplay(input: string, block = false): ParsedMarkdown {
   return unlessTooCostly(
-    () => parsed(input),
+    // The source stays as it was given, in case it has to be shown as written.
+    () => ({ source: input, tree: block ? parse(input) : parseAsInlineText(input).tree }),
     () => ({ source: input, tree: literalTree(input) }),
   );
 }
@@ -1386,7 +1397,7 @@ export function inlineToHast({ source, tree }: ParsedMarkdown): HastRoot {
   return displayTree(source, () => inlineDocument(flattenToInline(tree.children)));
 }
 
-/** `inlineToHast` for a block field, with what `validateBlockMarkdown` accepts. */
+/** `inlineToHast` for a field parsed as a block one, with what `validateBlockMarkdown` accepts. */
 export function blockToHast({ source, tree }: ParsedMarkdown): HastRoot {
   return displayTree(source, () => ({ type: 'root', children: cleanBlockNodes(tree.children) }));
 }
