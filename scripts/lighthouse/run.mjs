@@ -169,8 +169,17 @@ async function runFlow(browser, flow, meeting, signInTo) {
     await flow.run({
       page,
       meeting,
-      /** Act as `username` from here on. */
-      signIn: async (username) => useSession(await signInTo(origin, username)),
+      /** Act as `username` from here on, who was signed in when they last used this browser, as most visitors were. */
+      signIn: async (username) => {
+        const cookie = await signInTo(origin, username);
+        await useSession(cookie);
+        const me = await (await fetch(`${origin}/api/me`, { headers: { cookie } })).json();
+        // What `AuthContext` keeps, which decides how soon the app loads the page's code.
+        await page.evaluateOnNewDocument((key) => {
+          // Lighthouse also opens an empty page, which has no storage.
+          if (window.origin !== 'null') localStorage.setItem('tcq:auth:id', key);
+        }, userKey(me));
+      },
       /** Act as nobody, whom the server would otherwise sign in as its default mock user. */
       signOut: async () => {
         const res = await fetch(`${origin}/auth/logout`, { redirect: 'manual' });
@@ -330,6 +339,7 @@ function addToJobSummary(markdown) {
 if (!flags['skip-build'] && (await run('npm', ['run', 'build'])) !== 0) process.exit(1);
 
 // Imported only now, as they use `@tcq/shared`, which has to be built.
+const { userKey } = await import('@tcq/shared');
 const { buildMeeting } = await import('./meeting.mjs');
 const { signIn } = await import('../lib/meetingClient.mjs');
 

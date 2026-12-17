@@ -18,6 +18,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useMatch } from 'react-router-dom';
 import type { MeetingPreview } from '@tcq/shared';
+import { noteSigningIn } from '../contexts/AuthContext.js';
 import { Logo } from '../components/Logo.js';
 import { GitHubMark, OrcidMark, DiscordMark, GoogleMark, MicrosoftMark, DevMark } from '../components/BrandLogos.js';
 import { MeetingLiveStatus } from '../components/ConnectionStatus.js';
@@ -179,7 +180,12 @@ function Welcome({ linked, meetingId }: { linked: LinkedMeeting; meetingId: stri
   );
 }
 
-export function LoginPage() {
+interface LoginPageProps {
+  /** Called once the page has all that it shows, so that loading anything else no longer holds it up. */
+  onReady?: () => void;
+}
+
+export function LoginPage({ onReady }: LoginPageProps) {
   // Preserve whatever deep-link the user landed on so the server's auth
   // handler can redirect back here after OAuth completes. For "/" we skip
   // the query param — it's the default redirect target.
@@ -209,6 +215,11 @@ export function LoginPage() {
     };
   }, []);
 
+  const ready = providers !== null && linked.status !== 'pending';
+  useEffect(() => {
+    if (ready) onReady?.();
+  }, [ready, onReady]);
+
   return (
     <PageFrame className="text-strong">
       <header className="flex h-top-bar shrink-0 items-center border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 sm:px-6">
@@ -235,6 +246,7 @@ export function LoginPage() {
               <div key={provider.id} className="flex flex-col items-stretch gap-1.5">
                 <a
                   href={`/auth/${provider.id}${returnToQuery}`}
+                  onClick={noteSigningIn}
                   className={`inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-control font-medium
                                  transition-colors ${brand.className}`}
                 >
