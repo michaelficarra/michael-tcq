@@ -1320,6 +1320,21 @@ emoji-picker.light {
 }
 
 /*
+ * Text that says something is loading, when it is most often there within a
+ * frame or two. Hidden at first, so that it doesn't flash past, it shows only
+ * if the wait is long enough to need explaining.
+ */
+.tcq-show-late {
+  animation: tcq-show-late 0.2s step-end;
+}
+
+@keyframes tcq-show-late {
+  from {
+    visibility: hidden;
+  }
+}
+
+/*
  * The app's dialogs, each a native modal <dialog> (opened with showModal()).
  * The box's cosmetic styling rides on Tailwind utility classes on the
  * element; this block adds what those utilities can't express: the

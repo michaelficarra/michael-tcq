@@ -1042,6 +1042,32 @@ describe('LogPanel contents list in a window without room for it beside the minu
   });
 });
 
+describe('LogPanel as it opens', () => {
+  /** What the panel says as it draws `log`, in order, each time that it draws something else. */
+  async function shownWhileDrawing(log: LogFixture[]) {
+    const shown: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const { addedNodes } of records) for (const node of addedNodes) shown.push(node.textContent ?? '');
+    });
+    const { rerender } = render(null, { wrapper: TabScroller });
+    observer.observe(document.body, { childList: true, subtree: true });
+    await act(async () => rerender(logPanel(makeMeeting(), log)));
+    observer.disconnect();
+    return shown;
+  }
+
+  it('says that it is loading before it draws a log, which can take a while', async () => {
+    const shown = await shownWhileDrawing([started(at(0), 'Temporal')]);
+    expect(shown[0]).toBe('Loading…');
+    expect(shown.at(-1)).toContain('Temporal');
+  });
+
+  it('says at once that there is nothing in an empty log', async () => {
+    const shown = await shownWhileDrawing([]);
+    expect(shown).toEqual(['The Log is empty. It fills in as the meeting goes on.']);
+  });
+});
+
 describe('LogPanel opened at a section', () => {
   const meeting = makeMeeting({ agenda: [agendaItem('item-a', 'Proposal A'), agendaItem('item-b', 'Proposal B')] });
   const log = [
