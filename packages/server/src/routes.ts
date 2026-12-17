@@ -422,9 +422,12 @@ export function createMeetingRoutes(
     // The response is the same for every authenticated participant, but
     // access is auth-gated by the session middleware — `private` keeps
     // it out of shared caches (CDNs, corporate proxies) so the data
-    // never reaches a party who hasn't been through auth. `must-revalidate`
-    // forces the browser to round-trip the ETag on every use.
-    res.set('Cache-Control', 'private, must-revalidate');
+    // never reaches a party who hasn't been through auth. `no-cache` lets
+    // the browser keep its copy, but has it round-trip the ETag before
+    // using it. A browser that skips that when someone presses Back shows
+    // an older log only until the client asks for what comes after it, as
+    // it does on connecting to the meeting.
+    res.set('Cache-Control', 'private, no-cache');
     if (req.header('If-None-Match') === etag) {
       res.status(304).end();
       return;

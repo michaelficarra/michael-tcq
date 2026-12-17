@@ -56,6 +56,13 @@ export function publicRoutes(clientDist: string, meetingManager: MeetingManager)
     }),
   );
 
+  // A file that the build doesn't have, as when a page that was loaded before
+  // a deploy asks for part of the build before it. It isn't a page, so the
+  // catch-all below mustn't answer with one.
+  router.use('/assets', (_req, res) => {
+    res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Not found');
+  });
+
   // Catch-all: serve index.html for client-side routing (e.g. /meeting/:id).
   // Uses a middleware instead of router.get('*') for Express 5 compatibility.
   // The client sends HEAD requests to find out whether a page can be loaded.

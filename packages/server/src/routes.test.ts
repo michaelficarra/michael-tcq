@@ -522,7 +522,7 @@ describe('Meeting REST routes', () => {
       const res = await fetch(`${baseUrl}/api/meetings/${meeting.id}/log`);
       expect(res.status).toBe(200);
       expect(res.headers.get('ETag')).toBe('""');
-      expect(res.headers.get('Cache-Control')).toBe('private, must-revalidate');
+      expect(res.headers.get('Cache-Control')).toBe('private, no-cache');
       const body = await res.json();
       expect(body).toEqual([]);
     });

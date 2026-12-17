@@ -466,6 +466,15 @@ Importing an agenda takes 2 of these requests, as the chair chooses what to add 
 
 All other interaction happens over Socket.IO. The server also serves the Vite-built client assets in production and has a catch-all for client-side routing.
 
+### Caching
+
+Each kind of response has its own `Cache-Control`:
+
+- **Files under `/assets/`** are kept for a year without being checked (`immutable`), as Vite names them after their content. Asking for one that the build doesn't have gets a 404, which isn't kept.
+- **Pages and the remaining files**, such as the icon and the service worker, are kept but checked before each use, so that a deploy takes effect at the next load.
+- **Everything under `/api` and `/auth`** isn't kept at all (`no-store`, from `cachePolicy.ts`), unless its handler says otherwise. `no-cache` isn't enough for these: Firefox uses its copy without checking when someone presses Back, and would show somebody as signed in after their session had ended.
+- **A meeting's log** is the exception to that (`private, no-cache`), as it can be large. It has an `ETag`, so it is only downloaded again if it has grown.
+
 ### Abuse Limits
 
 The server is a single process on a small VM, each meeting is persisted as one Firestore document, and anyone can sign in and create a meeting, which makes them its chair. So chair-only actions are no barrier to abuse, and every input that makes the server do or store more is bounded. Each limit is a multiple of the most a real user plausibly needs: about 2–3× for per-user rate limits, about 5× for input sizes, and at least 10× for per-meeting caps, which back up the per-user limits and should never be what a real meeting reaches. The user-visible limits are listed in the PRD's **Limits** section; this is how they are enforced.
