@@ -1,11 +1,11 @@
 import type { QueueEntryType, PollOption } from './types.js';
-import { QueueEntryTypeSchema } from './types.js';
 
 /**
- * Queue entry types in priority order (highest first). Derived from
- * `QueueEntryTypeSchema.options` so the list can't drift from the schema.
+ * Queue entry types in priority order (highest first). The `QueueEntryType`
+ * type and the schema that messages are checked against are both derived from
+ * this list, so neither can drift from it.
  */
-export const QUEUE_ENTRY_TYPES = QueueEntryTypeSchema.options;
+export const QUEUE_ENTRY_TYPES = ['question', 'reply', 'topic'] as const;
 
 /** Human-readable labels for each queue entry type. */
 export const QUEUE_ENTRY_LABELS: Record<QueueEntryType, string> = {
