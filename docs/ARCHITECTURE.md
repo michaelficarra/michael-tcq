@@ -732,7 +732,7 @@ TCQ runs on a single `e2-micro` VM in Google Compute Engine, with [Container-Opt
 The runtime layout on the VM is two Docker containers managed by systemd:
 
 - **`tcq.service`** — the application itself. The systemd unit runs the image the last deploy pulled from Artifact Registry, with `--network=host`, `--env-file=/var/lib/tcq/env`, and `Restart=always` so a crash is recovered automatically.
-- **`caddy.service`** — [Caddy 2](https://caddyserver.com/) as a reverse proxy in front of TCQ. Caddy obtains a Let's Encrypt certificate for the configured domain on first start and renews it on its own. Same `Restart=always` policy. Listens on `:80` and `:443`; `:80` is used for HTTP-01 validation and to redirect everything to HTTPS.
+- **`caddy.service`** — [Caddy 2](https://caddyserver.com/) as a reverse proxy in front of TCQ. Caddy obtains a Let's Encrypt certificate for the configured domain on first start and renews it on its own. It also compresses what the server sends over HTTP, such as the app's scripts and the API's answers, which the server itself doesn't; Socket.IO compresses its own WebSocket messages (see **Per-message compression**). Same `Restart=always` policy. Listens on `:80` and `:443`; `:80` is used for HTTP-01 validation and to redirect everything to HTTPS.
 
 A static external IP is reserved for the VM so its address stays stable across stop/start cycles (DNS A record points at it). Firewall rules open only `tcp:80` and `tcp:443`; the application's port (`3000`) is bound to `127.0.0.1` inside the VM and never reachable externally.
 
