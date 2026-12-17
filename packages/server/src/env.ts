@@ -15,7 +15,7 @@ import dotenv from 'dotenv';
 const projectRoot = join(import.meta.dirname, '../../..');
 
 /** Which environment the server runs in: development, unless `NODE_ENV` says otherwise. */
-export const environment =
+const environment =
   process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'test' ? process.env.NODE_ENV : 'development';
 
 // `quiet` drops dotenv's startup banner, an unstructured stderr line that would

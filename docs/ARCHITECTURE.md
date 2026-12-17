@@ -90,6 +90,7 @@ tcq/
 │           ├── resolveUser.ts   # Resolves typed names and picked accounts to users
 │           ├── githubDirectory.ts # GitHub username autocomplete directory
 │           ├── rateLimit.ts     # Per-user and per-address rate limiter
+│           ├── socketOrigin.ts  # Which pages may open a socket connection
 │           ├── publicFetch.ts   # Fetches user-supplied URLs from public hosts only
 │           ├── logger.ts        # Structured JSON logging
 │           ├── meetingId.ts     # Word-based ID generation (human-id)
@@ -629,6 +630,8 @@ For local development, sessions use the default in-memory session store (express
 The client's files and the endpoints that anyone may use (`/api/health`, `/api/version`, `/api/auth/providers`, and `/api/meetings/:id/preview`) are served by `publicRoutes.ts`, mounted before the session middleware, so that opening a page doesn't read a session from Firestore for each file.
 
 The Express session middleware is shared with Socket.IO, so WebSocket connections are authenticated using the same session cookie. On connection, the server reads the session to identify the user and determine their role (chair or participant) in the meeting they are joining. Long-polling makes a request for each message, so `onHandshake` (`session.ts`) limits the middleware to the request that opens the connection, rather than read the session from Firestore for every one.
+
+Browsers let a page of any origin open a WebSocket, whatever the CORS configuration, and send the session cookie with it from any page of the same site, which for `SameSite` takes in every other subdomain of the registered domain. So the server refuses a connection whose `Origin` names another host than its `Host` (`socketOrigin.ts`), or such a page could act in meetings as whoever is signed in. Vite's proxy keeps the `Host` that the browser sent, so the same rule holds in development.
 
 ## Authentication: pluggable OAuth providers
 
