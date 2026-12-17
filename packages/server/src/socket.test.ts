@@ -52,6 +52,7 @@ import { googleUser } from './auth/googleUser.js';
 import { emitFullState, getActiveConnectionCount, registerSocketHandlers, MAX_SOCKETS_PER_USER } from './socket.js';
 import { resetKnownUsersForTesting } from './knownUsers.js';
 import { toSessionUser } from './session.js';
+import { captureLog } from './test/captureLog.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
 import { createClientSurrogate } from './test/clientSurrogate.js';
 import { emitInParallel } from './test/concurrency.js';
@@ -8292,6 +8293,83 @@ describe('Socket.IO integration', () => {
 
       observer.surrogate.detach();
       observer.socket.disconnect();
+    });
+  });
+
+  describe('logging what became of an event', () => {
+    let capture: ReturnType<typeof captureLog>;
+    beforeEach(() => void (capture = captureLog()));
+    afterEach(() => capture.restore());
+
+    const participant = githubUser({ id: 2, login: 'participant' });
+    const refusals = () => capture.entries('socket_event_refused');
+
+    it('says which event was refused, whose it was, and why, with or without an ack', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const client = await joinMeeting(meeting.id, participant);
+      await client.emitWithAck('meeting:setTitle', { title: 'Mine' });
+      const refused = waitForEvent<string>(client, 'error');
+      client.emit('queue:setClosed', { closed: true });
+      await refused;
+
+      const common = { severity: 'INFO', meetingId: meeting.id, user: { accountId: '2', handle: 'participant' } };
+      expect(refusals()).toMatchObject([
+        { ...common, event: 'meeting:setTitle', reason: 'Only chairs can rename the meeting.' },
+        { ...common, event: 'queue:setClosed', reason: 'Only chairs can open or close the queue.' },
+      ]);
+      // Each follows the entry for its event, and names the same connection.
+      expect(refusals().map((e) => e.socketId)).toEqual(capture.entries('socket_event').map((e) => e.socketId));
+    });
+
+    it('still names the event once the handler has waited for something', async () => {
+      vi.stubEnv('GITHUB_CLIENT_ID', 'test-client-id');
+      vi.stubEnv('GITHUB_CLIENT_SECRET', 'test-client-secret');
+      let finishLookup!: (user: User) => void;
+      const lookedUp = vi
+        .spyOn(githubProvider, 'resolveByHandle')
+        .mockReturnValue(new Promise((resolve) => (finishLookup = resolve)));
+      onTestFinished(() => {
+        lookedUp.mockRestore();
+        vi.unstubAllEnvs();
+        resetKnownUsersForTesting();
+      });
+      const meeting = ctx.meetingManager.create([TEST_USER, participant]);
+      const client = await joinMeeting(meeting.id);
+      const refused = waitForEvent<string>(client, 'error');
+      client.emit('meeting:addChair', { user: { handle: 'looked-up-slowly' } });
+      await vi.waitFor(() => expect(lookedUp).toHaveBeenCalled());
+
+      // Another event comes and goes, and the sender stops being a chair, meanwhile.
+      await client.emitWithAck('meeting:setTitle', { title: 'Renamed' });
+      ctx.meetingManager.removeChair(meeting.id, userKey(TEST_USER));
+      finishLookup(githubUser({ id: 501, login: 'looked-up-slowly' }));
+      await refused;
+      expect(refusals()).toMatchObject([
+        { event: 'meeting:addChair', reason: 'Only chairs or admins can change the chairs.' },
+      ]);
+    });
+
+    it('notes an advance that another chair’s beat, which its sender is given no reason for', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      const client = await joinMeeting(meeting.id);
+      const answer = await client.emitWithAck('queue:next', { currentSpeakerEntryId: 'out-of-date' });
+      expect(answer).toEqual({ ok: false });
+      expect(refusals()).toMatchObject([{ event: 'queue:next', reason: expect.stringMatching(/out of date/) }]);
+    });
+
+    it('warns of a meeting that is over its size budget, and can’t be added to', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const client = await joinMeeting(meeting.id);
+      ctx.meetingManager.setEpilogue(meeting.id, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+      await client.emitWithAck('agenda:add', { name: 'One more', presenters: [] });
+      expect(refusals()).toMatchObject([
+        {
+          severity: 'WARNING',
+          event: 'agenda:add',
+          meetingId: meeting.id,
+          reason: expect.stringMatching(/size limit/),
+        },
+      ]);
     });
   });
 

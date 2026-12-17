@@ -15,6 +15,7 @@ import {
   AgendaSetSavedQueuePayloadSchema,
   ChairRemovePayloadSchema,
   ConclusionEditPayloadSchema,
+  ClientErrorBodySchema,
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
   MeetingSetTitlePayloadSchema,
@@ -50,6 +51,8 @@ import {
   MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_AGENDA_MINUTES,
   MAX_CHAIRS,
+  MAX_CLIENT_ERROR_MESSAGE_LENGTH,
+  MAX_CLIENT_ERROR_STACK_LENGTH,
   MAX_CONCLUSION_LENGTH,
   MAX_ID_LENGTH,
   MAX_IMPORT_URL_LENGTH,
@@ -320,6 +323,22 @@ describe('text length limits', () => {
     );
     const ref = (value: string) => `oidc:${value.slice('oidc:'.length)}`;
     expectStringLimit(PremiumUserBodySchema, (value) => ({ username: ref(value) }), MAX_USER_REF_LENGTH);
+  });
+
+  it('caps each part of a report of an error in the app', () => {
+    const report = { kind: 'render', message: 'TypeError', path: '/' };
+    // Not `expectStringLimit`, as nobody is shown why a report is refused.
+    const accepts = (field: string, length: number) =>
+      ClientErrorBodySchema.safeParse({ ...report, [field]: 'x'.repeat(length) }).success;
+    for (const [field, max] of Object.entries({
+      message: MAX_CLIENT_ERROR_MESSAGE_LENGTH,
+      path: MAX_CLIENT_ERROR_MESSAGE_LENGTH,
+      stack: MAX_CLIENT_ERROR_STACK_LENGTH,
+      componentStack: MAX_CLIENT_ERROR_STACK_LENGTH,
+    })) {
+      expect(accepts(field, max), field).toBe(true);
+      expect(accepts(field, max + 1), field).toBe(false);
+    }
   });
 
   it('caps the import URL', () => {

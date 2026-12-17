@@ -20,11 +20,12 @@ import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import type { RequestHandler } from 'express';
 import { sessionCookie, toSessionUser } from './session.js';
-import { warning, error as logError, serialiseError } from './logger.js';
+import { info, warning, error as logError, serialiseError } from './logger.js';
 import { enabledProviders, getProvider } from './auth/registry.js';
 import { isMockAuthEnabled } from './mockAuth.js';
 import { recordUser } from './knownUsers.js';
 import { RateLimiter, RATE_LIMITS, allowRequest } from './rateLimit.js';
+import { attributionFields } from './socketLogger.js';
 
 /** The longest `returnTo` path honoured; longer ones fall back to "/". */
 const MAX_RETURN_TO_LENGTH = 300;
@@ -199,6 +200,8 @@ export function createAuthRoutes(): Router {
       return;
     }
 
+    // The access log can't say who it was, as the session is gone by then.
+    info('user_signed_out', attributionFields(req.session.user));
     req.session.destroy((err) => {
       if (err) logError('session_destroy_failed', { error: serialiseError(err) });
       // This logs the browser out even if the session couldn't be deleted.
@@ -254,7 +257,12 @@ export function createAuthRoutes(): Router {
     // must be durably written before the provider bounces the user back.
     const state = randomBytes(16).toString('hex');
     req.session.oauthState = state;
-    req.session.save(() => {
+    req.session.save((err) => {
+      if (err) {
+        logError('session_save_failed', { error: serialiseError(err), provider: provider.id });
+        res.status(500).send('Couldn’t sign you in. Go back, and try again.');
+        return;
+      }
       res.redirect(provider.authorizationUrl({ state, redirectUri: callbackUrl(provider.id) }));
     });
   });

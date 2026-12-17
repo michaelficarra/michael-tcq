@@ -102,6 +102,32 @@ describe('serialiseError', () => {
     expect(typeof out.stack).toBe('string');
   });
 
+  it('keeps what a failed request failed on, which its own message leaves out', async () => {
+    // A port that nothing listens on.
+    const failed = await fetch('http://127.0.0.1:59999/').catch((err: unknown) => err);
+    const out = serialiseError(failed);
+    expect(out.message).toBe('fetch failed');
+    expect(out.cause).toMatchObject({ code: 'ECONNREFUSED', message: expect.stringContaining('127.0.0.1:59999') });
+  });
+
+  it('keeps the code of an error that has one, whether a string or a number', () => {
+    expect(serialiseError(Object.assign(new Error('gone'), { code: 'ENOENT' })).code).toBe('ENOENT');
+    // As Firestore's errors have.
+    expect(serialiseError(Object.assign(new Error('14 UNAVAILABLE'), { code: 14 })).code).toBe(14);
+    expect(serialiseError(new Error('plain'))).not.toHaveProperty('code');
+  });
+
+  it('keeps the errors that an AggregateError gathers, such as 1 for each address tried', () => {
+    const out = serialiseError(new AggregateError([new Error('over IPv6'), new Error('over IPv4')], 'all failed'));
+    expect(out.errors?.map((e) => e.message)).toEqual(['over IPv6', 'over IPv4']);
+  });
+
+  it('stops at some depth, as an error can be its own cause', () => {
+    const err = new Error('loop');
+    err.cause = err;
+    expect(() => JSON.stringify(serialiseError(err))).not.toThrow();
+  });
+
   it('handles string throws', () => {
     const out = serialiseError('not an error');
     expect(out.name).toBe('NonErrorString');

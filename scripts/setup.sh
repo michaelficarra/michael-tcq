@@ -644,6 +644,26 @@ EOF
 
 caddyfile() {
   cat <<EOF
+{
+  # Name each entry's message and severity as Cloud Logging does, or it would
+  # have no severity there, and searches for errors would miss Caddy's.
+  log {
+    format filter {
+      # What a sign-in provider sends somebody back with stands for their
+      # account until it is used. The server leaves it out of its own log too.
+      request>uri query {
+        replace code REDACTED
+        replace state REDACTED
+      }
+      wrap json {
+        message_key message
+        level_key severity
+        level_format upper
+      }
+    }
+  }
+}
+
 # Caddy auto-issues and renews a Let's Encrypt cert for this name as
 # long as DNS resolves to this VM and ports 80/443 are reachable.
 ${CUSTOM_DOMAIN} {

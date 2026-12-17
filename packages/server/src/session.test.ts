@@ -7,6 +7,8 @@ import { Server } from 'socket.io';
 import { io as ioClient } from 'socket.io-client';
 import { githubUser } from './auth/githubUser.js';
 import { onHandshake, refreshSessionUser, toSessionUser, type SessionUser } from './session.js';
+import { logRefusedHandshakes } from './socketLogger.js';
+import { captureLog } from './test/captureLog.js';
 
 describe('refreshSessionUser', () => {
   beforeEach(() => {
@@ -70,6 +72,31 @@ describe('refreshSessionUser', () => {
 });
 
 describe('onHandshake', () => {
+  it('logs why a connection couldn’t be opened, as Socket.IO tells nobody', async () => {
+    const capture = captureLog();
+    const httpServer = createServer();
+    const io = new Server(httpServer);
+    logRefusedHandshakes(io);
+    io.engine.use(onHandshake((_req, _res, next) => next(new Error('The session store is down'))));
+    httpServer.listen(0);
+    await once(httpServer, 'listening');
+    try {
+      const { port } = httpServer.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${port}/socket.io/?EIO=4&transport=polling`);
+      expect(res.status).toBe(400);
+      expect(capture.entries()).toEqual([
+        expect.objectContaining({
+          severity: 'ERROR',
+          message: 'socket_handshake_failed',
+          error: expect.objectContaining({ message: 'The session store is down' }),
+        }),
+      ]);
+    } finally {
+      capture.restore();
+      await io.close();
+    }
+  });
+
   it.each(['websocket', 'polling'])('runs once for a connection over %s, however much is sent', async (transport) => {
     const httpServer = createServer();
     const io = new Server(httpServer);

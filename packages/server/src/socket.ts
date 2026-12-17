@@ -73,7 +73,7 @@ import { ensureUser, findCalledEntry, hasUnsentUsers, MEETING_FULL_MESSAGE, take
 import { resolveOneSelection, resolveSelections, resolveUserRef } from './resolveUser.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
 import { info, warning, error as logError, serialiseError, formatLatency } from './logger.js';
-import { denormalisePayload, attributionFields, truncateForLog } from './socketLogger.js';
+import { attributionFields, denormalisePayload, handleEvent, logRefusal, truncateForLog } from './socketLogger.js';
 import { recordStateResync } from './socketCounters.js';
 import { RateLimiter, RATE_LIMITS, formatRetryAfter, type RateLimitResult } from './rateLimit.js';
 import { NOT_UNDERSTOOD_MESSAGE } from './refusals.js';
@@ -165,7 +165,8 @@ function addsContent(event: string, payload: unknown): boolean {
  * sender is sent the meeting instead, which shows them why. Each answers
  * through the message's ack and nothing else, and the client shows a refusal
  * there itself. Without an ack, a refusal is an `error` event instead, which
- * the client shows as a toast, and a message declined goes unanswered.
+ * the client shows as a toast, and a message declined goes unanswered. Both
+ * are logged.
  *
  * The sender's form closes when its message is accepted, so a handler
  * accepts before it broadcasts the change, as messages arrive in the order
@@ -179,10 +180,14 @@ function answerTo(socket: TypedSocket, ack: Ack | undefined) {
   return {
     accept: (details: Omit<AdvanceResponse, 'ok' | 'error'> = {}) => answer?.({ ok: true, ...details }),
     refuse: (message: string) => {
+      logRefusal(message);
       if (answer) answer({ ok: false, error: message });
       else socket.emit('error', message);
     },
-    decline: () => answer?.({ ok: false }),
+    decline: () => {
+      logRefusal('The sender’s copy of the meeting was out of date.');
+      answer?.({ ok: false });
+    },
   };
 }
 
@@ -703,7 +708,10 @@ export function registerSocketHandlers(
     let joinedMeetingId: string | null = null;
 
     /** Refuse a message that takes no ack, so that can't be answered through one (see `answerTo`). */
-    const sendError = (message: string) => socket.emit('error', message);
+    const sendError = (message: string) => {
+      logRefusal(message);
+      socket.emit('error', message);
+    };
 
     // Close the connection of a client that sends one of Socket.IO's own
     // events, as the default parser does. No honest client can, as the client
@@ -716,6 +724,20 @@ export function registerSocketHandlers(
       warning('socket_reserved_event', { socketId: socket.id, event, ...attributionFields(user) });
       socket.disconnect(true);
     });
+
+    // Have whatever refuses an event, in the middleware below or its handler,
+    // log which event that was.
+    socket.use(([event], next) =>
+      handleEvent(
+        {
+          event,
+          socketId: socket.id,
+          ...attributionFields(user),
+          ...(joinedMeetingId ? { meetingId: joinedMeetingId } : {}),
+        },
+        next,
+      ),
+    );
 
     /**
      * Count `event` against this user's allowance in `limiter`, which is kept
@@ -732,7 +754,9 @@ export function registerSocketHandlers(
 
     // Limits middleware: drops an event that's over the user's rate limit,
     // or that would add content to a meeting over its size budget. Runs
-    // before the logger below, so a flood of dropped events isn't logged.
+    // before the logger below, so a flood of dropped events isn't logged: only
+    // the first of a run over the rate limit is, and those over the size
+    // budget, of which the rate limit allows few.
     // A dropped event is refused as its handler would refuse it (see
     // `answerTo`): through its ack, if it has one (every ack is an `Ack`), and
     // otherwise by an `error` event — for the rate limit, only on the first
@@ -756,6 +780,7 @@ export function registerSocketHandlers(
       }
 
       if (joinedMeetingId && addsContent(event, args[0]) && meetingManager.isOverSizeBudget(joinedMeetingId)) {
+        logRefusal(MEETING_FULL_MESSAGE, 'WARNING');
         refuse(MEETING_FULL_MESSAGE, true);
         return;
       }

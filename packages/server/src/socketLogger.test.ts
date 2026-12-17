@@ -1,8 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Server } from 'socket.io';
 import type { MeetingState, AgendaItem, Session, QueueEntry, CurrentTopic, CurrentSpeaker } from '@tcq/shared';
 import { MS_PER_MINUTE, userKey } from '@tcq/shared';
 import { githubUser } from './auth/githubUser.js';
-import { denormalisePayload, attributionFields, truncateForLog } from './socketLogger.js';
+import { googleUser } from './auth/googleUser.js';
+import { denormalisePayload, attributionFields, logRefusedHandshakes, truncateForLog } from './socketLogger.js';
+import { captureLog } from './test/captureLog.js';
 
 function makeMeeting(): MeetingState {
   const alice = githubUser({ id: 1, login: 'alice' });
@@ -144,12 +150,25 @@ describe('denormalisePayload', () => {
     },
   );
 
-  it('replaces an account in meeting:addChair with the user, and keeps a typed name as typed', () => {
+  it('names who an account in meeting:addChair belongs to, and keeps a typed name as typed', () => {
     const meeting = makeMeeting();
     const picked = denormalisePayload('meeting:addChair', { user: { provider: 'github', accountId: '2' } }, meeting);
-    expect(picked).toEqual({ user: githubUser({ id: 2, login: 'bob' }) });
+    expect(picked).toEqual({ user: { provider: 'github', accountId: '2', handle: 'bob' } });
     const typed = denormalisePayload('meeting:addChair', { user: { handle: 'alice' } }, meeting);
     expect(typed).toEqual({ user: { handle: 'alice' } });
+  });
+
+  it.each([
+    ['meeting:addChair', (user: object) => ({ user })],
+    ['agenda:add', (user: object) => ({ name: 'New', presenters: [user] })],
+    ['agenda:edit', (user: object) => ({ id: 'item-1', presenters: [user] })],
+  ])('never copies somebody’s name or email address into %s', (event, payload) => {
+    const meeting = makeMeeting();
+    const carol = googleUser({ sub: '3', name: 'Carol Example', email: 'carol@example.com' });
+    meeting.users[userKey(carol)] = carol;
+    const out = JSON.stringify(denormalisePayload(event, payload({ provider: 'google', accountId: '3' }), meeting));
+    expect(out).toContain('"accountId":"3"');
+    expect(out).not.toMatch(/carol/i);
   });
 
   it('replaces queue:add currentTopicSpeakerId with the current topic', () => {
@@ -259,5 +278,45 @@ describe('attributionFields', () => {
       isAdmin: true,
     });
     expect(fields).toEqual({ user: { provider: 'github', accountId: 'octocat', handle: 'Octocat', isAdmin: true } });
+  });
+});
+
+describe('logRefusedHandshakes', () => {
+  let io: Server;
+  let url: string;
+  let capture: ReturnType<typeof captureLog>;
+
+  beforeEach(async () => {
+    capture = captureLog();
+    const httpServer = createServer();
+    io = new Server(httpServer, { allowRequest: (req, callback) => callback(null, req.headers.origin === undefined) });
+    logRefusedHandshakes(io);
+    httpServer.listen(0);
+    await once(httpServer, 'listening');
+    url = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}/socket.io/?EIO=4&transport=polling`;
+  });
+
+  afterEach(async () => {
+    capture.restore();
+    await io.close();
+  });
+
+  it('says where a page was that may not connect', async () => {
+    expect((await fetch(url, { headers: { Origin: 'https://elsewhere.example.com' } })).status).toBe(403);
+    expect(capture.entries()).toEqual([
+      expect.objectContaining({
+        severity: 'WARNING',
+        message: 'socket_handshake_refused',
+        reason: 'Forbidden',
+        origin: 'https://elsewhere.example.com',
+      }),
+    ]);
+  });
+
+  it('makes less of a connection from before the server restarted, as every deploy brings some', async () => {
+    expect((await fetch(`${url}&sid=from-before`)).status).toBe(400);
+    expect(capture.entries()).toEqual([
+      expect.objectContaining({ severity: 'INFO', message: 'socket_handshake_refused', reason: 'Session ID unknown' }),
+    ]);
   });
 });

@@ -73,7 +73,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Race condition prevention** — advancing the speaker or agenda is checked against what the chair saw, and debounced, so simultaneous or repeated clicks can't skip anyone.
 - **Admin dashboard** — admins get an **Admin** tab listing active meetings, with server diagnostics, soft-delete and restore, and premium-user management.
 - **Abuse limits** — rate limits and size caps bound what any one user or meeting can make the server do or store.
-- **Structured production logging** — every request, Socket.IO event, and background task is logged as structured JSON for Cloud Logging.
+- **Structured production logging** — requests, Socket.IO events and what became of them, background tasks, and errors in people's browsers are logged as structured JSON for Cloud Logging.
 - **Mock auth mode** — with no OAuth provider configured, development runs with a built-in user switcher; production fails closed instead.
 - **Easy local development** — `npm install && npm run dev` is all it takes: no Docker, databases, or OAuth setup. A seed script fills a meeting with sample data, and an extensive test suite covers the server, the client, and the app end to end (see [`docs/TESTING.md`](docs/TESTING.md)).
 - **Easy production deployment** — an interactive, idempotent setup script provisions everything on Google Cloud, and deploys, rollbacks included, are a button in GitHub Actions.

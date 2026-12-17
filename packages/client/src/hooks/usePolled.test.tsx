@@ -143,6 +143,19 @@ describe('usePolled', () => {
     expect(result.current).toMatchObject({ data: 'newer', status: 'loaded' });
   });
 
+  it('stops asking once told that nobody is signed in, keeping what it has', async () => {
+    respondWith('first');
+    const { result } = renderHook(() => usePolled<string>('/api/things'));
+    await act(async () => {});
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 401 });
+    await advance(POLL_INTERVAL_MS);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+
+    await advance(3 * POLL_INTERVAL_MS);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(result.current).toMatchObject({ data: 'first', status: 'loaded' });
+  });
+
   it('stops asking, and abandons its request, once unmounted', async () => {
     respondWith('first');
     const { unmount } = renderHook(() => usePolled<string>('/api/things'));

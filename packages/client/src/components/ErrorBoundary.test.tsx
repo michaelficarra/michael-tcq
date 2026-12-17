@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import * as reportError from '../lib/reportError.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
 
 function Explosive({ fails }: { fails: boolean }) {
@@ -23,6 +24,20 @@ describe('ErrorBoundary', () => {
     );
     expect(screen.getByText('Fallback')).toBeInTheDocument();
     expect(screen.getByText('Beside it')).toBeInTheDocument();
+  });
+
+  it('reports what failed, and where among the components', () => {
+    const report = vi.spyOn(reportError, 'reportClientError').mockImplementation(() => {});
+    render(
+      <ErrorBoundary fallback={<p>Fallback</p>}>
+        <Explosive fails />
+      </ErrorBoundary>,
+    );
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      'render',
+      expect.objectContaining({ message: 'Failed to render' }),
+      expect.stringContaining('Explosive'),
+    );
   });
 
   it('tries again only when its reset key changes', () => {

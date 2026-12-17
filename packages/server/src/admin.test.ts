@@ -8,6 +8,7 @@ import { createMeetingRoutes } from './routes.js';
 import { toSessionUser } from './session.js';
 import { error as logError, critical as logCritical } from './logger.js';
 import { resetErrorBuffer } from './errorBuffer.js';
+import { captureLog } from './test/captureLog.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
 import { AppSettingsManager } from './appSettingsManager.js';
 import { InMemoryAppSettingsStore } from './test/inMemoryAppSettingsStore.js';
@@ -452,6 +453,28 @@ describe('Admin endpoints', () => {
         // Manager reflects the same state — confirms it went through
         // the manager, not just bounced off the HTTP layer.
         expect(appSettings.getPremiumUsernames()).toEqual(['newpremium']);
+      });
+
+      it('logs who was added and removed, and by whom, but only once each', async () => {
+        const capture = captureLog();
+        const add = () =>
+          fetch(`${baseUrl}/api/admin/premium-users`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: 'NewPremium' }),
+          });
+        const remove = () => fetch(`${baseUrl}/api/admin/premium-users/newpremium`, { method: 'DELETE' });
+        for (const request of [add, add, remove, remove]) expect((await request()).status).toBe(200);
+        capture.restore();
+        for (const message of ['premium_user_added', 'premium_user_removed']) {
+          expect(capture.entries(message)).toEqual([
+            expect.objectContaining({
+              severity: 'NOTICE',
+              premiumUser: 'newpremium',
+              user: expect.objectContaining({ isAdmin: true }),
+            }),
+          ]);
+        }
       });
 
       it('is idempotent — re-adding an existing username succeeds without duplication', async () => {

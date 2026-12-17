@@ -33,9 +33,9 @@ export interface Polled<T> {
 
 /**
  * Ask for the JSON at `url` once mounted, and again at each tick of the
- * shared polling clock, until unmounted. An answer older than what is
- * already shown is ignored, as is a request that fails once one has
- * succeeded.
+ * shared polling clock, until unmounted or nobody is signed in. An answer
+ * older than what is already shown is ignored, as is a request that fails once
+ * one has succeeded.
  */
 export function usePolled<T>(url: string): Polled<T> {
   const [data, setData] = useState<T | undefined>(undefined);
@@ -54,6 +54,9 @@ export function usePolled<T>(url: string): Polled<T> {
       let answer: T;
       try {
         const res = await fetch(url, { signal: unmounted.signal });
+        // Nobody is signed in any more. Every answer would be the same until
+        // somebody is, when the app shows the page afresh (see AuthContext).
+        if (res.status === 401) stop();
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         answer = await res.json();
       } catch {
@@ -66,8 +69,8 @@ export function usePolled<T>(url: string): Polled<T> {
       setStatus('loaded');
     }
 
-    ask();
     const stop = onPollTick(ask);
+    ask();
     return () => {
       stop();
       unmounted.abort();

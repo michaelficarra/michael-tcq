@@ -12,14 +12,14 @@
  * out of the admin error buffer. Anything else is a server fault, answered
  * with 500 and logged as an error.
  *
- * The httpLogger's `finish` listener still emits the normal access-log
+ * The httpLogger's `close` listener still emits the normal access-log
  * entry for the response. This handler's entry is in addition and
  * carries the serialised stack trace.
  */
 
 import type { ErrorRequestHandler } from 'express';
 import { error as logError, warning, serialiseError } from './logger.js';
-import { buildHttpRequestField, buildUserFields } from './httpLogger.js';
+import { buildHttpRequestFields, buildUserFields } from './httpLogger.js';
 import { NOT_UNDERSTOOD_MESSAGE } from './refusals.js';
 
 /** The client-error status an error carries, if it carries one. */
@@ -32,7 +32,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   const status = clientErrorStatus(err) ?? 500;
   const log = status === 500 ? logError : warning;
   log('http_request_error', {
-    httpRequest: buildHttpRequestField(req, status, 0n, undefined),
+    ...buildHttpRequestFields(req, status, 0n, undefined),
     ...buildUserFields(req),
     error: serialiseError(err),
   });
