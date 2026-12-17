@@ -1,6 +1,7 @@
 /**
  * What every spec imports in place of `@playwright/test`: the same, but for
- * browsers that can reach nothing outside this machine.
+ * browsers that can reach nothing outside this machine, and that have opened a
+ * page before the first test.
  */
 
 import { test as base, type BrowserContext } from '@playwright/test';
@@ -18,7 +19,25 @@ export async function blockOtherSites(context: BrowserContext): Promise<void> {
   await context.route(/^https:/, (route) => route.abort());
 }
 
-export const test = base.extend({
+/**
+ * How long a browser may take to open its first page. WebKit has taken 28
+ * seconds on a fresh GitHub runner, where nothing had used it yet.
+ */
+const FIRST_PAGE_TIMEOUT_MS = 120_000;
+
+export const test = base.extend<object, object>({
+  // Playwright gives a browser as long as it needs to launch, but the time that
+  // it takes to open a page comes out of the test's own. Opening one here, in a
+  // fixture with a timeout to itself, keeps the first test from paying for
+  // whatever the browser does only once.
+  browser: [
+    async ({ browser }, use) => {
+      const page = await browser.newPage();
+      await page.close();
+      await use(browser);
+    },
+    { scope: 'worker', timeout: FIRST_PAGE_TIMEOUT_MS },
+  ],
   context: async ({ context }, use) => {
     await blockOtherSites(context);
     await use(context);
