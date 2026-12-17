@@ -134,6 +134,12 @@ describe('the server in production', () => {
     },
   );
 
+  it('keeps what the API answers out of caches, and does not say what it runs on', async () => {
+    const res = await fetch(`${server.url}/api/health`);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-powered-by')).toBeNull();
+  });
+
   // The client is bundled with its own.
   it('does not serve the copy of the Socket.IO client that comes with the library', async () => {
     expect((await fetch(`${server.url}/socket.io/socket.io.js`)).status).toBe(400);
