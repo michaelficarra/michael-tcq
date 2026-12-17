@@ -551,6 +551,27 @@ function classifyHtmlToken(value: string): HtmlTokenClassification {
   return { kind: 'open', tag };
 }
 
+// Matches each start, end, or self-closing tag in a fragment.
+const HTML_TAGS_REGEX = /<[^<>]+>/g;
+
+/**
+ * Update `openElements`, the names of the elements that are open before `html`,
+ * outermost first, to those that are open after it. In a block context, `html`
+ * can have several tags, and leave any of their elements open for a later
+ * fragment to close: markdown takes `<details>\n<summary>more</summary>` as 1
+ * fragment, and the `</details>` after a blank line as another.
+ */
+function trackOpenElements(html: string, openElements: string[]): void {
+  for (const [value] of html.matchAll(HTML_TAGS_REGEX)) {
+    const token = classifyHtmlToken(value);
+    if (token.kind === 'open') openElements.push(token.tag);
+    if (token.kind === 'close') {
+      const index = openElements.lastIndexOf(token.tag);
+      if (index !== -1) openElements.length = index;
+    }
+  }
+}
+
 // -- Public: validation --------------------------------------------------
 
 export type ValidationResult = { ok: true } | { ok: false; reason: string };
@@ -898,7 +919,16 @@ function sanitise(input: string, block: boolean): ParsedMarkdown {
   // re-serialising it would backslash-escape markdown-significant
   // characters throughout and renormalise emphasis delimiters, which its
   // edit form and copied text would then show.
-  if (block) return reserialised();
+  if (block) {
+    // The parser never puts text straight into a document, so any there is HTML
+    // that was a block of its own, now escaped. It needs a paragraph, or the
+    // stringifier takes the whole document for a run of text, and writes every
+    // block in it on the same line.
+    tree.children = tree.children.map((node) =>
+      node.type === 'text' ? { type: 'paragraph', children: [node] } : node,
+    );
+    return reserialised();
+  }
   // With nothing to escape, `escapeNodes` leaves the tree as it was.
   if (escaped.length === 0) return document;
   return spliceLiterals(source, escaped) ?? reserialised();
@@ -1142,10 +1172,7 @@ function escapeNodes(
         out.push({ type: 'text', value: node.value });
         continue;
       }
-      // Only opens go on the stack; voids and other passing fragments
-      // (e.g. block HTML containing a complete element) don't need
-      // pairing.
-      if (token.kind === 'open') openStack.push(token.tag);
+      trackOpenElements(node.value, openStack);
       out.push(node);
       continue;
     }
