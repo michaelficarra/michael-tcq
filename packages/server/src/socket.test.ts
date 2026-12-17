@@ -4576,13 +4576,29 @@ describe('Socket.IO integration', () => {
       expect(state.pollRequests).toHaveLength(1);
     });
 
-    it('rejects an unknown request id', async () => {
+    it('says that a poll is running to a chair who approves a request just after another chair has', async () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
+      const request = ctx.meetingManager.requestPoll(meeting.id, samplePollOptions, requester, undefined, true)!;
+      const client = await joinMeeting(meeting.id);
+
+      client.emit('poll:approveRequest', { id: request.id });
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('poll:approveRequest', { id: request.id });
+      expect(await errorPromise).toMatch(/a poll is running/);
+    });
+
+    it('says that the request changed if its author has just revised it, and leaves it pending', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const request = ctx.meetingManager.requestPoll(meeting.id, samplePollOptions, requester, undefined, true)!;
+      ctx.meetingManager.requestPoll(meeting.id, samplePollOptions, requester, 'Revised', true);
       const client = await joinMeeting(meeting.id);
 
       const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('poll:approveRequest', { id: 'nope' });
-      expect(await errorPromise).toMatch(/withdrawn or dismissed/);
+      client.emit('poll:approveRequest', { id: request.id });
+      expect(await errorPromise).toMatch(/the request just changed/);
+      const state = ctx.meetingManager.get(meeting.id)!;
+      expect(state.poll).toBeUndefined();
+      expect(state.pollRequests).toMatchObject([{ topic: 'Revised' }]);
     });
 
     it('records the requester on the poll-ran log entry when the poll is stopped', async () => {
@@ -4644,6 +4660,18 @@ describe('Socket.IO integration', () => {
       client.emit('poll:dismissRequest', { id: request.id });
       expect(await errorPromise).toMatch(/only chairs/i);
       expect(ctx.meetingManager.get(meeting.id)!.pollRequests).toHaveLength(1);
+    });
+
+    it('says that the request changed if its author has just revised it, and leaves it pending', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const request = ctx.meetingManager.requestPoll(meeting.id, samplePollOptions, requester, undefined, true)!;
+      ctx.meetingManager.requestPoll(meeting.id, samplePollOptions, requester, 'Revised', true);
+      const client = await joinMeeting(meeting.id);
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('poll:dismissRequest', { id: request.id });
+      expect(await errorPromise).toMatch(/the request just changed/);
+      expect(ctx.meetingManager.get(meeting.id)!.pollRequests).toMatchObject([{ topic: 'Revised' }]);
     });
 
     it('keeps the other requests when one of several is removed', async () => {
