@@ -244,9 +244,10 @@ function CardRow({ point, presentedAmong }: CardRowProps) {
             user={raiser}
             markSize={spacing(4)}
             showOrganisation={!onOneLine}
+            cutShort={onOneLine}
             className={`ml-1.5 ${
               onOneLine
-                ? 'sm:max-w-[40%] sm:shrink-0 sm:truncate sm:text-lg/6 sm:font-semibold sm:text-red-950 sm:dark:text-red-50'
+                ? 'sm:max-w-[40%] sm:shrink-0 sm:text-lg/6 sm:font-semibold sm:text-red-950 sm:dark:text-red-50'
                 : ''
             }`}
             organisationClassName="text-body max-sm:hidden"
@@ -380,7 +381,8 @@ function Line({
               user={raiser}
               markSize={16}
               showOrganisation={false}
-              className="max-w-[40%] shrink-0 truncate font-semibold"
+              cutShort
+              className="max-w-[40%] shrink-0 font-semibold"
             />
             {writing ? (
               // Level with the name, which is shorter than the field.

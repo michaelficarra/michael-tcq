@@ -126,7 +126,8 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
             user={author}
             markSize={spacing(5)}
             showOrganisation={false}
-            className="min-w-0 truncate font-semibold text-strong"
+            cutShort
+            className="font-semibold text-strong"
           />
         </div>
 

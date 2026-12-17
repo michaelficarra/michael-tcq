@@ -89,7 +89,8 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
     onClose();
   }
 
-  const title = shown.moves ? `Move “${isolate(plainDisplayText(shown.moves.name))}”` : 'Move';
+  const name = shown.moves && plainDisplayText(shown.moves.name);
+  const title = name === null ? 'Move' : `Move “${isolate(name)}”`;
   const places = shown.moves?.places ?? [];
   const next = shown.moves?.next;
   const note = places.find((place) => place.id === placeId)?.note;
@@ -118,7 +119,17 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
     <Dialog open={moves !== null} onClose={onClose} label={title} size="lg">
       <form onSubmit={handleSubmit}>
         <DialogHeader
-          title={<span className="block truncate">{title}</span>}
+          label={title}
+          // Only the name gives way, so that it is cut short at its own end, whichever side its script puts that on.
+          title={
+            name === null ? (
+              title
+            ) : (
+              <span className="flex whitespace-pre">
+                Move “<bdi className="truncate">{name}</bdi>”
+              </span>
+            )
+          }
           focusTitle={next !== undefined}
           titleRef={focusUnlessOnButton}
         />

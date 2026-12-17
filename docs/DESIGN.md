@@ -39,7 +39,7 @@ A name, a topic, or a title can be in a right-to-left script, such as Arabic, wh
 
 - On the page, it goes in a `<bdi>`, without the quotation marks or the number beside it. `InlineMarkdown`, `BlockMarkdown`, `UserName`, and `UserBadge` see to that themselves. An element that holds nothing else can have `dir="auto"` instead.
 - In a string, such as a `title`, a toast, or an option of a `select`, it goes through `isolate` from `@tcq/shared`. `namesIn` does that for a list of people.
-- What cuts it short is the element that isolates it, as in `<InlineMarkdown className="truncate">`, inside a `flex` one. If the element around it did, right-to-left text would lose its beginning.
+- What cuts it short is the element that isolates it, as in `<InlineMarkdown className="truncate">`, inside a `flex` one. If the element around it did, right-to-left text would lose its beginning. A heading or a control laid out so needs an `aria-label` as well (`label` in `DialogHeader`), as a screen reader would otherwise hear spaces between its pieces.
 - A field for it has `dir="auto"`.
 
 What TCQ reads back, such as a copied queue or an agenda file, is left as it was written.

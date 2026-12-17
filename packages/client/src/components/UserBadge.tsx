@@ -93,6 +93,13 @@ interface UserNameProps {
   organisationClassName?: string;
   /** Whether to follow the name with the organisation, as by default, or leave it out for want of room. */
   showOrganisation?: boolean;
+  /**
+   * Whether to keep to 1 line, however little room `className` leaves, by
+   * cutting the organisation short, and then the name. Each is cut at its own
+   * end, whichever side its script puts that on, as an element around them all
+   * couldn't.
+   */
+  cutShort?: boolean;
 }
 
 /**
@@ -107,55 +114,73 @@ export function UserName({
   className = '',
   organisationClassName = 'text-body',
   showOrganisation = true,
+  cutShort = false,
 }: UserNameProps) {
   if (!user) {
     return <span className={`text-body italic ${className}`}>unknown</span>;
   }
 
-  return (
-    <span className={className}>
-      {/* The display name carries the account identifier AND provider as
-          a title so a hover surfaces who this is and where they came from
-          (e.g. "Alice Anderson" → "@alice · github"). `userDisplayName`
-          falls back to the handle/account id when the name is empty, so
-          the badge never renders an empty label. The title is on an element
-          around the isolated name, whose direction it would otherwise have. */}
-      <span title={userLabel(user)}>
-        <bdi>{userDisplayName(user)}</bdi>
+  // The display name carries the account identifier AND provider as a title so a
+  // hover surfaces who this is and where they came from (e.g. "Alice Anderson" →
+  // "@alice · github"). `userDisplayName` falls back to the handle/account id
+  // when the name is empty, so the badge never renders an empty label. The title
+  // is on an element around the isolated name, whose direction it would
+  // otherwise have.
+  const name = (
+    <span title={userLabel(user)} className={cutShort ? 'flex min-w-0' : undefined}>
+      <bdi className={cutShort ? 'truncate' : undefined}>{userDisplayName(user)}</bdi>
+    </span>
+  );
+
+  // Premium-tier verification mark, shown immediately after the display name
+  // (verified-account convention). Sized to match the avatar so it carries visual
+  // weight in dense lists (queue entries) as well as roomier headers (current
+  // speaker).
+  const mark = user.isPremium && (
+    <img
+      src="/premium.svg"
+      alt="Premium"
+      title="TCQ Premium™"
+      width={typeof markSize === 'number' ? markSize : undefined}
+      height={typeof markSize === 'number' ? markSize : undefined}
+      style={{ width: markSize, height: markSize }}
+      className="premium-badge inline-block align-text-bottom ml-1 shrink-0"
+    />
+  );
+
+  // Organisation gets a fixed max-width and ellipsis so a long company string
+  // doesn't make the badge run off the row. Unless `cutShort`, the username and
+  // display name stay un-truncated — those are the identifying labels and need
+  // to be readable in full. The space before the organisation is the only place
+  // a line may break, so a wrapping name never leaves a "(" behind.
+  const organisation = showOrganisation && user.organisation && (
+    <span
+      className={`whitespace-nowrap ${cutShort ? 'ml-1 flex min-w-0 overflow-hidden' : ''} ${organisationClassName}`}
+      title={user.organisation}
+    >
+      (
+      <span dir="auto" className="inline-block max-w-48 truncate align-bottom">
+        {user.organisation}
       </span>
-      {user.isPremium && (
-        // Premium-tier verification mark, shown immediately after the
-        // display name (verified-account convention). Sized to match
-        // the avatar so it carries visual weight in dense lists (queue
-        // entries) as well as roomier headers (current speaker).
-        <img
-          src="/premium.svg"
-          alt="Premium"
-          title="TCQ Premium™"
-          width={typeof markSize === 'number' ? markSize : undefined}
-          height={typeof markSize === 'number' ? markSize : undefined}
-          style={{ width: markSize, height: markSize }}
-          className="premium-badge inline-block align-text-bottom ml-1 shrink-0"
-        />
-      )}
-      {showOrganisation && user.organisation && (
-        // Organisation gets a fixed max-width and ellipsis so a long
-        // company string doesn't make the badge run off the row. The
-        // username and display name stay un-truncated — those are the
-        // identifying labels and need to be readable in full. The space
-        // before it is the only place a line may break, so a wrapping
-        // name never leaves a "(" behind.
+      )
+    </span>
+  );
+
+  return (
+    <span className={cutShort ? `flex min-w-0 ${className}` : className}>
+      {cutShort ? (
+        // Gives way only once there is no organisation left to.
+        <span className="flex max-w-full shrink-0 items-center">
+          {name}
+          {mark}
+        </span>
+      ) : (
         <>
-          {' '}
-          <span className={`whitespace-nowrap ${organisationClassName}`} title={user.organisation}>
-            (
-            <span dir="auto" className="inline-block max-w-48 truncate align-bottom">
-              {user.organisation}
-            </span>
-            )
-          </span>
+          {name}
+          {mark}
         </>
       )}
+      {organisation && <> {organisation}</>}
     </span>
   );
 }
