@@ -1,18 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
+import { getHttpCounters, resetHttpCounters } from './httpCounters.js';
 import { httpLogger } from './httpLogger.js';
+import { captureLog } from './test/captureLog.js';
 
-function captureStdout() {
-  const lines: string[] = [];
-  const spy = vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
-    if (typeof line === 'string') lines.push(line);
-  });
-  return {
-    restore: () => spy.mockRestore(),
-    entries: () => lines.map((l) => JSON.parse(l)),
-  };
-}
+/** The field from which the VM's logging agent fills in an entry's `httpRequest`. */
+const HTTP = 'logging.googleapis.com/http_request';
 
 async function listen(app: express.Express): Promise<{ baseUrl: string; close: () => void }> {
   return new Promise((resolve) => {
@@ -27,12 +21,12 @@ async function listen(app: express.Express): Promise<{ baseUrl: string; close: (
 }
 
 describe('httpLogger middleware', () => {
-  let capture: ReturnType<typeof captureStdout>;
+  let capture: ReturnType<typeof captureLog>;
   let baseUrl: string;
   let close: () => void;
 
   beforeEach(async () => {
-    capture = captureStdout();
+    capture = captureLog();
     const app = express();
     app.use((req, _res, next) => {
       // Inject a faux session for the authenticated test route — real
@@ -67,6 +61,13 @@ describe('httpLogger middleware', () => {
     app.get('/boom', (_req, res) => {
       res.status(500).send('boom');
     });
+    app.get('/never', () => {});
+    app.get('/half', (_req, res) => {
+      res.write('half');
+    });
+    app.get('/api/my-meetings', (req, res) => {
+      res.status(req.query.signedOut === undefined ? 200 : 401).json([]);
+    });
     ({ baseUrl, close } = await listen(app));
   });
 
@@ -81,15 +82,15 @@ describe('httpLogger middleware', () => {
     // on the next microtask after the body is flushed.
     await new Promise((r) => setImmediate(r));
 
-    const entries = capture.entries().filter((e) => e.message === 'http_request');
+    const entries = capture.entries('http_request');
     expect(entries).toHaveLength(1);
     const entry = entries[0];
     expect(entry.severity).toBe('INFO');
-    expect(entry.httpRequest.requestMethod).toBe('GET');
-    expect(entry.httpRequest.requestUrl).toBe('/ok');
-    expect(entry.httpRequest.status).toBe(200);
-    expect(entry.httpRequest.protocol).toMatch(/^HTTP\//);
-    expect(entry.httpRequest.latency).toMatch(/^\d+\.\d{9}s$/);
+    expect(entry[HTTP].requestMethod).toBe('GET');
+    expect(entry[HTTP].requestUrl).toBe('/ok');
+    expect(entry[HTTP].status).toBe(200);
+    expect(entry[HTTP].protocol).toMatch(/^HTTP\//);
+    expect(entry[HTTP].latency).toMatch(/^\d+\.\d{9}s$/);
     expect(entry.user).toBeUndefined();
   });
 
@@ -97,7 +98,7 @@ describe('httpLogger middleware', () => {
     await fetch(`${baseUrl}/me`);
     await new Promise((r) => setImmediate(r));
 
-    const entry = capture.entries().find((e) => e.message === 'http_request');
+    const entry = capture.entries('http_request')[0];
     expect(entry?.user).toEqual({ provider: 'github', accountId: 'octocat', handle: 'octocat', isAdmin: false });
     // Top-level should NOT have the individual fields — attribution stays grouped.
     expect(entry?.provider).toBeUndefined();
@@ -111,9 +112,9 @@ describe('httpLogger middleware', () => {
     await fetch(`${baseUrl}/boom`);
     await new Promise((r) => setImmediate(r));
 
-    const entries = capture.entries().filter((e) => e.message === 'http_request');
-    const not = entries.find((e) => e.httpRequest.status === 404);
-    const boom = entries.find((e) => e.httpRequest.status === 500);
+    const entries = capture.entries('http_request');
+    const not = entries.find((e) => e[HTTP].status === 404);
+    const boom = entries.find((e) => e[HTTP].status === 500);
     expect(not?.severity).toBe('WARNING');
     expect(boom?.severity).toBe('ERROR');
   });
@@ -122,7 +123,46 @@ describe('httpLogger middleware', () => {
     await fetch(`${baseUrl}/api/health`);
     await new Promise((r) => setImmediate(r));
 
-    const entries = capture.entries().filter((e) => e.message === 'http_request');
+    const entries = capture.entries('http_request');
     expect(entries).toHaveLength(0);
+  });
+
+  it('leaves out the code and state with which somebody signs in, wherever an address has them', async () => {
+    await fetch(`${baseUrl}/ok?code=secret-code&iss=issuer&state=secret-state`, {
+      headers: { Referer: 'https://tcq.example.com/auth/github/callback?state=secret-state&code=secret-code' },
+    });
+    await new Promise((r) => setImmediate(r));
+
+    const [entry] = capture.entries('http_request');
+    expect(JSON.stringify(entry)).not.toContain('secret');
+    expect(entry[HTTP].requestUrl).toBe('/ok?code=REDACTED&iss=issuer&state=REDACTED');
+    expect(entry[HTTP].referer).toBe('https://tcq.example.com/auth/github/callback?state=REDACTED&code=REDACTED');
+  });
+
+  it.each([
+    ['before any answer', '/never', 499],
+    ['part of the way through the answer', '/half', 200],
+  ])('logs a request that the browser gives up on %s, without counting it as answered', async (_when, path, status) => {
+    resetHttpCounters();
+    const leaving = new AbortController();
+    const request = fetch(`${baseUrl}${path}`, { signal: leaving.signal }).then((res) => res.text());
+    setTimeout(() => leaving.abort(), 100);
+    await expect(request).rejects.toThrow();
+
+    const entry = await vi.waitFor(() => {
+      const [first] = capture.entries('http_request');
+      expect(first).toBeDefined();
+      return first;
+    });
+    // Leaving a page is no fault of anybody's.
+    expect(entry).toMatchObject({ severity: 'INFO', aborted: true, [HTTP]: { requestUrl: path, status } });
+    expect(getHttpCounters().total).toBe(0);
+  });
+
+  it('keeps what open pages ask for over and over out of the way, unless it is refused', async () => {
+    await fetch(`${baseUrl}/api/my-meetings`);
+    await fetch(`${baseUrl}/api/my-meetings?signedOut`);
+    await new Promise((r) => setImmediate(r));
+    expect(capture.entries('http_request').map((e) => e.severity)).toEqual(['DEBUG', 'WARNING']);
   });
 });

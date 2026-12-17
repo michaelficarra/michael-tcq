@@ -8,6 +8,7 @@ import type { RequestHandler } from 'express';
 import type { User } from '@tcq/shared';
 import { isAdmin } from './admin.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
+import { error as logError, serialiseError } from './logger.js';
 
 /**
  * The session cookie's name and attributes, as express-session's options take
@@ -113,6 +114,9 @@ export const refreshSessionUser: RequestHandler = (req, _res, next) => {
  * can't use WebSockets makes a further request for each message it sends or
  * receives, and looking up the session for all of them would cost a read from
  * Firestore each time.
+ *
+ * A failure is logged here, as Socket.IO refuses the connection without saying
+ * what went wrong.
  */
 export function onHandshake(middleware: RequestHandler): RequestHandler {
   return (req, res, next) => {
@@ -120,7 +124,12 @@ export function onHandshake(middleware: RequestHandler): RequestHandler {
     // names it in every later request.
     const { _query: query } = req as unknown as { _query: { sid?: string } };
     if (query.sid) next();
-    else middleware(req, res, next);
+    else {
+      middleware(req, res, (err?: unknown) => {
+        if (err) logError('socket_handshake_failed', { error: serialiseError(err) });
+        next(err);
+      });
+    }
   };
 }
 

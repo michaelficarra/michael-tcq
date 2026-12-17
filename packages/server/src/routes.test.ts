@@ -18,6 +18,7 @@ import { MeetingManager, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './
 import { providerById } from './auth/registry.js';
 import { RATE_LIMITS } from './rateLimit.js';
 import { setPublicFetchForTesting, PublicFetchError } from './publicFetch.js';
+import { getErrorCount } from './errorBuffer.js';
 import { githubProvider } from './auth/github.js';
 import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
@@ -25,6 +26,7 @@ import { mockUserFromLogin } from './mockUser.js';
 import { createMeetingRoutes } from './routes.js';
 import { toSessionUser } from './session.js';
 import { setFetchForTesting, resetDirectoryForTesting } from './githubDirectory.js';
+import { captureLog } from './test/captureLog.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
 import { AppSettingsManager } from './appSettingsManager.js';
 import { InMemoryAppSettingsStore } from './test/inMemoryAppSettingsStore.js';
@@ -152,6 +154,23 @@ describe('Meeting REST routes', () => {
       expect(body.chairIds[0]).toBe(userKey(TEST_USER));
       expect(body.agenda).toEqual([]);
       expect(body.queue.orderedIds).toEqual([]);
+    });
+
+    it('logs which meeting was created, and by whom', async () => {
+      const capture = captureLog();
+      const res = await fetch(`${baseUrl}/api/meetings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chairs: [{ handle: 'testuser' }] }),
+      });
+      capture.restore();
+      expect(capture.entries('meeting_created')).toEqual([
+        expect.objectContaining({
+          severity: 'INFO',
+          meetingId: (await res.json()).id,
+          user: expect.objectContaining({ accountId: '1', handle: 'testuser' }),
+        }),
+      ]);
     });
 
     it('returns 400 when chairs is missing', async () => {
@@ -1181,11 +1200,36 @@ describe('Meeting REST routes', () => {
       expect(await res.json()).toEqual({ error });
     });
 
+    it('logs why a document couldn’t be read, and which site it was on, but not its whole address', async () => {
+      fetchResult = async () => {
+        throw new PublicFetchError('network', 'the site couldn’t be reached', { cause: new Error('ECONNREFUSED') });
+      };
+      const meeting = manager.create([TEST_USER]);
+      const capture = captureLog();
+      await importUrl(meeting.id, 'https://person:password@docs.example.com/agenda.md?key=private');
+      capture.restore();
+      const entries = capture.entries('agenda_read_failed');
+      expect(entries).toEqual([
+        expect.objectContaining({
+          severity: 'WARNING',
+          meetingId: meeting.id,
+          host: 'docs.example.com',
+          reason: 'network',
+          error: expect.objectContaining({ cause: expect.objectContaining({ message: 'ECONNREFUSED' }) }),
+          user: expect.objectContaining({ accountId: '1' }),
+        }),
+      ]);
+      expect(JSON.stringify(entries)).not.toMatch(/password|private/);
+    });
+
     it('refuses a document that the parser fails on', async () => {
       fetchResult = async () => '>'.repeat(20_000);
       const meeting = manager.create([TEST_USER]);
 
+      const capture = captureLog();
       const res = await importUrl(meeting.id);
+      capture.restore();
+      expect(capture.entries('agenda_read_failed')).toMatchObject([{ reason: 'unparseable', host: 'example.com' }]);
 
       expect(res.status).toBe(422);
       expect(await res.json()).toEqual({ error: 'Couldn’t read that as an agenda.' });
@@ -1616,6 +1660,51 @@ describe('Meeting REST routes', () => {
       });
       expect(lookUp).not.toHaveBeenCalled();
       lookUp.mockRestore();
+    });
+  });
+
+  describe('POST /api/client-errors', () => {
+    const REPORT = { kind: 'render', message: 'TypeError: nothing there', stack: 'at Page (index.js:1:1)', path: '/' };
+
+    function report(body: object) {
+      return fetch(`${baseUrl}/api/client-errors`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': 'Example Browser' },
+        body: JSON.stringify(body),
+      });
+    }
+
+    it('logs what went wrong in somebody’s browser, without counting it as an error of the server’s', async () => {
+      const capture = captureLog();
+      const errorsBefore = getErrorCount();
+      const res = await report(REPORT);
+      capture.restore();
+      expect(res.status).toBe(204);
+      expect(capture.entries('client_error')).toEqual([
+        expect.objectContaining({
+          severity: 'WARNING',
+          clientError: REPORT,
+          userAgent: 'Example Browser',
+          user: expect.objectContaining({ accountId: '1', handle: 'testuser' }),
+        }),
+      ]);
+      expect(getErrorCount()).toBe(errorsBefore);
+    });
+
+    it('refuses anything else', async () => {
+      const capture = captureLog();
+      expect((await report({ ...REPORT, kind: 'other' })).status).toBe(400);
+      capture.restore();
+      expect(capture.entries('client_error')).toEqual([]);
+    });
+
+    it('limits how many each user can send', async () => {
+      const capture = captureLog();
+      const { limit } = RATE_LIMITS.clientErrors;
+      for (let i = 0; i < limit; i++) expect((await report(REPORT)).status).toBe(204);
+      expect((await report(REPORT)).status).toBe(429);
+      capture.restore();
+      expect(capture.entries('client_error')).toHaveLength(limit);
     });
   });
 

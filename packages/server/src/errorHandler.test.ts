@@ -1,20 +1,11 @@
 import { NOT_UNDERSTOOD_MESSAGE } from './refusals.js';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
 import { errorHandler } from './errorHandler.js';
 import { getErrorCount, resetErrorBuffer } from './errorBuffer.js';
-
-function captureStdout() {
-  const lines: string[] = [];
-  const spy = vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
-    if (typeof line === 'string') lines.push(line);
-  });
-  return {
-    restore: () => spy.mockRestore(),
-    entries: () => lines.map((l) => JSON.parse(l)),
-  };
-}
+import { HTTP_REQUEST_FIELD as HTTP } from './httpLogger.js';
+import { captureLog } from './test/captureLog.js';
 
 async function listen(app: express.Express): Promise<{ baseUrl: string; close: () => void }> {
   return new Promise((resolve) => {
@@ -29,12 +20,12 @@ async function listen(app: express.Express): Promise<{ baseUrl: string; close: (
 }
 
 describe('errorHandler middleware', () => {
-  let capture: ReturnType<typeof captureStdout>;
+  let capture: ReturnType<typeof captureLog>;
   let baseUrl: string;
   let close: () => void;
 
   beforeEach(async () => {
-    capture = captureStdout();
+    capture = captureLog();
     const app = express();
     app.get('/throw', () => {
       throw new Error('synchronous failure');
@@ -60,12 +51,12 @@ describe('errorHandler middleware', () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'Couldn’t do that, as something went wrong on the server. Try again.' });
 
-    const entry = capture.entries().find((e) => e.message === 'http_request_error');
+    const entry = capture.entries('http_request_error')[0];
     expect(entry).toBeDefined();
     expect(entry.severity).toBe('ERROR');
-    expect(entry.httpRequest.status).toBe(500);
-    expect(entry.httpRequest.requestMethod).toBe('GET');
-    expect(entry.httpRequest.requestUrl).toBe('/throw');
+    expect(entry[HTTP].status).toBe(500);
+    expect(entry[HTTP].requestMethod).toBe('GET');
+    expect(entry[HTTP].requestUrl).toBe('/throw');
     expect(entry.error.name).toBe('Error');
     expect(entry.error.message).toBe('synchronous failure');
     expect(typeof entry.error.stack).toBe('string');
@@ -75,7 +66,7 @@ describe('errorHandler middleware', () => {
     const res = await fetch(`${baseUrl}/async-throw`);
     expect(res.status).toBe(500);
 
-    const entry = capture.entries().find((e) => e.message === 'http_request_error');
+    const entry = capture.entries('http_request_error')[0];
     expect(entry.error.message).toBe('async failure');
   });
 
@@ -96,9 +87,9 @@ describe('errorHandler middleware', () => {
     expect(res.status).toBe(status);
     expect(await res.json()).toEqual({ error });
 
-    const entry = capture.entries().find((e) => e.message === 'http_request_error');
+    const entry = capture.entries('http_request_error')[0];
     expect(entry.severity).toBe('WARNING');
-    expect(entry.httpRequest.status).toBe(status);
+    expect(entry[HTTP].status).toBe(status);
     // A client's mistake isn't a server error, so the admin error buffer stays empty.
     expect(getErrorCount()).toBe(0);
   });

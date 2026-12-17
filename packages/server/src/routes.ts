@@ -11,6 +11,7 @@ import type {
 } from '@tcq/shared';
 import {
   canonicalMeetingId,
+  ClientErrorBodySchema,
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
   ReadAgendaBodySchema,
@@ -47,6 +48,8 @@ import type { ParsedAgendaItem } from './parseAgenda.js';
 import { applyImport } from './slotImportedItems.js';
 import { toSessionUser, toClientUser, type SessionUser } from './session.js';
 import { getRecentErrors, getErrorCount } from './errorBuffer.js';
+import { info, notice, warning, serialiseError } from './logger.js';
+import { attributionFields, truncateForLog } from './socketLogger.js';
 import { getHttpCounters } from './httpCounters.js';
 import { getSocketCounters } from './socketCounters.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
@@ -98,6 +101,7 @@ function importFetchErrorMessage(err: PublicFetchError): string {
  * POST /api/meetings/:id/read-agenda — Read the agenda at a markdown URL, to choose from
  * POST /api/meetings/:id/read-agenda-file — Read the agenda in a JSON file, to choose from
  * POST /api/meetings/:id/import-agenda — Add entries chosen from an agenda that was read
+ * POST /api/client-errors — Log an error in the app in the user's browser
  */
 export function createMeetingRoutes(
   meetingManager: MeetingManager,
@@ -112,6 +116,7 @@ export function createMeetingRoutes(
   const agendaReadLimiter = new RateLimiter({ name: 'agenda_read', ...RATE_LIMITS.agendaImport });
   const agendaImportLimiter = new RateLimiter({ name: 'agenda_import', ...RATE_LIMITS.agendaImport });
   const autocompleteLimiter = new RateLimiter({ name: 'autocomplete', ...RATE_LIMITS.autocomplete });
+  const clientErrorLimiter = new RateLimiter({ name: 'client_errors', ...RATE_LIMITS.clientErrors });
 
   /** Spend one of the user's readings of an agenda, or of their imports, answering 429 if none are left. */
   const allowImport = (res: Response, limiter: RateLimiter, user: SessionUser) =>
@@ -333,6 +338,7 @@ export function createMeetingRoutes(
     }
 
     const meeting = meetingManager.create(chairs, parsed.data.title);
+    info('meeting_created', { meetingId: meeting.id, ...attributionFields(user) });
     res.status(201).json(decorateMeetingForClient(meeting, appSettings, user));
   });
 
@@ -483,6 +489,16 @@ export function createMeetingRoutes(
     }
     if (!allowImport(res, agendaReadLimiter, user)) return;
 
+    // Only the host, as the rest of an address can hold a password or a key.
+    const logFailure = (reason: PublicFetchFailure | 'unparseable', err: Error) =>
+      warning('agenda_read_failed', {
+        meetingId,
+        host: parsed.hostname,
+        reason,
+        error: serialiseError(err),
+        ...attributionFields(user),
+      });
+
     // Fetch the markdown, from public addresses only (see publicFetch.ts).
     let markdown: string;
     try {
@@ -492,6 +508,7 @@ export function createMeetingRoutes(
       });
     } catch (err) {
       if (!(err instanceof PublicFetchError)) throw err;
+      logFailure(err.reason, err);
       res.status(IMPORT_FETCH_FAILURE_STATUS[err.reason]).json({ error: importFetchErrorMessage(err) });
       return;
     }
@@ -501,6 +518,7 @@ export function createMeetingRoutes(
       items = await parseAgendaInWorker(markdown);
     } catch (err) {
       if (!(err instanceof AgendaParseError)) throw err;
+      logFailure('unparseable', err);
       res.status(422).json({ error: err.message });
       return;
     }
@@ -579,6 +597,31 @@ export function createMeetingRoutes(
     emitFullState(io, meetingManager, meetingId, appSettings);
 
     res.json({ imported: added.items, sessions: added.sessions });
+  });
+
+  // Log an error in the app in the user's browser, which nobody who could fix
+  // it would otherwise hear of. It is a warning, not an error, as anyone can
+  // send whatever they like, and the admins' list of recent errors is short.
+  router.post('/client-errors', (req, res) => {
+    const user = req.session.user;
+    if (!user) {
+      res.status(401).json({ error: SIGNED_OUT_MESSAGE });
+      return;
+    }
+    const parsed = ClientErrorBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: NOT_UNDERSTOOD_MESSAGE });
+      return;
+    }
+    if (!allowUserRequest(res, clientErrorLimiter, user, (retryIn) => `Too many reports. Try again in ${retryIn}.`)) {
+      return;
+    }
+    warning('client_error', {
+      clientError: parsed.data,
+      userAgent: truncateForLog(req.get('user-agent')),
+      ...attributionFields(user),
+    });
+    res.status(204).end();
   });
 
   // --- Admin endpoints ---
@@ -772,7 +815,10 @@ export function createMeetingRoutes(
     // on an actual change so a repeated click doesn't generate spurious
     // socket traffic.
     const added = await appSettings.addPremiumUsername(parsed.data.username);
-    if (added !== null) broadcastPremiumChange(io, meetingManager, appSettings, added);
+    if (added !== null) {
+      notice('premium_user_added', { premiumUser: added, ...attributionFields(user) });
+      broadcastPremiumChange(io, meetingManager, appSettings, added);
+    }
     const response: PremiumUsersResponse = { users: await resolvePremiumUsers(appSettings.getPremiumUsernames()) };
     res.json({ ok: true, ...response });
   });
@@ -794,7 +840,10 @@ export function createMeetingRoutes(
     // `removePremiumUsername` returns the canonical reference that was
     // removed (or null if it wasn't present); broadcast on an actual change.
     const removed = await appSettings.removePremiumUsername(parsed.data.username);
-    if (removed !== null) broadcastPremiumChange(io, meetingManager, appSettings, removed);
+    if (removed !== null) {
+      notice('premium_user_removed', { premiumUser: removed, ...attributionFields(user) });
+      broadcastPremiumChange(io, meetingManager, appSettings, removed);
+    }
     const response: PremiumUsersResponse = { users: await resolvePremiumUsers(appSettings.getPremiumUsernames()) };
     res.json({ ok: true, ...response });
   });

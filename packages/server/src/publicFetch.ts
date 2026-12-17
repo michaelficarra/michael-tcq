@@ -32,13 +32,17 @@ export type PublicFetchFailure =
   /** Anything else: DNS failure, connection refused, reset, etc. */
   | 'network';
 
-/** A failed `fetchPublicText`, with a generic, user-safe `message`. */
+/**
+ * A failed `fetchPublicText`, with a generic, user-safe `message`. Its `cause`,
+ * if any, is for the server's log alone.
+ */
 export class PublicFetchError extends Error {
   constructor(
     readonly reason: PublicFetchFailure,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'PublicFetchError';
   }
 }
@@ -219,7 +223,7 @@ async function readBody(response: http.IncomingMessage, maxBytes: number): Promi
 function toPublicFetchError(err: unknown, signal: AbortSignal): PublicFetchError {
   if (err instanceof PublicFetchError) return err;
   if (signal.aborted) return new PublicFetchError('timeout', 'the site took too long to answer');
-  return new PublicFetchError('network', 'the site couldn’t be reached');
+  return new PublicFetchError('network', 'the site couldn’t be reached', { cause: err });
 }
 
 /** Build a fetcher that enforces `policy`. Exported for tests. */

@@ -13,9 +13,15 @@
  * `attributionFields` produces the nested `user` sub-struct used by
  * every log entry that names an acting user, so attribution stays
  * grouped rather than sprinkled across the top level.
+ *
+ * `handleEvent` and `logRefusal` record which events were refused, and
+ * `logRefusedHandshakes` which connections were.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Server } from 'socket.io';
 import type { MeetingState, UserKey } from '@tcq/shared';
+import { info, log, warning } from './logger.js';
 import type { SessionUser } from './session.js';
 import { findCalledEntry, findQueueEntry } from './meetings.js';
 
@@ -26,14 +32,17 @@ function lookupAgendaEntry(meeting: MeetingState, id: unknown): unknown {
 }
 
 /**
- * Resolve a `UserSelection` (chair/presenter wire ref) that names an account
- * to its stored User, if the meeting has it. A typed name is logged as it was
- * typed: which account it refers to is for the event's handler to work out.
+ * Add the handle to a `UserSelection` (chair/presenter wire ref) that names an
+ * account, if the meeting has its user. The rest of their record, such as
+ * their email address, isn't needed to tell who they are, so it stays out of
+ * the log. A typed name is logged as it was typed: which account it refers to
+ * is for the event's handler to work out.
  */
 function lookupSelection(meeting: MeetingState, sel: unknown): unknown {
   if (sel && typeof sel === 'object' && 'provider' in sel && 'accountId' in sel) {
     const key = `${(sel as { provider: string }).provider}:${(sel as { accountId: string }).accountId}` as UserKey;
-    return meeting.users[key] ?? sel;
+    const user = meeting.users[key];
+    return user ? { provider: user.provider, accountId: user.accountId, handle: user.handle } : sel;
   }
   return sel;
 }
@@ -197,4 +206,54 @@ export function attributionFields(user: SessionUser): {
       isAdmin: user.isAdmin,
     },
   };
+}
+
+/** Which event is being handled, in the fields that every entry about it has. */
+interface EventFields {
+  event: string;
+  socketId: string;
+  user: ReturnType<typeof attributionFields>['user'];
+  meetingId?: string;
+}
+
+/** The event being handled, for as long as its handler runs, however long that waits for anything. */
+const currentEvent = new AsyncLocalStorage<EventFields>();
+
+/** Call `next`, which goes on to handle an event, so that `logRefusal` can name the event. */
+export function handleEvent(fields: EventFields, next: () => void): void {
+  currentEvent.run(fields, next);
+}
+
+/**
+ * Log that the event being handled was refused, and why. Its `socket_event`
+ * entry is written before its handler runs, so can't say. Most refusals are of
+ * honest mistakes, such as acting on what another chair has just deleted.
+ */
+export function logRefusal(reason: string, severity: 'INFO' | 'WARNING' = 'INFO'): void {
+  log(severity, 'socket_event_refused', { ...currentEvent.getStore(), reason });
+}
+
+/** What Socket.IO says of a connection that it wouldn't open. */
+interface ConnectionError {
+  req?: { headers: Record<string, string | string[] | undefined> };
+  message: string;
+  context?: { name?: string };
+}
+
+/**
+ * Log the connections that Socket.IO refuses to open, such as those from pages
+ * of other sites. It answers them itself, so they never reach the access log.
+ */
+export function logRefusedHandshakes(io: Server): void {
+  io.engine.on('connection_error', ({ req, message, context }: ConnectionError) => {
+    // `onHandshake` has already logged what went wrong, which isn't passed on to here.
+    if (context?.name === 'MIDDLEWARE_FAILURE') return;
+    // A page that was connected before the server restarted, and will connect again.
+    const write = message === 'Session ID unknown' ? info : warning;
+    write('socket_handshake_refused', {
+      reason: message,
+      origin: truncateForLog(req?.headers.origin),
+      userAgent: truncateForLog(req?.headers['user-agent']),
+    });
+  });
 }

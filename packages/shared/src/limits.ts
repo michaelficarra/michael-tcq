@@ -153,6 +153,18 @@ export const MAX_SUPPORTERS = 1_000;
  */
 export const MAX_ID_LENGTH = 100;
 
+/**
+ * The message of an error in the app, and the path of the page it was on, each,
+ * as the client reports them for the server's log.
+ */
+export const MAX_CLIENT_ERROR_MESSAGE_LENGTH = 1_000;
+
+/**
+ * Each of the stacks in such a report: the error's, and React's of the
+ * components around it. The frames that matter come first.
+ */
+export const MAX_CLIENT_ERROR_STACK_LENGTH = 4_000;
+
 /** The largest Socket.IO message the server accepts, in bytes, as it arrives. */
 export const MAX_SOCKET_MESSAGE_BYTES = 64 * 1024;
 

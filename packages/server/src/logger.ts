@@ -75,15 +75,44 @@ export const warning = (message: string, fields?: LogFields): void => log('WARNI
 export const error = (message: string, fields?: LogFields): void => log('ERROR', message, fields);
 export const critical = (message: string, fields?: LogFields): void => log('CRITICAL', message, fields);
 
+/** An error in the shape it is logged in. */
+export interface SerialisedError {
+  name: string;
+  message: string;
+  stack?: string;
+  /** What kind of failure it was, as Node (`ECONNREFUSED`) and gRPC (14) give it. */
+  code?: string | number;
+  /** The error that led to this one. */
+  cause?: SerialisedError;
+  /** The errors that an `AggregateError` gathers, such as 1 for each address that a connection tried. */
+  errors?: SerialisedError[];
+}
+
+/** How far `serialiseError` follows an error's causes, as an error can be its own. */
+const MAX_ERROR_DEPTH = 3;
+
+/** The most errors that `serialiseError` keeps of those an `AggregateError` gathers. */
+const MAX_GATHERED_ERRORS = 5;
+
 /**
  * Serialise any thrown value into a JSON-safe shape. Accepts Error instances
- * (preserving stack traces) and arbitrary non-Error throws — promise
- * rejections are especially likely to carry strings, plain objects, or
- * undefined, so we handle those without throwing from the logger.
+ * (preserving stack traces, and causes, without which a failed `fetch` says
+ * only "fetch failed") and arbitrary non-Error throws — promise rejections
+ * are especially likely to carry strings, plain objects, or undefined, so we
+ * handle those without throwing from the logger.
  */
-export function serialiseError(err: unknown): { name: string; message: string; stack?: string } {
+export function serialiseError(err: unknown, depth = 0): SerialisedError {
   if (err instanceof Error) {
-    return { name: err.name, message: err.message, stack: err.stack };
+    const out: SerialisedError = { name: err.name, message: err.message, stack: err.stack };
+    const { code } = err as { code?: unknown };
+    if (typeof code === 'string' || typeof code === 'number') out.code = code;
+    if (depth < MAX_ERROR_DEPTH) {
+      if (err.cause !== undefined) out.cause = serialiseError(err.cause, depth + 1);
+      if (err instanceof AggregateError) {
+        out.errors = err.errors.slice(0, MAX_GATHERED_ERRORS).map((e) => serialiseError(e, depth + 1));
+      }
+    }
+    return out;
   }
   if (typeof err === 'string') {
     return { name: 'NonErrorString', message: err };

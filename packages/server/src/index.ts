@@ -26,6 +26,7 @@ import { mockAuth, isMockAuthEnabled } from './mockAuth.js';
 import { onHandshake, refreshSessionUser, sessionCookie } from './session.js';
 import { securityHeaders } from './securityHeaders.js';
 import { registerSocketHandlers } from './socket.js';
+import { logRefusedHandshakes } from './socketLogger.js';
 import { isFromAnotherOrigin } from './socketOrigin.js';
 import { publicRoutes } from './publicRoutes.js';
 import { httpLogger } from './httpLogger.js';
@@ -196,6 +197,8 @@ io.engine.use(onHandshake(refreshSessionUser));
 // Apply mock auth to socket handshake requests (only effective when no
 // provider is configured — otherwise it's a no-op).
 io.engine.use(onHandshake(mockAuth));
+
+logRefusedHandshakes(io);
 
 // Register all Socket.IO event handlers (join, disconnect, etc.)
 registerSocketHandlers(io, meetingManager, appSettingsManager);

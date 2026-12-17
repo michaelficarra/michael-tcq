@@ -62,6 +62,8 @@ export const RATE_LIMITS = {
   pointOfOrderEdits: { limit: 50, windowMs: 5 * MINUTE },
   /** User lookups that spend the app's shared GitHub/ORCID credentials. */
   providerLookups: { limit: 250, windowMs: HOUR },
+  /** Reports of errors in the app. Each page sends at most 5 (`MAX_REPORTS` in the client's `reportError.ts`). */
+  clientErrors: { limit: 15, windowMs: HOUR },
   /** Starts of an OAuth login, per client IP. */
   oauthStart: { limit: 100, windowMs: 15 * MINUTE },
   /**

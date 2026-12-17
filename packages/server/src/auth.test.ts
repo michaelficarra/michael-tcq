@@ -5,6 +5,7 @@ import { createAuthRoutes } from './auth.js';
 import { mockAuth } from './mockAuth.js';
 import { sessionCookie } from './session.js';
 import { RATE_LIMITS } from './rateLimit.js';
+import { captureLog } from './test/captureLog.js';
 
 /** The real `fetch`, for whatever a test's stand-in passes on. */
 const realFetch = globalThis.fetch;
@@ -208,6 +209,22 @@ describe('Auth routes', () => {
       expect(res.headers.get('set-cookie')).toBeTruthy();
     });
 
+    it('stops a login that it couldn’t note the start of, which would otherwise fail only on the way back', async () => {
+      const capture = captureLog();
+      vi.spyOn(store, 'set').mockImplementation((_sid, _session, done) => done?.(new Error('The store is down')));
+      const res = await fetch(`${baseUrl}/auth/github`, { redirect: 'manual' });
+      capture.restore();
+      expect(res.status).toBe(500);
+      expect(await res.text()).toBe('Couldn’t sign you in. Go back, and try again.');
+      expect(capture.entries('session_save_failed')).toEqual([
+        expect.objectContaining({
+          severity: 'ERROR',
+          provider: 'github',
+          error: expect.objectContaining({ message: 'The store is down' }),
+        }),
+      ]);
+    });
+
     it('rejects a callback with no state (defends against an unsolicited code)', async () => {
       // Code present, but no state and no prior session → cannot have been
       // initiated by us, so the code is never exchanged.
@@ -295,6 +312,22 @@ describe('Auth routes', () => {
       // Without both of these, browsers would ignore it, and keep the cookie.
       expect(cookie).toMatch(/; Path=\/;/);
       expect(cookie).toMatch(/; Secure/);
+    });
+
+    it('logs who signed out, whose session has gone by the time the request is logged', async () => {
+      stubGitHub();
+      const { callback } = await logIn();
+      const capture = captureLog();
+      await fetch(`${baseUrl}/auth/logout`, { headers: { cookie: cookieFrom(callback) }, redirect: 'manual' });
+      await fetch(`${baseUrl}/auth/logout`, { redirect: 'manual' });
+      capture.restore();
+      // Nobody was signed in for the second.
+      expect(capture.entries('user_signed_out')).toEqual([
+        expect.objectContaining({
+          severity: 'INFO',
+          user: { provider: 'github', accountId: '4242', handle: 'octocat', isAdmin: false },
+        }),
+      ]);
     });
 
     it('lets go of the access token when mock auth signs its user out', async () => {

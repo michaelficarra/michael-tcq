@@ -597,7 +597,7 @@ sudo systemctl restart tcq.service
 sudo docker ps
 ```
 
-The same logs are also available in Cloud Logging — search for `resource.type="gce_instance"` and `resource.labels.instance_id="<your-vm-id>"`.
+The same logs are also available in Cloud Logging — search for `log_id("cos_containers")`, which leaves out what the VM itself logs. Add `severity>=WARNING` to see only what went wrong.
 
 ## Configuration Notes
 
@@ -628,6 +628,6 @@ gcloud compute instances describe <VM_NAME> --zone=<GCP_ZONE> \
 # Tail TCQ logs from your local machine
 gcloud compute ssh <VM_NAME> --zone=<GCP_ZONE> --command='sudo journalctl -u tcq.service -n 100 --no-pager'
 
-# Or the same via Cloud Logging
-gcloud logging read 'resource.type="gce_instance" AND severity>=INFO' --limit=50 --format=json
+# Or via Cloud Logging, along with Caddy's, leaving out the polling of open home pages
+gcloud logging read 'log_id("cos_containers") AND severity>=INFO' --limit=50 --format=json
 ```

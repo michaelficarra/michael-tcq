@@ -36,6 +36,8 @@ import {
   MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_AGENDA_MINUTES,
   MAX_CHAIRS,
+  MAX_CLIENT_ERROR_MESSAGE_LENGTH,
+  MAX_CLIENT_ERROR_STACK_LENGTH,
   MAX_CONCLUSION_LENGTH,
   MAX_ID_LENGTH,
   MAX_IMPORT_URL_LENGTH,
@@ -916,6 +918,19 @@ export const CreateMeetingBodySchema = z.object({
   title: MeetingTitleSchema.optional(),
 });
 export type CreateMeetingBody = z.infer<typeof CreateMeetingBodySchema>;
+
+/** POST /api/client-errors — tell the server of an error in the app in this browser, for its log. */
+export const ClientErrorBodySchema = z.object({
+  /** Whether a component couldn't be rendered, nothing caught the error, or nothing handled a promise's rejection. */
+  kind: z.enum(['render', 'uncaught', 'rejection']),
+  message: z.string().max(MAX_CLIENT_ERROR_MESSAGE_LENGTH),
+  stack: z.string().max(MAX_CLIENT_ERROR_STACK_LENGTH).optional(),
+  /** The components that the error was in, innermost first. */
+  componentStack: z.string().max(MAX_CLIENT_ERROR_STACK_LENGTH).optional(),
+  /** The path of the page. */
+  path: z.string().max(MAX_CLIENT_ERROR_MESSAGE_LENGTH),
+});
+export type ClientErrorBody = z.infer<typeof ClientErrorBodySchema>;
 
 /** POST /api/dev/switch-user — switch the mock identity (dev mode only). */
 export const SwitchUserBodySchema = z.object({

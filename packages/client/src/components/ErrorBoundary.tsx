@@ -8,8 +8,9 @@
  * and the entry buttons and chair dock below them, working.
  */
 
-import { Component, type ReactNode } from 'react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { reportClientError } from '../lib/reportError.js';
 import { ActionButton } from './ui/ActionButton.js';
 
 interface ErrorBoundaryProps {
@@ -29,6 +30,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { failed: boole
 
   static getDerivedStateFromProps({ resetKey }: ErrorBoundaryProps, state: { resetKey: unknown }) {
     return Object.is(resetKey, state.resetKey) ? null : { failed: false, resetKey };
+  }
+
+  componentDidCatch(error: unknown, { componentStack }: ErrorInfo) {
+    reportClientError('render', error, componentStack ?? undefined);
   }
 
   render() {
