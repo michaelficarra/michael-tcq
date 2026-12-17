@@ -37,6 +37,11 @@ describe('securityHeaders middleware', () => {
     expect(res.headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
   });
 
+  it('keeps other sites from showing TCQ in a frame', async () => {
+    const res = await fetchWithMiddleware();
+    expect(res.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+  });
+
   it('sets Strict-Transport-Security in production', async () => {
     process.env.NODE_ENV = 'production';
     const res = await fetchWithMiddleware();

@@ -90,6 +90,7 @@ tcq/
 │           ├── resolveUser.ts   # Resolves typed names and picked accounts to users
 │           ├── githubDirectory.ts # GitHub username autocomplete directory
 │           ├── rateLimit.ts     # Per-user and per-address rate limiter
+│           ├── securityHeaders.ts # Response headers that protect users in their browsers
 │           ├── socketOrigin.ts  # Which pages may open a socket connection
 │           ├── publicFetch.ts   # Fetches user-supplied URLs from public hosts only
 │           ├── logger.ts        # Structured JSON logging
@@ -481,6 +482,10 @@ The server is a single process on a small VM, each meeting is persisted as one F
 - **Public-only fetching.** Agenda import by URL fetches a user-chosen address from a host with access to the cloud metadata service, so it goes through `fetchPublicText` (`publicFetch.ts`) rather than `fetch`. That allows only `http:`/`https:` on default ports, and checks every address a hostname resolves to inside the socket's own DNS lookup, so the address checked is the one connected to and DNS rebinding can't slip past it. IP-literal hosts, which skip the lookup, are checked directly. Only public unicast addresses pass (`isPublicAddress`). Redirects are followed by hand, each hop held to the same rules, under one timeout and byte cap. Failures are reported generically, never echoing the remote server.
 - **Persistence resilience.** `MeetingManager.sync` saves each dirty meeting independently with `Promise.allSettled`, so one meeting Firestore refuses can't stop the others from being saved. It clears dirty marks before the saves begin, so a change made mid-save marks the meeting dirty again rather than being lost, and re-marks only the meetings that failed. Log entries are saved as they are added, one document each, rather than with their meeting; `sync` saves again those that the store refused, in their original place in the log (`MeetingLog.refused`), and so does the last save before the server stops. At startup, a meeting that can't be restored is skipped, with an error in the log, and stays in the store as it is. If the store can't be read at all, the server doesn't start, as it would otherwise tell everyone that their meetings don't exist. systemd starts it again every 5 seconds until it succeeds. The log is capped at `MAX_LOG_ENTRIES` and, as it is held in memory and one entry can carry a copy of a long queue, at `MAX_LOG_BYTES` (10 MiB), each log entry's remaining-queue snapshot at 100 entries, and a meeting's log documents are deleted in batches of 500 when it expires.
 - **Errors and logging.** Body-parser failures (an oversized or malformed body) are answered with their own 4xx status and logged as warnings, so they stay out of the admin error buffer. Logged socket payloads, which are logged before validation, are truncated (`truncateForLog`).
+
+### Security Headers
+
+`securityHeaders.ts` is the first middleware, so that its headers go out with whatever Express answers. It gives a reason for each header: they keep meeting links from other sites (`Referrer-Policy`), other pages from showing TCQ in a frame (`Content-Security-Policy`), and browsers on HTTPS (`Strict-Transport-Security`, in production only). They are set here rather than in the Caddyfile so that they deploy with the code, and tests cover them.
 
 ## Real-Time Communication: Socket.IO
 
