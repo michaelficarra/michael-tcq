@@ -31,7 +31,6 @@ export type {
   NextSpeakerUndoneLog,
   PollRanLog,
 } from './types.js';
-export { QueueEntryTypeSchema } from './types.js';
 export type {
   ClientToServerEvents,
   ServerToClientEvents,

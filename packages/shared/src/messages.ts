@@ -11,6 +11,7 @@
  */
 
 import { z } from 'zod';
+import { QUEUE_ENTRY_TYPES } from './constants.js';
 import { normaliseGithubUsername, canonicalUserRef, isolate, joinLines } from './helpers.js';
 import { cleanBlockMarkdown, cleanInlineMarkdown, type CleanedMarkdown } from './markdown.js';
 import type {
@@ -29,7 +30,6 @@ import type {
   User,
   UserKey,
 } from './types.js';
-import { QueueEntryTypeSchema } from './types.js';
 import {
   MAX_AGENDA_ENTRIES,
   MAX_AGENDA_FILE_BYTES,
@@ -444,6 +444,8 @@ const agendaMinutes = (field: string) =>
 
 /** The ID of something the server created, such as a queue entry, sent back to name it. */
 const EntityIdSchema = z.string().max(MAX_ID_LENGTH, tooLongMessage('ID', MAX_ID_LENGTH));
+
+const QueueEntryTypeSchema = z.enum(QUEUE_ENTRY_TYPES);
 
 /**
  * Where a new agenda item or session goes: omitted appends it, null puts

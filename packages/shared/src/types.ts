@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { QUEUE_ENTRY_TYPES } from './constants.js';
 
 export interface User {
   /**
@@ -141,13 +141,8 @@ export interface Session {
  */
 export type AgendaEntry = AgendaItem | Session;
 
-/**
- * Source of truth for the set of queue entry types. The `QueueEntryType`
- * alias is derived via `z.infer` and the `QUEUE_ENTRY_TYPES` constant in
- * `./constants.ts` is derived via `.options` — single definition, no drift.
- */
-export const QueueEntryTypeSchema = z.enum(['question', 'reply', 'topic']);
-export type QueueEntryType = z.infer<typeof QueueEntryTypeSchema>;
+/** What an entry adds to the discussion: one of `QUEUE_ENTRY_TYPES`. */
+export type QueueEntryType = (typeof QUEUE_ENTRY_TYPES)[number];
 
 export interface QueueEntry {
   id: string;
