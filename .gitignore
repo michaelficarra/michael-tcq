@@ -5,6 +5,7 @@
 .DS_Store
 .data/
 .env.production
+.lighthouseci/
 dist/
 node_modules/
 service-account.json
