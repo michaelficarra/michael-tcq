@@ -6,7 +6,8 @@
  * on to the first row in view. They follow that row if it is the one that
  * moved, taking the viewer along, and they also lose hold of it when React
  * takes it out of the page and puts it back, which it does to each row that
- * another moves up past, and to one that moves down.
+ * another moves up past, and to one that moves down. Nor can they tell that a
+ * row is hidden behind something pinned.
  *
  * That would also close a menu that the viewer has open in such a row, and take
  * the keyboard focus from the row itself, so this puts both back.
@@ -45,6 +46,12 @@ export function KeepPlace(props: KeepPlaceProps) {
 /** Where each row was on the screen before an update, in pixels from the top, in the order they had. */
 type Places = ReadonlyMap<Element, number>;
 
+/** Where a list can be seen, in pixels from the top of the screen. */
+interface View {
+  top: number;
+  bottom: number;
+}
+
 /** How things were before an update. */
 interface Before {
   /** What in the list had the keyboard focus, if anything did. */
@@ -52,6 +59,7 @@ interface Before {
   /** Whether the viewer was writing in a field that was in view, and not one that they had scrolled away from. */
   writingInView: boolean;
   places: Places;
+  view: View;
   /** The row that filled the view, if one was too tall for any other to start in it. */
   filling?: Element;
   /** How far the scroller was scrolled, and how far down its content the list started, if the list's top was in view. */
@@ -60,10 +68,15 @@ interface Before {
   refocused: () => void;
 }
 
-/** The part of the screen that a list in `scroller` is read in, below whatever may be pinned over the scroller's top. */
-function viewOf(scroller: HTMLElement): { top: number; bottom: number } {
+/**
+ * The part of the screen that a list in `scroller` is read in, below whatever is
+ * pinned over the scroller's top, which is beside it and marked `data-pinned`.
+ * The scroller's padding for that won't do, as it allows for what may yet be.
+ */
+function viewOf(scroller: HTMLElement): View {
   const { top, bottom } = scroller.getBoundingClientRect();
-  return { top: top + (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0), bottom };
+  const pinned = scroller.parentElement?.querySelector(':scope > [data-pinned]');
+  return { top: pinned?.getBoundingClientRect().bottom ?? top, bottom };
 }
 
 /** How far down the content of `scroller` the list starts, wherever it is scrolled to. */
@@ -97,11 +110,12 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
       focused: list.contains(document.activeElement) ? document.activeElement : null,
       writingInView: isTextField() && isPartlyInView(document.activeElement!, scroller),
       places,
+      view,
       filling: [...places.keys()].find((row) => {
         const { top, bottom } = row.getBoundingClientRect();
         return top < view.top && bottom > view.bottom;
       }),
-      top: listStart >= scrollTop ? { scrollTop, listStart } : undefined,
+      top: list.getBoundingClientRect().top >= view.top ? { scrollTop, listStart } : undefined,
       refocused: refocusInPlace(),
     };
   }
@@ -111,7 +125,7 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
     const list = this.props.listRef.current;
     const scroller = this.scroller();
     if (!before || !list || !scroller) return;
-    const { focused, writingInView, places, filling, top } = before;
+    const { focused, writingInView, places, view, filling, top } = before;
     reopenPopovers(list);
     if (focused) giveFocusBack(focused);
 
@@ -131,15 +145,15 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
 
     const kept = unmoved([...places.keys()], [...list.children]);
     const row =
-      (writingInView && writingIn) || (filling && kept.has(filling) ? filling : firstInView(places, kept, scroller));
+      (writingInView && writingIn) || (filling && kept.has(filling) ? filling : firstInView(places, kept, view));
     if (!row) return;
     const { top: rowTop, height } = row.getBoundingClientRect();
     let place = places.get(row)!;
     if (row === filling) {
       // It may have become too short to fill the view from there, or even to
       // reach it. Then as much of it is in view as can be.
-      const view = viewOf(scroller);
-      place = Math.min(view.top, Math.max(place, view.bottom - height));
+      const now = viewOf(scroller);
+      place = Math.min(now.top, Math.max(place, now.bottom - height));
     }
     if (rowTop !== place) scroller.scrollTop += rowTop - place;
   }
@@ -180,10 +194,10 @@ function isTextField(): boolean {
   return document.activeElement?.matches('input, textarea') ?? false;
 }
 
-/** The first of the rows `kept` that was on the screen, or the first after it if none was. */
-function firstInView(places: Places, kept: ReadonlySet<Element>, scroller: HTMLElement): Element | undefined {
+/** The first of the rows `kept` that started in view, or the last of them if none did, nor after it. */
+function firstInView(places: Places, kept: ReadonlySet<Element>, view: View): Element | undefined {
   // Less a pixel, as a row that has been scrolled to the top can be a fraction of 1 above it.
-  const top = scroller.getBoundingClientRect().top - 1;
+  const top = view.top - 1;
   // A row's bottom before the update is no longer known, so this goes by tops.
   const rows = [...places].filter(([row]) => kept.has(row));
   return (rows.find(([, rowTop]) => rowTop >= top) ?? rows.at(-1))?.[0];
