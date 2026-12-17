@@ -41,6 +41,7 @@ import {
   openManageChairs,
   queueSection,
   raisePointOfOrder,
+  resumeMeeting,
 } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -472,6 +473,57 @@ test.describe('reading along while others make changes', () => {
       const strip = second.page.locator('[data-now-strip]');
       const { y, height } = (await strip.boundingBox())!;
       expect((await entry.boundingBox())!.y).toBeGreaterThanOrEqual(y + height - 1);
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  /** Scroll its tab so that the edge of `row` that is named is `distance` below the top of the tab, or above its bottom. */
+  async function scrollTo(row: Locator, edge: 'top' | 'bottom', distance: number) {
+    await row.evaluate(
+      (el, { edge, distance }) => {
+        const scroller = el.closest('[data-tab-scroller]')!;
+        const from = el.getBoundingClientRect()[edge] - scroller.getBoundingClientRect()[edge];
+        scroller.scrollTop += edge === 'top' ? from - distance : from + distance;
+      },
+      { edge, distance },
+    );
+    await drawn(row.page());
+  }
+
+  test('the Agenda tab keeps the form being written in where it is as the meeting resumes', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createMeeting(page);
+    await importAgenda(page, [
+      { type: 'session', name: 'Morning', capacity: 600 },
+      ...importedItems(4),
+      { type: 'session', name: 'Afternoon', capacity: 600 },
+      ...importedItems(4, 4),
+    ]);
+    await goToAgendaTab(page);
+    await addChair(page, 'bob');
+    await startMeeting(page);
+    for (let i = 0; i < 4; i++) await advanceAgenda(page);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await second.page.setViewportSize({ width: 1280, height: 560 });
+      await goToAgendaTab(second.page);
+      const paused = agendaRows(second.page).filter({ hasText: 'Paused since' });
+      await expect(paused).toBeVisible();
+      await second.page.getByRole('button', { name: 'Add item', exact: true }).click();
+      const field = second.page.getByLabel('Agenda item name');
+      await field.fill('What I am writing');
+      // With the line in view above the form, and the start of the agenda out of view.
+      await scrollTo(paused, 'top', 20);
+      await expect(field).toBeInViewport();
+      const place = await placeOf(field);
+
+      await resumeMeeting(page);
+      await expect(paused).toHaveCount(0);
+      await expectStillAt(field, place);
+      await expect(field).toBeFocused();
     } finally {
       await second.context.close();
     }

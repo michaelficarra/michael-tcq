@@ -25,8 +25,8 @@ interface KeepPlaceProps {
    * others, and so moves about as they do, is marked `data-list-divider`.
    */
   listRef: RefObject<HTMLElement | null>;
-  /** Anything that changes whenever the rows come, go, or move. */
-  order: unknown;
+  /** Whatever the rows come, go, or move with, always as many of them: each is compared, as a hook's dependencies are. */
+  order: readonly unknown[];
   /** What the list scrolls in, if that isn't its tab. */
   scrollerRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
@@ -80,7 +80,8 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
   }
 
   override getSnapshotBeforeUpdate(prev: KeepPlaceProps & { dragging: boolean }): Before | null {
-    if (prev.order === this.props.order || prev.dragging || this.props.dragging) return null;
+    if (prev.order.every((it, i) => Object.is(it, this.props.order[i]))) return null;
+    if (prev.dragging || this.props.dragging) return null;
     const list = this.props.listRef.current;
     const scroller = this.scroller();
     if (!list || !scroller) return null;

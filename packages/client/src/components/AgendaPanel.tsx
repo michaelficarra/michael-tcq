@@ -533,7 +533,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
               accessibility={{ announcements }}
             >
               <SortableContext items={entryIds} strategy={verticalListSortingStrategy} disabled={!isChair}>
-                <KeepPlace listRef={listRef} order={containment}>
+                <KeepPlace listRef={listRef} order={[containment, paused?.since]}>
                   <ol ref={listRef} className="mb-4 space-y-1" aria-label="Agenda items">
                     {rows}
                   </ol>

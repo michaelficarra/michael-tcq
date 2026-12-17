@@ -427,7 +427,7 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
                     list runs from its top to its first row's. So no row or
                     header <li> has an outer margin (each is a `flow-root`,
                     which keeps its contents' margins inside it). */}
-            <KeepPlace listRef={listRef} order={items}>
+            <KeepPlace listRef={listRef} order={[items]}>
               <ol ref={listRef} aria-label="Queued speakers">
                 {/* One flat list of headers and rows (not one per run), so
                       a row that changes run keeps its element. */}
