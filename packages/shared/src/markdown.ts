@@ -7,7 +7,7 @@
  * renderer (used on the client) live here so the supported subset has a
  * single source of truth.
  *
- * Three concerns, one allowlist:
+ * Four concerns, one allowlist:
  *
  *   - **HTML sanitisation.** `sanitiseInlineMarkdown` /
  *     `sanitiseBlockMarkdown` walk the AST and replace any disallowed
@@ -26,12 +26,14 @@
  *     constructs we don't render. Zod schemas apply the two together, as
  *     `cleanInlineMarkdown` and `cleanBlockMarkdown`, with this *after*
  *     sanitisation so the validator never trips on HTML-shaped problems.
- *   - **Lenient strip (render path, agenda import).**
- *     `stripUnsupportedMarkdown` builds on sanitisation and *additionally*
- *     drops markdown-level constructs the validator would reject
- *     (images vanish; block wrappers flatten to inline content). Used by
- *     the client renderer as a pre-pass so that legacy stored data —
- *     which predates this validator — still renders without throwing.
+ *   - **Display (render path).** `parseForDisplay` parses a stored field, and
+ *     never throws. `inlineToHast` and `blockToHast` turn the result into the
+ *     tree that the client draws, and `plainTextOf` into its readable text. A
+ *     field stored before the validator existed can hold anything, so these
+ *     escape what sanitisation would, and flatten block constructs to inline
+ *     content where only that is supported.
+ *   - **Lenient strip (agenda import).** `stripUnsupportedMarkdown` does the
+ *     same to markdown written elsewhere, as source to be stored.
  *
  * The supported subset is intentionally inline-only. See the constants
  * below for the precise lists.
@@ -351,10 +353,11 @@ function parse(input: string): Root {
 
 /**
  * Markdown source with the tree it parses to. Parsing is nearly all of what a
- * field costs the server, so each step of cleaning one hands its tree to the
- * next rather than leaving it to parse the same source again.
+ * field costs, both to clean on the server and to draw on the client, so each
+ * step hands its tree to the next rather than leaving it to parse the same
+ * source again.
  */
-interface ParsedMarkdown {
+export interface ParsedMarkdown {
   source: string;
   tree: Root;
 }
@@ -390,10 +393,19 @@ function unlessTooCostly<T>(process: () => T, otherwise: (reason: string) => T):
   }
 }
 
-/** Markdown source that renders as `text` exactly as written, formatting characters included. */
+/** The document that shows `text` exactly as written, formatting characters included. */
+function literalTree(text: string): Root {
+  return inlineDocument([{ type: 'text', value: text }]);
+}
+
+/** Markdown source that renders as `text` exactly as written. */
 function literalMarkdown(text: string): string {
-  const tree: Root = { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: text }] }] };
-  return stringifier.stringify(tree).trim();
+  return stringifier.stringify(literalTree(text)).trim();
+}
+
+/** A document of 1 paragraph, or of nothing if `nodes` is empty. */
+function inlineDocument(nodes: PhrasingContent[]): Root {
+  return { type: 'root', children: nodes.length > 0 ? [{ type: 'paragraph', children: nodes }] : [] };
 }
 
 // -- URL validation ------------------------------------------------------
@@ -958,27 +970,16 @@ function spliceLiterals(input: string, spans: readonly SourceSpan[]): ParsedMark
  * runs the same HTML-escape pass as `sanitiseInlineMarkdown`, and also
  * flattens block-level wrappers (headings, lists, blockquotes, …) to
  * their inline text content so the result is a single paragraph the
- * inline renderer can display. Used by:
- *
- *   - the client renderer as a pre-pass for legacy stored data;
- *   - the agenda import parser, where pre-existing TC39 markdown often
- *     includes constructs we don't render but the surviving inline
- *     content is still useful.
+ * inline renderer can display. Used by the agenda import parser, where
+ * pre-existing TC39 markdown often includes constructs we don't render
+ * but the surviving inline content is still useful.
  *
  * A document that would cost too much to process is escaped whole, so it appears
  * as written.
  */
 export function stripUnsupportedMarkdown(input: string): string {
   return unlessTooCostly(
-    () => {
-      const tree = parse(input);
-      const flat = flattenToInline(tree.children);
-      const cleaned: Root = {
-        type: 'root',
-        children: flat.length > 0 ? [{ type: 'paragraph', children: flat }] : [],
-      };
-      return stringifier.stringify(cleaned).trim();
-    },
+    () => stringifier.stringify(inlineDocument(flattenToInline(parse(input).children))).trim(),
     () => literalMarkdown(input),
   );
 }
@@ -989,7 +990,7 @@ export function stripUnsupportedMarkdown(input: string): string {
  * are replaced by their flattened children. Disallowed HTML, markdown
  * images, and disallowed-scheme links are all escaped to text nodes
  * containing their original source so they appear as written rather
- * than vanishing silently.
+ * than vanishing silently. The nodes given are left as they are.
  */
 function flattenToInline(nodes: ReadonlyArray<RootContent | PhrasingContent>): PhrasingContent[] {
   const out: PhrasingContent[] = [];
@@ -1159,40 +1160,15 @@ function escapeNodes(
   return out;
 }
 
-// -- Public: lenient block strip-and-reserialise -------------------------
-
 /**
- * Lenient counterpart to `validateBlockMarkdown`. Walks the tree and
- * drops anything the validator would reject — images vanish, disallowed
- * raw-HTML fragments are removed, disallowed link schemes are unwrapped
- * to their link text — while preserving the block structure (paragraphs,
- * headings, lists, code blocks, tables, …) so the rendered output keeps
- * its shape. Used by the client renderer as a pre-pass for legacy or
- * partially-corrupted stored content. A document that would cost too much to
- * process is escaped whole, so it appears as written.
- */
-export function stripUnsupportedBlockMarkdown(input: string): string {
-  return unlessTooCostly(
-    () => {
-      const tree = parse(input);
-      const cleaned: Root = {
-        type: 'root',
-        children: cleanBlockNodes(tree.children) as RootContent[],
-      };
-      return stringifier.stringify(cleaned).trim();
-    },
-    () => literalMarkdown(input),
-  );
-}
-
-/**
- * Recursive block-content cleaner. Returns the kept children for the
- * caller to splice into its own children array. Disallowed HTML,
- * markdown images, and bad-URL links are replaced with text nodes
- * containing the literal source so they appear as written; block
- * wrappers we don't recognise fall back to a paragraph of their text
- * content; containers (list, blockquote, table) recurse into their
- * bodies.
+ * Lenient counterpart to `validateBlockMarkdown`: the nodes of a document, or
+ * of a container in one, without anything that the validator would reject, and
+ * with the block structure (paragraphs, headings, lists, code blocks, tables,
+ * …) kept, so that what is drawn keeps its shape. Disallowed HTML, markdown
+ * images, and bad-URL links are replaced with text nodes containing the literal
+ * source so they appear as written; block wrappers we don't recognise fall back
+ * to a paragraph of their text content; containers (list, blockquote, table)
+ * recurse into their bodies. The nodes given are left as they are.
  */
 function cleanBlockNodes(nodes: ReadonlyArray<RootContent | BlockContent | PhrasingContent>): Array<RootContent> {
   const out: RootContent[] = [];
@@ -1275,7 +1251,7 @@ function cleanBlockNodes(nodes: ReadonlyArray<RootContent | BlockContent | Phras
 
 // -- Public: plain-text extraction --------------------------------------
 
-/** Rewrites what `extractPlainText` finds, before it is joined, to match what the client's renderers show. */
+/** Rewrites what `plainTextOf` finds, before it is joined, to match what the client's renderers show. */
 interface PlainTextRewrites {
   /** Rewrites each run of prose text, which leaves out the text of code and links. */
   mapText: (text: string) => string;
@@ -1288,32 +1264,36 @@ interface PlainTextRewrites {
  * formatting and links. Drop-in replacement for the regex-based
  * `stripMarkdown` previously in `parseAgenda.ts` — used for extracting
  * plain-text presenter / duration tokens during agenda import.
+ */
+export function extractPlainText(input: string): string {
+  return plainTextOf(parseForDisplay(input));
+}
+
+/**
+ * The readable text of a parsed field, without its formatting and links.
  *
  * The text is as written, unless the client has some of it rewritten, as it
  * does to localise date-times and shorten links. A document that would cost too
- * much to process is returned with its formatting characters, which is how the
- * renderers show it.
+ * much to process keeps its formatting characters, which is how the renderers
+ * show it.
  */
-export function extractPlainText(input: string, rewrites?: PlainTextRewrites): string {
-  return plainText(input, (tree) => {
-    if (rewrites) rewriteText(tree, rewrites);
-  });
+export function plainTextOf({ tree }: ParsedMarkdown, rewrites?: PlainTextRewrites): string {
+  // The top-level nodes are joined with a space, as `mdastToString` applied to
+  // the root would join paragraphs with no separator, which mashes "foo\n\nbar"
+  // into "foobar".
+  const text = tree.children.map((node) => textOf(node, rewrites)).join(' ');
+  return text.replace(/\s+/g, ' ').trim();
 }
 
-/** The text of the tree that `input` parses to, once `prepare` has rewritten it in place. */
-function plainText(input: string, prepare: (tree: Root) => void): string {
-  const text = unlessTooCostly(
-    () => {
-      const tree = parse(input);
-      prepare(tree);
-      // Walk top-level children and join with a single space — `mdastToString`
-      // applied to the root concatenates paragraphs without any separator,
-      // which mashes "foo\n\nbar" into "foobar".
-      return tree.children.map((child) => mdastToString(child)).join(' ');
-    },
-    () => input,
-  );
-  return text.replace(/\s+/g, ' ').trim();
+/** The text under `node`, with its prose and links rewritten. */
+function textOf(node: RootContent, rewrites?: PlainTextRewrites): string {
+  if (!rewrites) return mdastToString(node);
+  if (node.type === 'text') return rewrites.mapText(node.value);
+  if (node.type === 'link') return rewrites.mapLink(node.url, mdastToString(node));
+  if ('children' in node && node.type !== 'linkReference') {
+    return node.children.map((child) => textOf(child, rewrites)).join('');
+  }
+  return mdastToString(node);
 }
 
 /** Characters for private use, which stand around the text of each link while looking for asides. */
@@ -1351,7 +1331,9 @@ function outermostParentheses(text: string): [start: number, end: number][] {
  * becoming other items.
  */
 export function extractTextWithoutAsides(input: string, others?: RegExp): string {
-  const text = plainText(input, markLinks);
+  const parsedInput = parseForDisplay(input);
+  markLinks(parsedInput.tree);
+  const text = plainTextOf(parsedInput);
   let kept = '';
   let from = 0;
   for (const [start, end] of outermostParentheses(text)) {
@@ -1373,77 +1355,59 @@ function markLinks(node: Root | RootContent): void {
   }
 }
 
-/**
- * Rewrite every prose `text` node and every link under `node` in place. Code
- * nodes carry their text in `value` rather than in `text` children, so they're
- * skipped without a check.
- */
-function rewriteText(node: Root | RootContent, rewrites: PlainTextRewrites): void {
-  if (node.type === 'text') node.value = rewrites.mapText(node.value);
-  else if (node.type === 'link') {
-    node.children = [{ type: 'text', value: rewrites.mapLink(node.url, mdastToString(node)) }];
-  } else if ('children' in node && node.type !== 'linkReference') {
-    for (const child of node.children) rewriteText(child, rewrites);
-  }
-}
-
-// -- Public: AST access for the renderer --------------------------------
+// -- Public: trees for the renderer --------------------------------------
 
 /**
- * Parse a string of inline markdown to mdast and return the root. Caller
- * is responsible for pre-validating or pre-stripping; this function does
- * not enforce the allowlist.
+ * Parse a stored field to show it, whatever is in it. One that would cost too
+ * much to process is taken to be plain text, so that it appears as written.
+ *
+ * The client keeps the result, to draw the field again and to get its plain
+ * text, so nothing that is given it may change it.
  */
-export function parseInlineMarkdown(input: string): Root {
-  return parse(input);
+export function parseForDisplay(input: string): ParsedMarkdown {
+  return unlessTooCostly(
+    () => parsed(input),
+    () => ({ source: input, tree: literalTree(input) }),
+  );
 }
 
 /**
- * Pipeline that produces a hast tree with inline HTML resolved into
- * proper element nodes (rather than mdast's open/close `html` token
- * pairs). This is the form the renderer wants — a single tree to walk.
+ * Turns a parsed document into a hast tree with raw HTML resolved into proper
+ * element nodes (rather than mdast's open/close `html` token pairs). This is the
+ * form the renderer wants — a single tree to walk.
  */
-const renderPipeline = unified()
-  .use(remarkParse)
-  .use(remarkGfm)
-  .use(remarkQuickAutolinks)
-  .use(remarkRehype, { allowDangerousHtml: true })
-  .use(rehypeRaw);
+const renderPipeline = unified().use(remarkRehype, { allowDangerousHtml: true }).use(rehypeRaw);
 
 /**
- * Parse the input as inline markdown and return a hast tree with raw
- * inline HTML resolved into proper hast elements. The renderer walks
- * this tree directly. Callers should pass content that has already been
- * through `stripUnsupportedMarkdown` (or come straight from the
- * validator on the write side) so the tree only contains allow-listed
- * nodes; this function does not re-enforce the allowlist itself.
+ * The tree to draw for an inline field: what `validateInlineMarkdown` accepts,
+ * with anything else escaped or flattened as `stripUnsupportedMarkdown` does.
+ */
+export function inlineToHast({ source, tree }: ParsedMarkdown): HastRoot {
+  return displayTree(source, () => inlineDocument(flattenToInline(tree.children)));
+}
+
+/** `inlineToHast` for a block field, with what `validateBlockMarkdown` accepts. */
+export function blockToHast({ source, tree }: ParsedMarkdown): HastRoot {
+  return displayTree(source, () => ({ type: 'root', children: cleanBlockNodes(tree.children) }));
+}
+
+/**
+ * The tree to draw for `source`, given how to clean what it parses to.
  *
  * Content stored before the limits existed can nest deeply enough that
  * rendering it would exhaust the stack, so it is shown as written instead.
  * That applies at twice the depth that the validators allow, as rendering adds
  * a level or 2 to some constructs, such as a table's body.
  */
-export function parseInlineToHast(input: string): HastRoot {
-  return renderTree(input);
-}
-
-/**
- * Parse the input as block markdown and return a hast tree with raw
- * HTML resolved into proper hast elements. Functionally identical to
- * `parseInlineToHast` — the underlying pipeline parses full markdown
- * end-to-end either way. The two are exported separately so callers
- * express which allowlist they expect the tree to comply with: pass
- * inline-stripped input to the inline renderer, block-stripped input
- * to the block renderer.
- */
-export function parseBlockToHast(input: string): HastRoot {
-  return renderTree(input);
-}
-
-function renderTree(input: string): HastRoot {
-  const tree = toHast(renderPipeline.parse(input));
-  if (!renderedTooDeep(tree, 2 * MAX_MARKDOWN_DEPTH)) return tree;
-  return toHast(renderPipeline.parse(literalMarkdown(input)));
+function displayTree(source: string, clean: () => Root): HastRoot {
+  return unlessTooCostly(
+    () => {
+      const tree = toHast(clean());
+      if (renderedTooDeep(tree, 2 * MAX_MARKDOWN_DEPTH)) throw new CostError(TOO_DEEP_REASON);
+      return tree;
+    },
+    () => toHast(literalTree(source)),
+  );
 }
 
 function toHast(tree: Root): HastRoot {

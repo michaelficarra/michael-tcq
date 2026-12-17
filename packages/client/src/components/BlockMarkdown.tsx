@@ -8,12 +8,11 @@
  *
  * The pipeline mirrors `InlineMarkdown`:
  *
- *   1. Pre-pass through `stripUnsupportedBlockMarkdown` so legacy or
- *      partially-corrupted stored content renders rather than throws —
- *      anything outside the allowlist (images, `<script>`, …) is
- *      removed, block structure preserved.
- *   2. Parse the cleaned input into a hast tree (markdown → mdast →
- *      hast, with raw HTML resolved into proper element nodes).
+ *   1. Parse the input, unless it already has been (see `parsedMarkdown`).
+ *   2. Turn that into a hast tree, with raw HTML resolved into proper element
+ *      nodes (see `blockToHast`). Legacy or partially-corrupted stored content
+ *      renders rather than throws — anything outside the allowlist (images,
+ *      `<script>`, …) is shown as written, block structure preserved.
  *   3. Draw the tree as React elements (see `renderMarkdownTree`). How the
  *      block elements look (heading sizing, blockquote accent, code-block
  *      background, table borders) is decided here, as Tailwind classes.
@@ -26,14 +25,9 @@
  */
 
 import { useMemo, type ReactNode } from 'react';
-import {
-  ALLOWED_BLOCK_HTML_ATTRS_BY_TAG,
-  ALLOWED_BLOCK_HTML_TAGS,
-  parseBlockToHast,
-  stripUnsupportedBlockMarkdown,
-} from '@tcq/shared';
-import type { Root as HastRoot } from 'hast';
+import { ALLOWED_BLOCK_HTML_ATTRS_BY_TAG, ALLOWED_BLOCK_HTML_TAGS, blockToHast } from '@tcq/shared';
 import { renderMarkdownTree, type MarkdownAttributes } from '../lib/markdownTree.js';
+import { parsedMarkdown } from '../lib/parsedMarkdown.js';
 
 interface BlockMarkdownProps {
   /** The markdown text to render. */
@@ -133,16 +127,10 @@ function renderBlock(tag: string, attributes: MarkdownAttributes, contents: Reac
 const RULES = { tags: ALLOWED_BLOCK_HTML_TAGS, attributesByTag: ALLOWED_BLOCK_HTML_ATTRS_BY_TAG, renderBlock };
 
 export function BlockMarkdown({ children, className = '' }: BlockMarkdownProps) {
-  // Tolerant pre-pass for legacy or partially-corrupted content, same as
-  // InlineMarkdown. Memoised on input — the unified pipeline is the
-  // expensive part and a prologue is re-rendered on every meeting state
-  // change, so without memoisation we'd reparse on every tick.
-  const tree = useMemo<HastRoot | null>(() => {
-    const safe = stripUnsupportedBlockMarkdown(children);
-    return safe.length === 0 ? null : parseBlockToHast(safe);
-  }, [children]);
+  // Memoised, as a prologue is re-rendered on every meeting state change.
+  const tree = useMemo(() => blockToHast(parsedMarkdown(children)), [children]);
   // Breaks a word, such as a pasted link, only where it is wider than its
   // line. InlineMarkdown's `wrap-anywhere` would also let a table's columns
   // shrink until every word in them broke.
-  return <div className={`wrap-break-word ${className}`}>{tree && renderMarkdownTree(tree.children, RULES)}</div>;
+  return <div className={`wrap-break-word ${className}`}>{renderMarkdownTree(tree.children, RULES)}</div>;
 }

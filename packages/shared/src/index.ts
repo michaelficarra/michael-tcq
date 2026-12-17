@@ -298,11 +298,11 @@ export {
   sanitiseInlineMarkdown,
   sanitiseBlockMarkdown,
   stripUnsupportedMarkdown,
-  stripUnsupportedBlockMarkdown,
   extractPlainText,
   extractTextWithoutAsides,
-  parseInlineMarkdown,
-  parseInlineToHast,
-  parseBlockToHast,
+  parseForDisplay,
+  inlineToHast,
+  blockToHast,
+  plainTextOf,
 } from './markdown.js';
-export type { CleanedMarkdown, ValidationResult } from './markdown.js';
+export type { CleanedMarkdown, ParsedMarkdown, ValidationResult } from './markdown.js';

@@ -11,12 +11,12 @@ import {
   sanitiseInlineMarkdown,
   sanitiseBlockMarkdown,
   stripUnsupportedMarkdown,
-  stripUnsupportedBlockMarkdown,
   extractPlainText,
   extractTextWithoutAsides,
-  parseInlineMarkdown,
-  parseInlineToHast,
-  parseBlockToHast,
+  parseForDisplay,
+  inlineToHast,
+  blockToHast,
+  plainTextOf,
   ALLOWED_HTML_TAGS,
   ALLOWED_BLOCK_HTML_TAGS,
   ALLOWED_URL_SCHEMES,
@@ -502,7 +502,7 @@ describe('sanitiseInlineMarkdown — a single line that markdown would read as a
   ])('keeps %j as the text it is', (typed) => {
     const stored = sanitiseInlineMarkdown(typed);
     expect(validateInlineMarkdown(stored)).toEqual({ ok: true });
-    expect(treeToString(parseInlineToHast(stripUnsupportedMarkdown(stored)))).toBe(typed);
+    expect(treeToString(inlineToHast(parseForDisplay(stored)))).toBe(typed);
   });
 
   it('escapes only the marker, keeping the formatting after it', () => {
@@ -623,40 +623,41 @@ describe('validateBlockMarkdown', () => {
   });
 });
 
-describe('stripUnsupportedBlockMarkdown', () => {
-  it('preserves a multi-paragraph document verbatim', () => {
-    const input = 'first paragraph\n\nsecond paragraph';
-    // Whitespace handling differs slightly across serialisers, so check
-    // structural shape: both paragraphs survive.
-    const out = stripUnsupportedBlockMarkdown(input);
-    expect(out).toMatch(/first paragraph[\s\S]+second paragraph/);
+describe('blockToHast', () => {
+  const draw = (source: string) => blockToHast(parseForDisplay(source));
+  /** The names of the elements at the top of what is drawn. */
+  const blocks = (source: string) =>
+    draw(source).children.flatMap((node) => (node.type === 'element' ? [node.tagName] : []));
+
+  it('keeps paragraphs, headings, lists, and blockquotes', () => {
+    expect(blocks('# heading\n\nfirst\n\nsecond\n\n- one\n- two\n\n> a quote')).toEqual([
+      'h1',
+      'p',
+      'p',
+      'ul',
+      'blockquote',
+    ]);
   });
 
-  it('preserves headings, lists, and blockquotes', () => {
-    const input = '# heading\n\n- one\n- two\n\n> a quote';
-    const out = stripUnsupportedBlockMarkdown(input);
-    expect(out).toMatch(/# heading/);
-    expect(out).toMatch(/[-*] one/);
-    expect(out).toMatch(/> a quote/);
+  it.each([
+    ['a markdown image', 'one ![alt](x.png) two'],
+    ['a disallowed tag', 'one <img src="x"> two'],
+    ['a pair of disallowed tags', 'one <unknown>x</unknown> two'],
+    ['a link with a disallowed URL scheme', 'one [ok](javascript:alert) two'],
+  ])('shows %s as written, within its paragraph', (_, source) => {
+    expect(draw(source).children).toMatchObject([{ tagName: 'p', children: [{ type: 'text', value: source }] }]);
   });
+});
 
-  it('escapes a markdown image as literal source while preserving surrounding paragraphs', () => {
-    const out = stripUnsupportedBlockMarkdown('para one\n\n![alt](x.png)\n\npara two');
-    expect(out).toContain('para one');
-    expect(out).toContain('para two');
-    // The image source survives as visible markdown rather than vanishing.
-    expect(out).toContain('alt');
-    expect(out).toContain('x.png');
-  });
-
-  it('escapes a disallowed raw <img> as literal text inside the paragraph', () => {
-    const out = stripUnsupportedBlockMarkdown('hello <img src="x"> world');
-    expect(out).toContain('hello');
-    expect(out).toContain('world');
-    // The opening tag survives as visible text — re-parses to a text
-    // node, never an <img> element.
-    expect(out).toContain('<img');
-    expect(out).not.toMatch(/(^|[^\\])<img/);
+describe('parseForDisplay', () => {
+  // The client keeps each parse to draw it again elsewhere.
+  it('gives a tree that drawing it, or taking its text, leaves as it was', () => {
+    const source = '# One ![alt](x.png)\n\n- <img src="x"> **two** [three](javascript:alert) [four](url)\n\n<b>five';
+    const parsed = parseForDisplay(source);
+    inlineToHast(parsed);
+    blockToHast(parsed);
+    plainTextOf(parsed, { mapText: (text) => text.toUpperCase(), mapLink: (url) => url });
+    expect(parsed).toEqual(parseForDisplay(source));
   });
 });
 
@@ -725,12 +726,14 @@ describe('nesting limit', () => {
   });
 
   it.each(tooDeep)('shows stored %s nested too deeply as written', (_, source) => {
-    // The stripped source is parsed again by the renderer, so what matters is
-    // the text that comes out of it, not how that text was escaped.
     const asWritten = source.replace(/\s+/g, ' ');
-    expect(extractPlainText(stripUnsupportedMarkdown(source))).toBe(asWritten);
-    expect(extractPlainText(stripUnsupportedBlockMarkdown(source))).toBe(asWritten);
+    const drawn = (tree: ReturnType<typeof inlineToHast>) => treeToString(tree).replace(/\s+/g, ' ');
+    expect(drawn(inlineToHast(parseForDisplay(source)))).toBe(asWritten);
+    expect(drawn(blockToHast(parseForDisplay(source)))).toBe(asWritten);
     expect(extractPlainText(source)).toBe(asWritten);
+    // Stripped, it is source again, so what matters is the text that comes out
+    // of that, not how the text was escaped.
+    expect(extractPlainText(stripUnsupportedMarkdown(source))).toBe(asWritten);
   });
 
   it('accepts nesting up to the limit', () => {
@@ -760,8 +763,8 @@ describe('nesting limit', () => {
 
   it('renders stored inline HTML that nests too deeply as written', () => {
     const source = '<b>'.repeat(1200) + 'a';
-    expect(treeToString(parseInlineToHast(stripUnsupportedMarkdown(source)))).toBe(source);
-    expect(treeToString(parseBlockToHast(stripUnsupportedBlockMarkdown(source)))).toBe(source);
+    expect(treeToString(inlineToHast(parseForDisplay(source)))).toBe(source);
+    expect(treeToString(blockToHast(parseForDisplay(source)))).toBe(source);
   });
 
   it('keeps long raw HTML that nests within the limit', () => {
@@ -846,8 +849,8 @@ describe('limits on what markdown costs to process', () => {
     ['formatting', '[a] '.repeat(MAX_MARKDOWN_FORMATTING).trim()],
     ['punctuation', '?'.repeat(MAX_MARKDOWN_WORD_PUNCTUATION + 1)],
   ])('shows stored text with too much %s as written', (_, source) => {
-    expect(treeToString(parseInlineToHast(stripUnsupportedMarkdown(source)))).toBe(source);
-    expect(treeToString(parseBlockToHast(stripUnsupportedBlockMarkdown(source)))).toBe(source);
+    expect(treeToString(inlineToHast(parseForDisplay(source)))).toBe(source);
+    expect(treeToString(blockToHast(parseForDisplay(source)))).toBe(source);
     expect(extractPlainText(source)).toBe(source);
   });
 
@@ -897,7 +900,7 @@ describe('bare URLs and email addresses around brackets', () => {
     ['after escaped brackets', '\\[www.example.com \\[a@example.com'],
     ['in other paragraphs and cells', '[a\n\nwww.example.com\n\n|[a|www.example.com|\n|-|-|'],
   ])('are found as they are without the plugin: %s', (_, source) => {
-    expect(parseInlineMarkdown(source)).toEqual(gfmParser.parse(source));
+    expect(parseForDisplay(source).tree).toEqual(gfmParser.parse(source));
   });
 
   describe('after an open bracket', () => {
@@ -929,7 +932,7 @@ describe('bare URLs and email addresses around brackets', () => {
     }
 
     it('are looked for without stepping back over the text again at every word', () => {
-      expect(stepsBack(parseInlineMarkdown, 400)).toBeLessThan(400);
+      expect(stepsBack(parseForDisplay, 400)).toBeLessThan(400);
     });
 
     // Should this fail, `remark-gfm` no longer needs the plugin.
@@ -997,13 +1000,16 @@ describe('extractPlainText', () => {
   it('collapses whitespace', () => {
     expect(extractPlainText('foo   bar\n\nbaz')).toBe('foo bar baz');
   });
+});
 
+describe('plainTextOf', () => {
   it('maps prose text and links, each in its own way, but not code', () => {
     const rewrites = {
       mapText: (text: string) => text.toUpperCase(),
       mapLink: (url: string, text: string) => `${text}→${url}`,
     };
-    expect(extractPlainText('**bold** and `code` and [a *link*](url) and <https://example.com>', rewrites)).toBe(
+    const parsed = parseForDisplay('**bold** and `code` and [a *link*](url) and <https://example.com>');
+    expect(plainTextOf(parsed, rewrites)).toBe(
       'BOLD AND code AND a link→url AND https://example.com→https://example.com',
     );
   });

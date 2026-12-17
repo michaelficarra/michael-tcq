@@ -15,8 +15,9 @@
  * (`src/test/fixtures/zoned-date-times/corpus.json`).
  */
 
-import { extractPlainText } from '@tcq/shared';
+import { plainTextOf } from '@tcq/shared';
 import { githubShortlink } from './githubLinks.js';
+import { parsedMarkdown } from './parsedMarkdown.js';
 import { formatLocalDateTime, type LocalDateTimeOptions } from './timeFormat.js';
 
 /** The numeric fields of a recognised date-time, for the `Date` fallback. */
@@ -269,7 +270,7 @@ export function localiseDateTimes(text: string, options: Omit<LocalDateTimeOptio
  * attributes and notifications that repeat a user-authored field.
  */
 export function plainDisplayText(markdown: string): string {
-  return extractPlainText(markdown, {
+  return plainTextOf(parsedMarkdown(markdown), {
     mapText: (text) => localiseDateTimes(text),
     mapLink: (url, text) => githubShortlink(url, text) ?? text,
   });
