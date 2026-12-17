@@ -2130,13 +2130,15 @@ export function registerSocketHandlers(
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
 
-      const request = meetingManager.getPollRequest(meetingId, parsed.id);
-      if (!request) {
-        refuse('Couldn’t create the poll, as the request has been withdrawn or dismissed.');
-        return;
-      }
+      // Checked first, as another chair may have just started it from this request.
       if (meeting.poll) {
         refuse('Couldn’t approve the request, as a poll is running. Close that one first.');
+        return;
+      }
+      // It may have been withdrawn, dismissed, or replaced by a revision, which has an ID of its own.
+      const request = meetingManager.getPollRequest(meetingId, parsed.id);
+      if (!request) {
+        refuse('Couldn’t create the poll, as the request just changed.');
         return;
       }
 
@@ -2170,7 +2172,7 @@ export function registerSocketHandlers(
 
       const request = meetingManager.getPollRequest(joinedMeetingId, parsed.id);
       if (!request) {
-        socket.emit('error', 'Couldn’t do that, as the request has already gone.');
+        socket.emit('error', 'Couldn’t do that, as the request just changed.');
         return;
       }
 
