@@ -389,6 +389,38 @@ test.describe('Agenda tab', () => {
       await expect(row.getByRole('emphasis')).toHaveText('italic');
       await expect(row.getByRole('code')).toHaveText('code');
     });
+
+    test('the arrow after a link stays on the line of its last word', async ({ page }) => {
+      await createMeeting(page);
+      // As the items of a TC39 agenda have, each a letter further along.
+      await importAgenda(
+        page,
+        Array.from({ length: 40 }, (_, i) => ({
+          type: 'topic',
+          name: `Proposal ${'x'.repeat(i)} for Stage 2 ([proposal](https://example.com/1), [slides](https://example.com/2), [tests](https://example.com/3))`,
+        })),
+      );
+      await goToAgendaTab(page);
+      const links = agendaRows(page).getByRole('link');
+      await expect(links).toHaveCount(120);
+      for (const width of [390, 768]) {
+        await page.setViewportSize({ width, height: 800 });
+        // The arrow is the last part of the link to be drawn.
+        const apart = await agendaRows(page)
+          .first()
+          .locator('..')
+          .evaluate((list) =>
+            [...list.querySelectorAll('a[href^="https://example.com"]')]
+              .filter((link) => {
+                const words = document.createRange();
+                words.selectNodeContents(link);
+                return link.getClientRects().length > words.getClientRects().length;
+              })
+              .map((link) => `${link.textContent} in ${link.closest('li')!.textContent}`),
+          );
+        expect(apart).toEqual([]);
+      }
+    });
   });
 
   test.describe('Agenda Display', () => {

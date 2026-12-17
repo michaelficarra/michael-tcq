@@ -138,6 +138,34 @@ test.describe('Right-to-left text', () => {
     expect(end.right).toBeLessThanOrEqual(middle.left + 1);
   });
 
+  test('has the arrow of a link after its last word, whichever way the rest of the line runs', async ({ page }) => {
+    await createArabicMeeting(page);
+    const [arabic, english] = ['الشرائح', 'slides'];
+    await importAgenda(page, [
+      { type: 'topic', name: `Proposal ([${arabic}](https://example.com/1), [${english}](https://example.com/2))` },
+      { type: 'topic', name: `اقتراح ([${arabic}](https://example.com/1)، [${english}](https://example.com/2))` },
+    ]);
+    for (const row of [
+      agendaRows(page).filter({ hasText: 'Proposal' }),
+      agendaRows(page).filter({ hasText: 'اقتراح' }),
+    ]) {
+      for (const [text, end] of [
+        [arabic, 'left'],
+        [english, 'right'],
+      ] as const) {
+        const link = row.getByRole('link', { name: text });
+        const box = await link.evaluate((element) => {
+          const { left, right } = element.getBoundingClientRect();
+          return { left, right };
+        });
+        const words = await placeOf(link, text);
+        const room = { left: words.left - box.left, right: box.right - words.right };
+        expect(room[end], `at the end of “${text}”`).toBeGreaterThan(8);
+        expect(room[end === 'left' ? 'right' : 'left'], `at the start of “${text}”`).toBeLessThan(2);
+      }
+    }
+  });
+
   test('has the bullets of its lists beside it, and beside any English in them', async ({ page }) => {
     await createArabicMeeting(page);
     await page.getByRole('button', { name: 'Add an agenda prologue' }).click();
