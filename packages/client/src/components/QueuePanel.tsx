@@ -150,6 +150,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: 
           <div
             // The cards that these repeat are still there to be read.
             aria-hidden="true"
+            data-pinned=""
             className="absolute inset-x-0 top-0 z-10 shadow-sm"
             // Beside the scroll bar, where it takes up room.
             style={{ right: scroller.offsetWidth - scroller.clientWidth }}

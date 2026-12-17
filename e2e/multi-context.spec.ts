@@ -478,6 +478,21 @@ test.describe('reading along while others make changes', () => {
     }
   });
 
+  /** Fill the queue with `entries`, each a topic, with its author in parentheses if that isn't the chair whose page this is. */
+  async function fillQueue(page: Page, entries: string[]) {
+    await chooseFromQueueMenu(page, 'Restore queue…');
+    await page.getByLabel(/Queue entries/).fill(entries.map((entry) => `New Topic: ${entry}`).join('\n'));
+    await page.getByRole('button', { name: 'Restore queue' }).click();
+    await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(entries.length);
+  }
+
+  /** The queue's row for `topic`. */
+  const entryRow = (page: Page, topic: string) =>
+    page
+      .getByRole('list', { name: 'Queued speakers' })
+      .getByRole('listitem')
+      .filter({ has: page.getByText(topic, { exact: true }) });
+
   /** Scroll its tab so that the edge of `row` that is named is `distance` below the top of the tab, or above its bottom. */
   async function scrollTo(row: Locator, edge: 'top' | 'bottom', distance: number) {
     await row.evaluate(
@@ -490,6 +505,45 @@ test.describe('reading along while others make changes', () => {
     );
     await drawn(row.page());
   }
+
+  test('the Queue tab stays where it is as an entry is deleted under what is pinned over its top', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createStartedMeeting(page);
+    await fillQueue(
+      page,
+      Array.from({ length: 24 }, (_, i) => `Queued ${i + 1}`),
+    );
+    await raisePointOfOrder(page, 'No sound');
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      await raisePointOfOrder(second.page, 'No captions');
+      await second.page.setViewportSize({ width: 390, height: 700 });
+      // The chair's buttons are held for a moment as that goes up.
+      await expect(page.locator('[data-interaction-locked]')).toHaveCount(0);
+      for (const [covered, read] of [
+        // Further down the queue, and with the start of it covered too.
+        ['Queued 11', 'Queued 14'],
+        ['Queued 2', 'Queued 5'],
+      ]) {
+        // Each point of order has a line there, and who is speaking has a strip,
+        // which between them cover most of 3 entries.
+        await scrollTo(entryRow(second.page, covered), 'top', 70);
+        const strip = (await second.page.locator('[data-now-strip]').boundingBox())!;
+        const row = (await entryRow(second.page, covered).boundingBox())!;
+        expect(row.y + row.height).toBeLessThanOrEqual(strip.y + strip.height);
+        const place = await placeOf(entryRow(second.page, read));
+
+        await deleteEntry(entryRow(page, covered));
+        await expect(entryRow(second.page, covered)).toHaveCount(0);
+        await expectStillAt(entryRow(second.page, read), place);
+      }
+    } finally {
+      await second.context.close();
+    }
+  });
 
   test('the Agenda tab keeps the form being written in where it is as the meeting resumes', async ({
     browser,
@@ -545,13 +599,12 @@ test.describe('reading along while others make changes', () => {
       const listOf = (on: Page) => on.getByRole('list', { name: 'Queued speakers' });
       const list = listOf(second.page);
       await expect(list).toContainText('Queued 24');
-      // The list starts just below the top of the tab. The point of order,
-      // whose card is out of view, has a line pinned there, and browsers don't
-      // hold on to what is under that, which leaves them only the rows.
-      await list.evaluate((el) => {
-        const scroller = el.closest('[data-tab-scroller]')!;
-        scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 30;
-      });
+      // The point of order, whose card is out of view, has a line pinned over
+      // the top of the tab, and the list starts just below that. Browsers don't
+      // hold on to what is under the line, which leaves them only the rows.
+      await scrollTo(list, 'top', 54);
+      const line = (await second.page.locator('[data-points-of-order-overlay]').boundingBox())!;
+      expect((await list.boundingBox())!.y).toBeGreaterThanOrEqual(line.y + line.height);
       const place = await placeOf(list);
       await entryAction(
         listOf(page)
