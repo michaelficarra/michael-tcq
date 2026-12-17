@@ -9,7 +9,7 @@
  */
 
 import { useContext, useEffect, useId, useLayoutEffect, type RefObject } from 'react';
-import { meetingConcluded, userKey, type UserKey } from '@tcq/shared';
+import { isolate, meetingConcluded, userKey, type UserKey } from '@tcq/shared';
 import { FormSheetContext } from '../contexts/FormSheetContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabDraft, useTabHidden } from '../contexts/TabDraftsContext.js';
@@ -59,7 +59,7 @@ export function SheetedTopicEditor({ placeRef, entry, called, onSaved, onCancel 
   } else if (isOwn) {
     note = entry.pending ? 'You’re already in the queue' : 'Editing your entry';
   } else {
-    note = `Editing ${nameIn(meeting?.users ?? {}, entry.userId)}’s entry`;
+    note = `Editing ${isolate(nameIn(meeting?.users ?? {}, entry.userId))}’s entry`;
   }
 
   // In a layout effect, the sheet is drawn in the same task as the row or the

@@ -118,8 +118,11 @@ export function UserName({
           a title so a hover surfaces who this is and where they came from
           (e.g. "Alice Anderson" → "@alice · github"). `userDisplayName`
           falls back to the handle/account id when the name is empty, so
-          the badge never renders an empty label. */}
-      <span title={userLabel(user)}>{userDisplayName(user)}</span>
+          the badge never renders an empty label. The title is on an element
+          around the isolated name, whose direction it would otherwise have. */}
+      <span title={userLabel(user)}>
+        <bdi>{userDisplayName(user)}</bdi>
+      </span>
       {user.isPremium && (
         // Premium-tier verification mark, shown immediately after the
         // display name (verified-account convention). Sized to match
@@ -145,7 +148,11 @@ export function UserName({
         <>
           {' '}
           <span className={`whitespace-nowrap ${organisationClassName}`} title={user.organisation}>
-            (<span className="inline-block max-w-48 truncate align-bottom">{user.organisation}</span>)
+            (
+            <span dir="auto" className="inline-block max-w-48 truncate align-bottom">
+              {user.organisation}
+            </span>
+            )
           </span>
         </>
       )}

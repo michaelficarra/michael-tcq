@@ -91,7 +91,7 @@ export function ContentsGroup({ heading, children }: { heading?: ReactNode; chil
           className={`mb-1 wrap-break-word in-data-sheet:mb-0 in-data-sheet:px-4 in-data-sheet:pt-3 in-data-sheet:pb-2
                       ${subheading}`}
         >
-          {heading}
+          <bdi>{heading}</bdi>
         </p>
       )}
       <ol

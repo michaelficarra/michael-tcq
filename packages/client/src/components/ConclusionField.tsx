@@ -24,6 +24,7 @@ interface ConclusionFieldProps {
 export function ConclusionField({ value, onChange, describedBy, sectionHeadingId }: ConclusionFieldProps) {
   return (
     <textarea
+      dir="auto"
       ref={dialogAutoFocusAtEnd}
       value={value}
       onChange={(e) => onChange(e.target.value)}

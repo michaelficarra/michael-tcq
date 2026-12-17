@@ -42,6 +42,17 @@ describe('UserBadge', () => {
     expect(screen.getByText('ACME Corp').closest('[title="ACME Corp"]')).toHaveClass('whitespace-nowrap');
   });
 
+  it('isolates the name and the organisation, each in its own direction', () => {
+    render(<UserBadge user={{ ...alice, name: 'ليلى 2', organisation: 'شركة (3)' }} />);
+    const name = screen.getByText('ليلى 2');
+    expect(name.tagName).toBe('BDI');
+    // The tooltip is TCQ's own text, so it isn't on what takes the name's direction.
+    expect(name).not.toHaveAttribute('title');
+    expect(name.closest('[title]')).toHaveAttribute('title', '@alice · github');
+    // So that one too long for its place is cut short at its own end.
+    expect(screen.getByText('شركة (3)')).toHaveAttribute('dir', 'auto');
+  });
+
   it('omits the organisation when empty', () => {
     render(<UserBadge user={bob} />);
     expect(screen.getByText('Bob')).toBeInTheDocument();
@@ -82,8 +93,7 @@ describe('UserBadge', () => {
     // The display name surfaces the handle and provider on hover so the
     // user is recoverable when name and handle diverge, and so the same
     // handle on two providers can be told apart.
-    const nameSpan = screen.getByText('Alice');
-    expect(nameSpan).toHaveAttribute('title', '@alice · github');
+    expect(screen.getByTitle('@alice · github')).toHaveTextContent('Alice');
   });
 
   it('shows an ORCID user by display name, with the ORCID iD on hover (not the iD as the label)', () => {
@@ -100,9 +110,7 @@ describe('UserBadge', () => {
       avatarUrl: 'https://gravatar.com/avatar/abc?d=identicon&s=80',
     };
     render(<UserBadge user={grace} />);
-    const nameSpan = screen.getByText('Grace Hopper');
-    expect(nameSpan).toBeInTheDocument();
-    expect(nameSpan).toHaveAttribute('title', '0000-0002-1825-0097 · orcid');
+    expect(screen.getByTitle('0000-0002-1825-0097 · orcid')).toHaveTextContent('Grace Hopper');
     // The iD is not shown as visible label text — only in the tooltip.
     expect(screen.queryByText('0000-0002-1825-0097')).not.toBeInTheDocument();
   });
@@ -120,8 +128,7 @@ describe('UserBadge', () => {
       avatarUrl: '',
     };
     render(<UserBadge user={anon} />);
-    const label = screen.getByText('0000-0002-1825-0097');
-    expect(label).toHaveAttribute('title', '0000-0002-1825-0097 · orcid');
+    expect(screen.getByTitle('0000-0002-1825-0097 · orcid')).toHaveTextContent('0000-0002-1825-0097');
   });
 
   it('shows a Google user by display name, with the email (not the numeric sub) on hover', () => {
@@ -138,8 +145,7 @@ describe('UserBadge', () => {
       email: 'ada@gmail.com',
     };
     render(<UserBadge user={ada} />);
-    const nameSpan = screen.getByText('Ada Lovelace');
-    expect(nameSpan).toHaveAttribute('title', 'ada@gmail.com · google');
+    expect(screen.getByTitle('ada@gmail.com · google')).toHaveTextContent('Ada Lovelace');
     // The numeric sub never appears (neither as label nor tooltip).
     expect(screen.queryByText(/110169484474386276334/)).not.toBeInTheDocument();
   });
@@ -154,7 +160,7 @@ describe('UserBadge', () => {
       avatarUrl: '',
     };
     render(<UserBadge user={noEmail} />);
-    expect(screen.getByText('Ada Lovelace')).toHaveAttribute('title', '110169484474386276334 · google');
+    expect(screen.getByTitle('110169484474386276334 · google')).toHaveTextContent('Ada Lovelace');
   });
 
   it('shows a Microsoft user by display name, with the email/UPN on hover', () => {
@@ -168,7 +174,7 @@ describe('UserBadge', () => {
       email: 'ada@contoso.com',
     };
     render(<UserBadge user={ada} />);
-    expect(screen.getByText('Ada Lovelace')).toHaveAttribute('title', 'ada@contoso.com · microsoft');
+    expect(screen.getByTitle('ada@contoso.com · microsoft')).toHaveTextContent('Ada Lovelace');
   });
 
   it('applies a max-width and truncation to the organisation only (not the name)', () => {

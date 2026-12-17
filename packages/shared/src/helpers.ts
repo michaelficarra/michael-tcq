@@ -49,6 +49,33 @@ export function asUserKey(s: string): UserKey {
   return s as UserKey;
 }
 
+// -- Right-to-left text --------------------------------------------------
+
+/**
+ * A character that makes the text around it run from right to left: a letter of
+ * Hebrew, Arabic, or any other right-to-left script, or a control character
+ * that has the same effect on others.
+ */
+const RIGHT_TO_LEFT =
+  /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}\u200F\u202B\u202E\u2067]/u;
+
+/**
+ * `text`, which somebody typed, to go in a string among other text, such as a
+ * tooltip, a notification, or an option of a list. Right-to-left text would
+ * otherwise take the digits and punctuation beside it for its own, and draw them
+ * on its other side. So it goes between U+2068 and U+2069, which can't be seen,
+ * and have it laid out by itself, in the direction of its first letter. Text with
+ * nothing to isolate is left as it is.
+ *
+ * On a page, an element does the same, and leaves nothing in text that is copied
+ * from it: `<bdi>`, or `dir="auto"` on one that is there already. Text that TCQ
+ * reads back, such as Copy queue's, isn't isolated, as the characters would
+ * become part of what it reads.
+ */
+export function isolate(text: string): string {
+  return RIGHT_TO_LEFT.test(text) ? `\u2068${text}\u2069` : text;
+}
+
 /**
  * Format a user's identity for a hover title / tooltip — always suffixed with
  * the provider so the same display name from two different providers is
@@ -63,7 +90,7 @@ export function asUserKey(s: string): UserKey {
  * when the provider supplied one — is far more recognisable than the id.
  */
 export function userLabel(user: Pick<User, 'provider' | 'accountId' | 'handle' | 'email'>): string {
-  const identifier = user.handle ? `@${user.handle}` : (user.email ?? user.accountId);
+  const identifier = user.handle ? `@${isolate(user.handle)}` : (user.email ?? user.accountId);
   return `${identifier} · ${user.provider}`;
 }
 

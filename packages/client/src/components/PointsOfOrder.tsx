@@ -367,7 +367,7 @@ function Line({
       {phone ? (
         <span className="line-clamp-2 min-w-0 flex-1 leading-snug wrap-anywhere">
           <UserName user={raiser} markSize={16} showOrganisation={false} className="mr-1.5 font-semibold" />
-          {reason}
+          <bdi>{reason}</bdi>
         </span>
       ) : (
         <>
@@ -389,7 +389,7 @@ function Line({
               </span>
             ) : (
               <>
-                <span className="min-w-0 truncate">{reason}</span>
+                <bdi className="min-w-0 truncate">{reason}</bdi>
                 <Support point={point} readOnly={readOnly} tabIndex={tabIndex} className="shrink-0" />
                 {/* It gives way to the reason, as the footer says who will see one too. */}
                 {chairsOnly && (

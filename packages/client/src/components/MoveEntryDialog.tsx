@@ -7,6 +7,7 @@
  */
 
 import { useId, useMemo, useState, type FormEvent } from 'react';
+import { isolate } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import type { EntryMoves, MovePlace } from '../lib/moves.js';
@@ -88,7 +89,7 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
     onClose();
   }
 
-  const title = shown.moves ? `Move “${plainDisplayText(shown.moves.name)}”` : 'Move';
+  const title = shown.moves ? `Move “${isolate(plainDisplayText(shown.moves.name))}”` : 'Move';
   const places = shown.moves?.places ?? [];
   const next = shown.moves?.next;
   const note = places.find((place) => place.id === placeId)?.note;

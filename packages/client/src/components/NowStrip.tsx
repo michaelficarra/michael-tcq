@@ -57,9 +57,13 @@ function SpeakerLine({ meeting }: { meeting: MeetingState }) {
             className="max-w-[40%] shrink-0 truncate font-semibold text-strong max-sm:max-w-[60%]"
             organisationClassName="font-normal text-body max-sm:hidden"
           />
-          <span className="min-w-0 flex-1 truncate text-label">
-            {speaker.eom && <EomPill className="mr-1.5" />}
-            {speaker.pending ? <TypingDots disconnected={speaker.disconnected} /> : plainDisplayText(speaker.topic)}
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-label">
+            {speaker.eom && <EomPill />}
+            {speaker.pending ? (
+              <TypingDots disconnected={speaker.disconnected} />
+            ) : (
+              <bdi className="truncate">{plainDisplayText(speaker.topic)}</bdi>
+            )}
           </span>
           {speakerStartTime && (
             <CountUpTimer since={speakerStartTime} className="shrink-0 font-semibold tabular-nums text-strong" />
@@ -127,12 +131,12 @@ export function NowStrip() {
         <SpeakerLine meeting={meeting} />
         {agendaItem && (
           <div className="flex min-w-0 items-center gap-3 text-xs">
-            <span className="min-w-0 flex-1 truncate text-body">
+            <span className="flex min-w-0 flex-1 text-body">
               <span className="tabular-nums text-stone-500 dark:text-stone-400">
                 {agendaItemNumbers(meeting.agenda).get(agendaItem.id)}
               </span>
               <span className="mx-1 text-stone-400 dark:text-stone-500">·</span>
-              {plainDisplayText(agendaItem.name)}
+              <bdi className="truncate">{plainDisplayText(agendaItem.name)}</bdi>
             </span>
             {current.agendaItemStartTime && (
               <AgendaProgress

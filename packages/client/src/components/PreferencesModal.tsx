@@ -339,6 +339,7 @@ function SortableSavedTopicRow({
       <input
         ref={inputRef}
         type="text"
+        dir="auto"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={handleBlur}

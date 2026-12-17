@@ -73,9 +73,9 @@ export function PollBar({ onShow, presenting, voteRef }: PollBarProps) {
             Poll
           </span>{' '}
           {question && (
-            <span id={questionId} title={question} className="min-w-0 truncate font-medium text-title max-sm:hidden">
+            <bdi id={questionId} title={question} className="min-w-0 truncate font-medium text-title max-sm:hidden">
               {question}
-            </span>
+            </bdi>
           )}{' '}
           <span className="shrink-0 sm:ml-auto">
             {/* An empty className drops the timer's own size and colour, so

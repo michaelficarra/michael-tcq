@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import type { AdvanceResponse, MeetingState } from '@tcq/shared';
+import { isolate, type AdvanceResponse, type MeetingState } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
@@ -61,11 +61,11 @@ interface OwnAdvance {
   agendaItemId: string | undefined;
 }
 
-/** The name of the current speaker, as their badge gives it, or undefined if nobody is speaking. */
+/** The name of the current speaker, as their badge gives it, isolated for a toast, or undefined if nobody is speaking. */
 function speakerName(meeting: MeetingState): string | undefined {
   const { speaker } = meeting.current;
   if (!speaker) return undefined;
-  return nameIn(meeting.users, speaker.userId);
+  return isolate(nameIn(meeting.users, speaker.userId));
 }
 
 export function useNextSpeaker(): NextSpeaker {

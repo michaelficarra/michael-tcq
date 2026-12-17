@@ -5,7 +5,7 @@
  * whose thumb slipped in it, can tell before confirming.
  */
 
-import type { QueueEntry, User, UserKey } from '@tcq/shared';
+import { isolate, type QueueEntry, type User, type UserKey } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useLastShown } from '../hooks/useLastShown.js';
 import { nameIn } from '../lib/userNames.js';
@@ -55,7 +55,8 @@ export function DeleteQueueEntryDialog({ entry, viewerKey, users, onConfirm, onC
  * An entry still being composed has only a placeholder for a topic, which the
  * queue doesn't show either.
  */
-function question(entry: QueueEntry, isOwn: boolean, author: string): string {
+function question(entry: QueueEntry, isOwn: boolean, name: string): string {
+  const author = isolate(name);
   if (entry.pending) return `Delete the entry that ${isOwn ? 'you’re' : `${author} is`} still writing?`;
-  return `Delete ${isOwn ? 'your' : `${author}’s`} entry, “${plainDisplayText(entry.topic)}”?`;
+  return `Delete ${isOwn ? 'your' : `${author}’s`} entry, “${isolate(plainDisplayText(entry.topic))}”?`;
 }

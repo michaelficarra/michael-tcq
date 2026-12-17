@@ -47,7 +47,9 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
         title={
           <>
             Invite participants{' '}
-            <span className="text-sm font-normal text-stone-500 dark:text-stone-400">to {title}</span>
+            <span className="text-sm font-normal text-stone-500 dark:text-stone-400">
+              to <bdi>{title}</bdi>
+            </span>
           </>
         }
         onClose={onClose}

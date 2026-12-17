@@ -11,6 +11,7 @@
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   formatShortDuration,
+  isolate,
   MAX_AGENDA_ENTRIES,
   type AgendaDocumentEntry,
   type AgendaEntry,
@@ -235,7 +236,7 @@ function ChoiceRow({ entry, already, highlighted, ticked, onTick }: ChoiceRowPro
   const isSession = entry.type === 'session';
   const minutes = isSession ? entry.capacity : entry.duration;
   const details = [
-    ...(isSession || already ? [] : [entry.presenters?.join(', ')]),
+    ...(isSession || already ? [] : [entry.presenters?.map(isolate).join(', ')]),
     minutes === undefined ? '' : formatShortDuration(Math.round(minutes)),
   ].filter(Boolean);
   return (
@@ -258,7 +259,7 @@ function ChoiceRow({ entry, already, highlighted, ticked, onTick }: ChoiceRowPro
           } ${highlighted || isSession ? 'font-semibold' : ''}`}
         >
           {isSession && <span className="sr-only">Session: </span>}
-          {plainDisplayText(entry.name)}
+          <bdi>{plainDisplayText(entry.name)}</bdi>
         </span>
         <span className="text-body tabular-nums">{details.join(' · ')}</span>
       </span>

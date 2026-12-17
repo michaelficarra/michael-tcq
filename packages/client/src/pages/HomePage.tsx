@@ -337,6 +337,7 @@ function NewMeetingButton() {
                   {...field}
                   ref={titleRef}
                   type="text"
+                  dir="auto"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   maxLength={MAX_MEETING_TITLE_LENGTH}

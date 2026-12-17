@@ -28,7 +28,7 @@ import { comingSession, placeInAgenda } from '../lib/followAgenda.js';
 import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
 import { tabOfFragment } from '../lib/meetingTabs.js';
 import { currentRow } from '../lib/rowStyles.js';
-import { nameIn } from '../lib/userNames.js';
+import { namesIn } from '../lib/userNames.js';
 import { AgendaEstimateBar, AgendaTimeLeft, AgendaTimeUsed } from './AgendaProgress.js';
 import { ChairsSection } from './ChairsSection.js';
 import { DurationPill } from './DurationPill.js';
@@ -158,7 +158,7 @@ function PresentedList({ meeting }: { meeting: MeetingState }) {
                   );
                 }
                 const row = { item: entry, place, number: itemNumbers.get(entry.id) ?? 0 };
-                const presenters = entry.presenterIds.map((id) => nameIn(users, id)).join(', ');
+                const presenters = namesIn(users, entry.presenterIds);
                 if (index === currentIndex) {
                   return (
                     <CurrentRow
@@ -262,8 +262,8 @@ const ItemRow = memo(function ItemRow({ item, place, number, presenters, isPast,
       }`}
     >
       <span className={NUMBER_CLASSES}>{number}</span>
-      <div className={`min-w-0 flex-1 ${isPast ? 'truncate' : ''}`}>
-        <InlineMarkdown className={isPast ? '' : 'font-medium'}>{item.name}</InlineMarkdown>
+      <div className={`min-w-0 flex-1 ${isPast ? 'flex' : ''}`}>
+        <InlineMarkdown className={isPast ? 'truncate' : 'font-medium'}>{item.name}</InlineMarkdown>
         {presenters && <p className="text-base text-body">{presenters}</p>}
       </div>
       {item.durationMs != null && item.durationMs > 0 && (

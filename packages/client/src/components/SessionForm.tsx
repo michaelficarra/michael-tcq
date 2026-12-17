@@ -13,7 +13,7 @@ import type { Session, SessionEditPayload } from '@tcq/shared';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { parseMinutes } from '../lib/minutes.js';
-import { MAX_SESSION_NAME_LENGTH } from '@tcq/shared';
+import { isolate, MAX_SESSION_NAME_LENGTH } from '@tcq/shared';
 import { EditorForm } from './EditorForm.js';
 import { EntryNameField } from './EntryNameField.js';
 import { MinutesField } from './MinutesField.js';
@@ -69,7 +69,7 @@ export function SessionForm({ afterId, below, onCancel, onSubmit }: SessionFormP
   return (
     <EditorForm
       title="Add session"
-      note={below !== undefined ? `Below “${below}”` : undefined}
+      note={below !== undefined ? `Below “${isolate(below)}”` : undefined}
       label="Add session"
       submitLabel="Add"
       error={error}

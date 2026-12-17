@@ -273,8 +273,8 @@ const SessionRow = memo(function SessionRow({
   return (
     <li className="my-1 border-y border-stone-300 bg-stone-100 px-2 pt-1 pb-1.5 dark:border-stone-600 dark:bg-stone-800">
       <div className="flex items-baseline gap-2">
-        <span className={`min-w-0 flex-1 truncate ${sectionHeading}`} title={plainDisplayText(session.name)}>
-          <InlineMarkdown>{session.name}</InlineMarkdown>
+        <span className={`flex min-w-0 flex-1 ${sectionHeading}`} title={plainDisplayText(session.name)}>
+          <InlineMarkdown className="truncate">{session.name}</InlineMarkdown>
         </span>
         {/* The current session and those after it aren't past yet. */}
         <SessionTime runTotal={runTotal} capacity={session.capacity} isPast={false} className="shrink-0 text-xs" />

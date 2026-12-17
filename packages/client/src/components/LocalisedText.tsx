@@ -21,10 +21,13 @@ export function LocalisedText({ children }: { children: string }) {
   for (const { index, source, epochMs, hasSeconds } of matches) {
     if (index > last) pieces.push(children.slice(last, index));
     // The dotted underline hints that the text was converted. The tooltip
-    // gives the source as typed, so the original zone is never lost.
+    // gives the source as typed, so the original zone is never lost. The
+    // converted text is isolated, as it is TCQ's own, and right-to-left text
+    // around it would put its parts out of order.
     pieces.push(
       <time
         key={index}
+        dir="auto"
         dateTime={new Date(epochMs).toISOString()}
         title={source}
         className="underline decoration-dotted underline-offset-2 cursor-help"

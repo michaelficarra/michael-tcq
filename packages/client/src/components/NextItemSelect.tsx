@@ -107,7 +107,9 @@ function optionsFor(meeting: MeetingState) {
 function ItemOption({ item }: { item: AgendaItem }) {
   return (
     <option value={item.id}>
-      <span className="tcq-option-name">{placeName(item.name)}</span>
+      <span dir="auto" className="tcq-option-name">
+        {placeName(item.name)}
+      </span>
       {item.durationMs ? (
         <>
           <span className="tcq-option-dot"> · </span>

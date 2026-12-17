@@ -257,6 +257,7 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
       >
         <textarea
           ref={dialogAutoFocusAtEnd}
+          dir="auto"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           maxLength={MAX_PROLOGUE_EPILOGUE_LENGTH}

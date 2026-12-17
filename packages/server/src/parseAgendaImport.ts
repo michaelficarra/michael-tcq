@@ -1,4 +1,4 @@
-import { AgendaDocumentSchema, type AgendaDocumentEntry } from '@tcq/shared';
+import { AgendaDocumentSchema, isolate, type AgendaDocumentEntry } from '@tcq/shared';
 
 /** What reading an agenda document gives: its entries, or what is wrong with it. */
 export type ParseAgendaImportResult = { ok: true; entries: AgendaDocumentEntry[] } | { ok: false; error: string };
@@ -14,7 +14,7 @@ export function entryLabel(index: number, name: unknown): string {
   const position = `Entry ${index + 1}`;
   if (typeof name !== 'string' || name.trim() === '') return position;
   const preview = name.length > NAME_PREVIEW_LENGTH ? `${name.slice(0, NAME_PREVIEW_LENGTH)}…` : name;
-  return `${position} (“${preview}”)`;
+  return `${position} (“${isolate(preview)}”)`;
 }
 
 /** Validate an agenda import document (see `AgendaDocumentSchema`), naming the first entry that is at fault. */

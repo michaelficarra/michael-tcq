@@ -171,7 +171,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
               }`}
             >
               <p
-                className={`min-w-0 font-semibold text-title max-sm:flex-1 max-sm:truncate ${
+                className={`min-w-0 font-semibold text-title max-sm:flex max-sm:flex-1 ${
                   presenting ? (pointCount > 0 ? 'sm:line-clamp-1' : 'sm:line-clamp-2') : ''
                 }`}
               >
@@ -182,7 +182,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                 <span aria-hidden="true" className="mx-1.5 font-normal text-stone-400 dark:text-stone-500">
                   ·
                 </span>
-                <InlineMarkdown>{agendaItem.name}</InlineMarkdown>
+                <InlineMarkdown className="max-sm:truncate">{agendaItem.name}</InlineMarkdown>
               </p>
               {agendaItem.presenterIds.length > 0 && (
                 <div className="flex flex-wrap items-center gap-x-3 text-sm text-body max-sm:hidden">
@@ -295,14 +295,17 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                   className="sr-only font-medium text-label sm:not-sr-only sm:shrink-0"
                   title={users[topic.userId] && userLabel(users[topic.userId])}
                 >
-                  {nameIn(users, topic.userId)}
+                  <bdi>{nameIn(users, topic.userId)}</bdi>
                 </span>
                 <span aria-hidden="true" className="hidden text-stone-400 sm:inline dark:text-stone-500">
                   ·
                 </span>
-                <span className="max-w-max min-w-0 flex-1 basis-24 truncate" title={plainDisplayText(topic.topic)}>
-                  {topic.eom && <EomPill className="mr-1.5" />}
-                  <InlineMarkdown>{topic.topic}</InlineMarkdown>
+                <span
+                  className="flex max-w-max min-w-0 flex-1 basis-24 items-center gap-1.5"
+                  title={plainDisplayText(topic.topic)}
+                >
+                  {topic.eom && <EomPill />}
+                  <InlineMarkdown className="truncate">{topic.topic}</InlineMarkdown>
                 </span>
                 {topic.eom && (
                   <EomSupport

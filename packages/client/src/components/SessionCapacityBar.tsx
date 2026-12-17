@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { AgendaItem } from '@tcq/shared';
-import { formatShortDuration, roundToMinutes } from '@tcq/shared';
+import { formatShortDuration, isolate, roundToMinutes } from '@tcq/shared';
 import { capacityBarLayout, type CapacityBarPiece } from '../lib/capacityBar.js';
 import { meterTrack } from '../lib/meterStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -103,7 +103,7 @@ export function SessionCapacityBar({
                 key={pieceKey(piece)}
                 data-fill={fill}
                 data-past={past || undefined}
-                title={`${plainDisplayText(piece.item.name)} · ${formatShortDuration(roundToMinutes(piece.durationMs))}${
+                title={`${isolate(plainDisplayText(piece.item.name))} · ${formatShortDuration(roundToMinutes(piece.durationMs))}${
                   piece.overrun ? ' over' : ''
                 }`}
                 className={`tcq-piece absolute inset-y-0 ${FILLS[fill]} ${

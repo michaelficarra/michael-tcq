@@ -116,7 +116,7 @@ function MeetingLink({ meeting, className }: { meeting: MyMeetingSummary; classN
                   in-[li:last-child]:after:rounded-b-[calc(var(--radius-card)-1px)]
                   focus-visible:after:focus-ring focus-visible:after:-outline-offset-2 ${className}`}
     >
-      {meeting.title}
+      <bdi>{meeting.title}</bdi>
     </Link>
   );
 }
@@ -179,7 +179,7 @@ function LiveMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
       </span>
       {meeting.currentAgendaItemName !== undefined && (
         <p className="mt-1.5 min-w-0 text-sm text-label [grid-area:now] [overflow-wrap:anywhere]">
-          <span className="text-body">Now:</span> {plainDisplayText(meeting.currentAgendaItemName)}
+          <span className="text-body">Now:</span> <bdi>{plainDisplayText(meeting.currentAgendaItemName)}</bdi>
         </p>
       )}
       {/* On wider screens, level with the last line of what is being discussed. */}

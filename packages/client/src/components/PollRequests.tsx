@@ -227,10 +227,10 @@ function PollRequestRow({
       </span>
       <span
         id={topicId}
-        className="min-w-32 flex-1 truncate text-title max-sm:order-first max-sm:basis-full max-sm:font-medium"
+        className="flex min-w-32 flex-1 text-title max-sm:order-first max-sm:basis-full max-sm:font-medium"
       >
         {request.topic ? (
-          <InlineMarkdown>{request.topic}</InlineMarkdown>
+          <InlineMarkdown className="truncate">{request.topic}</InlineMarkdown>
         ) : (
           <span className="italic text-body">No topic</span>
         )}

@@ -9,7 +9,7 @@
 import { useId, type ReactNode } from 'react';
 import type { AgendaItem, User, UserKey } from '@tcq/shared';
 import { subheading } from './ui/headingStyles.js';
-import { nameIn } from '../lib/userNames.js';
+import { namesIn } from '../lib/userNames.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 
 /** The look of what a row of the summary names, above the details of it. */
@@ -66,9 +66,7 @@ export function SummaryItem({ item, users }: SummaryItemProps) {
   return (
     <>
       <InlineMarkdown className={NAME}>{item.name}</InlineMarkdown>
-      {item.presenterIds.length > 0 && (
-        <p className="text-body">{item.presenterIds.map((id) => nameIn(users, id)).join(', ')}</p>
-      )}
+      {item.presenterIds.length > 0 && <p className="text-body">{namesIn(users, item.presenterIds)}</p>}
     </>
   );
 }

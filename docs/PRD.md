@@ -321,6 +321,14 @@ Every control that copies to the clipboard — **Copy link** (see **Meetings →
 
 Every date and time TCQ shows is in the viewer's own time zone. Day and month names are in English, like the rest of the interface, but the order of day and month and the choice of a 12- or 24-hour clock follow the viewer's own locale. A viewer whose browser prefers French sees "Wed, 9 Dec, 00:00" rather than "mer. 9 déc., 00:00", and a viewer in the United States sees "Wed, Dec 9, 12:00 AM". Where English has no regional variant for the viewer's region, international English conventions (day before month) are used, still with the viewer's own clock.
 
+## Right-to-Left Text
+
+The interface is in English, but people can write in any script. Whatever they write in a right-to-left one, such as Arabic or Hebrew, reads in its own direction, along with any digits, punctuation, and English words in it, and leaves everything around it in order. This goes for the names of people and organisations, the meeting's title, agenda items, sessions, topics, reasons for points of order, poll topics and options, and conclusions, wherever TCQ shows them, including in tooltips, notifications, and lists to choose from. So the number of items in a session still comes after the session's name, and a list of presenters is still in the order that they were entered in.
+
+The direction of a text is that of its first letter, and a field takes that direction as the text is typed. In the prologue and epilogue, each paragraph, heading, list item, and table cell has its own, and code always runs from left to right. Text that is too long for its place is cut short at its end, never at its beginning.
+
+Text that is copied or exported holds only what people wrote, with nothing added to it.
+
 ## Markdown & Links
 
 ### Inline markdown

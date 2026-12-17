@@ -67,7 +67,7 @@ import { PollResultBar } from './PollResultBar.js';
 import { ScrollPane } from './ScrollPane.js';
 import { SheetHandle } from './SheetHandle.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
-import { nameIn } from '../lib/userNames.js';
+import { namesIn } from '../lib/userNames.js';
 
 /** A row of the options' grid, whether or not it can be pressed. Its border takes up room either way. */
 const ROW = 'col-span-full grid grid-cols-subgrid items-center rounded-control border px-3 text-left text-sm';
@@ -278,7 +278,7 @@ export function PollReactions({
             const reactors = reactorsByOption.get(option.id) ?? [];
             const count = reactors.length;
             const isSelected = viewerKey !== undefined && reactors.includes(viewerKey);
-            const names = reactors.map((key) => nameIn(meeting.users, key)).join(', ');
+            const names = namesIn(meeting.users, reactors);
             const label = localiseDateTimes(option.label);
 
             // At least 44px tall on phones, to suit a thumb, and no shorter
@@ -293,6 +293,7 @@ export function PollReactions({
                       label as wide as it is in bold, so choosing the longest
                       option doesn't widen the label column and move every bar. */}
                   <span
+                    dir="auto"
                     data-label={label}
                     className={`min-w-0 wrap-break-word after:invisible after:block after:h-0 after:overflow-hidden
                                 after:font-semibold after:content-[attr(data-label)] ${isSelected ? 'font-semibold' : ''}`}

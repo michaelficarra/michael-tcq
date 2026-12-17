@@ -105,6 +105,21 @@ async function expectDirectlyAbove(upper: Locator, lower: Locator) {
 }
 
 /**
+ * Check that `text` isn't cut short. What would cut it is found by its style, as
+ * it may be the text's own element or one further out, and measuring any other
+ * would find nothing wrong.
+ */
+async function expectWhole(text: Locator) {
+  const cutOff = await text.evaluate((element) => {
+    let box: Element | null = element;
+    while (box && getComputedStyle(box).textOverflow !== 'ellipsis') box = box.parentElement;
+    if (!box) throw new Error('Nothing would cut this short');
+    return box.scrollWidth - box.clientWidth;
+  });
+  expect(cutOff).toBeLessThanOrEqual(0);
+}
+
+/**
  * Check that neither the page, nor any tab, nor the header scrolls sideways.
  * Each tab scrolls in a box of its own, as does the header's row.
  */
@@ -380,7 +395,7 @@ test.describe('Phone layout', () => {
       const topic = line.getByTitle('I support this');
       const supporters = line.getByRole('group', { name: '+1s' });
       await expect(supporters).toContainText('and 1 more');
-      expect(await topic.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      await expectWhole(topic.getByText('I support this'));
       const above = await box(topic);
       expect((await box(supporters)).y).toBeGreaterThanOrEqual(above.y + above.height);
       await expectNoSidewaysOverflow(page);
@@ -501,8 +516,7 @@ test.describe('Phone layout', () => {
         const name = strip.getByText('Szabolcs Szabolcsi-Toth', { exact: true });
         await expect(name).toBeVisible();
         await expect(strip.getByText('BinX Zrt')).toBeHidden();
-        // The name's parent is what would cut it short.
-        expect(await name.evaluate(({ parentElement: p }) => p!.scrollWidth - p!.clientWidth)).toBeLessThanOrEqual(0);
+        await expectWhole(name);
         await expectNoSidewaysOverflow(page);
       };
       await page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last().scrollIntoViewIfNeeded();

@@ -36,6 +36,11 @@ describe('parseAgendaDocument', () => {
     ]);
   });
 
+  it('isolates a right-to-left name in saying what is wrong with its entry', () => {
+    const result = parseAgendaDocument([{ type: 'topic', name: 'اقتراح 2', duration: 0 }]);
+    expect(result).toEqual({ ok: false, error: expect.stringMatching(/^Entry 1 \(“\u2068اقتراح 2\u2069”\): /) });
+  });
+
   it('rejects a session without a capacity', () => {
     const result = parseAgendaDocument([{ type: 'session', name: 'No capacity' }]);
     expect(result.ok).toBe(false);

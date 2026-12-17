@@ -33,6 +33,17 @@ All but the last are in `packages/client/src/components/ui/`, where a comment on
 - Each type of entry has 1 icon and 1 colour, from `entryTypes.tsx`, wherever it is shown.
 - Nothing is told apart by its colour alone. The high contrast themes have few colours, and Windows' contrast themes replace them all.
 
+## Text that people write
+
+A name, a topic, or a title can be in a right-to-left script, such as Arabic, which would draw the digits and punctuation beside it on its other side. So whatever somebody wrote is isolated from TCQ's own words, wherever it is shown:
+
+- On the page, it goes in a `<bdi>`, without the quotation marks or the number beside it. `InlineMarkdown`, `BlockMarkdown`, `UserName`, and `UserBadge` see to that themselves. An element that holds nothing else can have `dir="auto"` instead.
+- In a string, such as a `title`, a toast, or an option of a `select`, it goes through `isolate` from `@tcq/shared`. `namesIn` does that for a list of people.
+- What cuts it short is the element that isolates it, as in `<InlineMarkdown className="truncate">`, inside a `flex` one. If the element around it did, right-to-left text would lose its beginning.
+- A field for it has `dir="auto"`.
+
+What TCQ reads back, such as a copied queue or an agenda file, is left as it was written.
+
 ## Leaving a dialog
 
 A dialog has 1 button to leave it by:

@@ -54,6 +54,7 @@
 import type { MouseEvent } from 'react';
 import type { CurrentContext, QueueEntryType } from '@tcq/shared';
 import {
+  isolate,
   meetingConcluded,
   meetingNotRunningReason,
   POINT_OF_ORDER_LABEL,
@@ -196,8 +197,10 @@ export function SpeakerControls({
   // What Reply replies to. It may still be being written by whoever raised it.
   const replyTitle =
     topic &&
-    `Reply to: ${plainDisplayText(
-      entryTitle({ type: 'topic', topic: topic.topic, pending: topic.speakerId === speaker?.id && speaker.pending }),
+    `Reply to: ${isolate(
+      plainDisplayText(
+        entryTitle({ type: 'topic', topic: topic.topic, pending: topic.speakerId === speaker?.id && speaker.pending }),
+      ),
     )}`;
 
   /** Whether part of the row takes its short form: on a phone, all but Reply do from the start. */
@@ -563,9 +566,7 @@ function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly }: Save
                       <EomPill />{' '}
                     </>
                   )}
-                  <span className="min-w-0 flex-1 text-left whitespace-nowrap overflow-hidden text-ellipsis">
-                    {text}
-                  </span>
+                  <bdi className="truncate">{text}</bdi>
                 </MenuItem>
               );
             })

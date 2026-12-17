@@ -39,6 +39,36 @@ describe('BlockMarkdown', () => {
     expect(container.querySelector('details abbr')).toHaveAttribute('title', 'Ecma TC39');
   });
 
+  it('gives each block the direction of its own text, and what holds several that of its first', () => {
+    const { container } = render(
+      <BlockMarkdown>
+        {[
+          '# عنوان',
+          'English',
+          '- أول\n- second',
+          '1. أول',
+          '> اقتباس',
+          '| من | متى |\n| --- | --- |\n| ليلى | 10:00 |',
+          '<details><summary>المزيد</summary>مخفي</details>',
+          '```\nf()\n```',
+        ].join('\n\n')}
+      </BlockMarkdown>,
+    );
+    for (const tag of ['h1', 'p', 'li', 'th', 'td', 'summary']) {
+      const blocks = [...container.querySelectorAll(tag)];
+      expect(blocks).not.toHaveLength(0);
+      for (const block of blocks) {
+        expect(block).toHaveClass('bidi-plaintext');
+        // A browser looking for the first text of what holds it passes over anything that has a `dir`.
+        expect(block).not.toHaveAttribute('dir');
+      }
+    }
+    for (const tag of ['ul', 'ol', 'blockquote', 'table', 'details']) {
+      expect(container.querySelector(tag)).toHaveAttribute('dir', 'auto');
+    }
+    expect(container.querySelector('pre')).toHaveAttribute('dir', 'ltr');
+  });
+
   describe('zoned date-times', () => {
     // 2026-05-19T10:00 in Amsterdam, formatted for whoever runs the tests.
     const local = formatLocalDateTime(Date.UTC(2026, 4, 19, 8), { hasSeconds: false });
