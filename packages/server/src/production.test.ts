@@ -31,7 +31,11 @@ describe('the server in production', () => {
     const res = await startLogin({ 'X-Forwarded-Proto': 'https' });
     expect(res.status).toBe(302);
     const cookie = res.headers.get('set-cookie') ?? '';
-    expect(cookie).toMatch(/^connect\.sid=/);
+    // Browsers let no other host set a cookie with this prefix, such as one
+    // holding a session of its choosing.
+    expect(cookie).toMatch(/^__Host-tcq\.sid=/);
+    expect(cookie).toMatch(/; Path=\/;/);
+    expect(cookie).not.toMatch(/Domain/);
     expect(cookie).toMatch(/; Secure/);
     expect(cookie).toMatch(/; HttpOnly/);
     expect(cookie).toMatch(/; SameSite=Lax/);

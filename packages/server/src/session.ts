@@ -1,15 +1,41 @@
 /**
- * Session type augmentation.
- *
- * Extends the express-session types to include our custom fields.
- * This file is imported by index.ts to ensure the augmentation is
- * available everywhere.
+ * Sessions: the cookie that names one, the user it holds, and what each
+ * request does with them. Also extends the express-session types to include
+ * our custom fields.
  */
 
 import type { RequestHandler } from 'express';
 import type { User } from '@tcq/shared';
 import { isAdmin } from './admin.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
+
+/**
+ * The session cookie's name and attributes, as express-session's options take
+ * them. Whatever deletes the cookie has to give the same ones.
+ *
+ * In production the name has the `__Host-` prefix, with which browsers accept
+ * the cookie only from this very host. Without it, a page elsewhere under the
+ * registered domain could set one for the whole domain, and have its visitors
+ * use TCQ in a session of its choosing. The prefix calls for `Secure`, which
+ * needs HTTPS, so development does without both.
+ */
+export function sessionCookie() {
+  const secure = process.env.NODE_ENV === 'production';
+  return {
+    name: secure ? '__Host-tcq.sid' : 'tcq.sid',
+    cookie: {
+      path: '/',
+      secure,
+      httpOnly: true,
+      // Secondary CSRF defence behind the OAuth `state` nonce: the browser won't
+      // attach the session cookie to cross-site requests. `lax` (not `strict`)
+      // still sends it on the top-level navigation back from the OAuth provider's
+      // callback redirect, which is exactly the flow we need to keep working.
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+    },
+  } as const;
+}
 
 /**
  * The authenticated user as stored on the session. `User` plus a cached

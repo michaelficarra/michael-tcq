@@ -23,7 +23,7 @@ import { enabledProviders } from './auth/registry.js';
 import { requireAuth } from './requireAuth.js';
 import { noStoreByDefault } from './cachePolicy.js';
 import { mockAuth, isMockAuthEnabled } from './mockAuth.js';
-import { onHandshake, refreshSessionUser } from './session.js';
+import { onHandshake, refreshSessionUser, sessionCookie } from './session.js';
 import { securityHeaders } from './securityHeaders.js';
 import { registerSocketHandlers } from './socket.js';
 import { isFromAnotherOrigin } from './socketOrigin.js';
@@ -118,22 +118,11 @@ const appSettingsManager = new AppSettingsManager(appSettingsStore);
 // --- Session middleware (shared between Express and Socket.IO) ---
 
 const sessionMiddleware = session({
+  ...sessionCookie(),
   secret: SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
   store: sessionStore,
-  cookie: {
-    // Only use secure cookies in production (behind HTTPS).
-    // NODE_ENV is set to 'production' in the Dockerfile.
-    secure: process.env.NODE_ENV === 'production',
-    httpOnly: true,
-    // Secondary CSRF defence behind the OAuth `state` nonce: the browser won't
-    // attach the session cookie to cross-site requests. `lax` (not `strict`)
-    // still sends it on the top-level navigation back from the OAuth provider's
-    // callback redirect, which is exactly the flow we need to keep working.
-    sameSite: 'lax',
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-  },
 });
 
 // Trust the reverse proxy in front of the server (Caddy), which says whether a
