@@ -496,8 +496,6 @@ The server is a single process on a small VM, each meeting is persisted as one F
 
 `securityHeaders.ts` is the first middleware, so that its headers go out with whatever Express answers, and it is given to Socket.IO too, which answers its own requests before Express sees them. It gives a reason for each header: they keep meeting links from other sites (`Referrer-Policy`), other pages from showing TCQ in a frame (`Content-Security-Policy`), reaching a window of it (`Cross-Origin-Opener-Policy`), or loading anything of its (`Cross-Origin-Resource-Policy`), and browsers to the types that responses say they have (`X-Content-Type-Options`) and to HTTPS (`Strict-Transport-Security`, in production only). They are set here rather than in the Caddyfile so that they deploy with the code, and tests cover them.
 
-`index.ts` also has caches keep nothing that `/api` answers (`Cache-Control: no-store`), as much of it is about whoever is signed in. An endpoint whose answers are worth keeping replaces that header: only a meeting's log does, which can be large, and which the browser checks with the server before each use.
-
 ## Real-Time Communication: Socket.IO
 
 Socket.IO is the right transport for TCQ because it directly maps to the application's needs:

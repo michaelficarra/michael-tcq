@@ -140,14 +140,6 @@ app.use(securityHeaders);
 // Don't tell everyone what the server runs on.
 app.disable('x-powered-by');
 
-// Keep what the API answers, much of it about whoever is signed in, out of
-// caches. An endpoint whose answers are worth keeping sets this header again
-// for itself, as the log's does.
-app.use('/api', (_req, res, next) => {
-  res.setHeader('Cache-Control', 'no-store');
-  next();
-});
-
 // Structured access logging — emits a GCP HttpRequest-shaped entry when each
 // response finishes, by when the middleware below has found the user, if the
 // request has one.
