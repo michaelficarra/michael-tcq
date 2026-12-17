@@ -10,6 +10,7 @@ import {
   MAX_AGENDA_FILE_BYTES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_AGENDA_MINUTES,
+  MAX_CLIENT_ERROR_EVENT_BYTES,
   MAX_MEETING_TITLE_LENGTH,
   MAX_PRESENTERS_PER_ITEM,
   MAX_USER_HANDLE_LENGTH,
@@ -19,6 +20,7 @@ import { providerById } from './auth/registry.js';
 import { RATE_LIMITS } from './rateLimit.js';
 import { setPublicFetchForTesting, PublicFetchError } from './publicFetch.js';
 import { getErrorCount } from './errorBuffer.js';
+import { errorHandler } from './errorHandler.js';
 import { githubProvider } from './auth/github.js';
 import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
@@ -1691,6 +1693,16 @@ describe('Meeting REST routes', () => {
       expect(getErrorCount()).toBe(errorsBefore);
     });
 
+    it('logs the ID that the same error has in Sentry', async () => {
+      const eventId = '0123456789abcdef0123456789abcdef';
+      const capture = captureLog();
+      await report({ ...REPORT, eventId });
+      capture.restore();
+      expect(capture.entries('client_error')).toEqual([
+        expect.objectContaining({ clientError: { ...REPORT, eventId } }),
+      ]);
+    });
+
     it('refuses anything else', async () => {
       const capture = captureLog();
       expect((await report({ ...REPORT, kind: 'other' })).status).toBe(400);
@@ -1837,6 +1849,108 @@ describe('Meeting REST routes', () => {
       // read-only suggestion endpoint, not a meeting-scoped action.
       expect(await suggested('q=mike&meetingId=nope')).toEqual(expect.arrayContaining(['mikemurry', 'mikesamuel']));
     });
+  });
+});
+
+describe('POST /api/client-errors/event', () => {
+  const EVENT_ID = '0123456789abcdef0123456789abcdef';
+  const ENVELOPE = [
+    { event_id: EVENT_ID },
+    { type: 'event' },
+    { event_id: EVENT_ID, exception: { values: [{ type: 'TypeError', value: 'nothing there' }] } },
+  ]
+    .map((part) => JSON.stringify(part))
+    .join('\n');
+
+  /** Closes whatever a test started, the latest first. */
+  let closers: (() => void)[];
+  /** What the stand-in for Sentry was sent. */
+  let received: string[];
+
+  beforeEach(() => {
+    closers = [];
+    received = [];
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    for (const close of closers.reverse()) close();
+  });
+
+  /** Start TCQ, passing errors on to a stand-in for Sentry unless `configured` is false. */
+  async function start({ configured = true, user = TEST_USER as User | null } = {}) {
+    const standIn = express();
+    standIn.use(express.text({ type: '*/*' }), (req, res) => {
+      received.push(req.body);
+      res.json({});
+    });
+    const sentry = await listen(standIn);
+    closers.push(sentry.close);
+    vi.stubEnv('SENTRY_DSN', configured ? `${sentry.baseUrl.replace('//', '//publickey@')}/12345` : '');
+
+    const app = express();
+    app.use(express.json());
+    app.use(session({ secret: 'test', resave: false, saveUninitialized: false }));
+    app.use((req, _res, next) => {
+      if (user) req.session.user = toSessionUser(user);
+      next();
+    });
+    app.use('/api', createMeetingRoutes(new MeetingManager(new InMemoryStore()), {} as never, emptyAppSettings()));
+    app.use(errorHandler);
+    const { baseUrl, close } = await listen(app);
+    closers.push(close);
+    return baseUrl;
+  }
+
+  function post(baseUrl: string, body = ENVELOPE, type = 'application/x-sentry-envelope') {
+    return fetch(`${baseUrl}/api/client-errors/event`, {
+      method: 'POST',
+      headers: { 'Content-Type': type, 'User-Agent': 'Example Browser' },
+      body,
+    });
+  }
+
+  it('passes an error on to Sentry, with the browser it was in', async () => {
+    const baseUrl = await start();
+    expect((await post(baseUrl)).status).toBe(204);
+    // The browser isn't kept waiting for Sentry's answer.
+    await vi.waitFor(() => expect(received).toHaveLength(1));
+    expect(JSON.parse(received[0].split('\n')[2])).toMatchObject({
+      event_id: EVENT_ID,
+      request: { headers: { 'User-Agent': 'Example Browser' } },
+    });
+  });
+
+  it('refuses what isn’t an error, what is too large, and whoever isn’t signed in', async () => {
+    const baseUrl = await start();
+    const log = captureLog();
+    expect((await post(baseUrl, 'nonsense')).status).toBe(400);
+    // Pages of other sites can send only a few types without the browser asking first, and not this one.
+    expect((await post(baseUrl, ENVELOPE, 'text/plain')).status).toBe(400);
+    const padded = (bytes: number) => ENVELOPE + ' '.repeat(bytes - ENVELOPE.length);
+    expect((await post(baseUrl, padded(MAX_CLIENT_ERROR_EVENT_BYTES))).status).toBe(204);
+    expect((await post(baseUrl, padded(MAX_CLIENT_ERROR_EVENT_BYTES + 1))).status).toBe(413);
+    expect((await post(await start({ user: null }))).status).toBe(401);
+    log.restore();
+  });
+
+  it('limits how many each user can send', async () => {
+    const baseUrl = await start();
+    const log = captureLog();
+    const { limit } = RATE_LIMITS.clientErrors;
+    for (let i = 0; i < limit; i++) expect((await post(baseUrl)).status).toBe(204);
+    expect((await post(baseUrl)).status).toBe(429);
+    log.restore();
+  });
+
+  it('tells pages whether to send any', async () => {
+    const configured = await start();
+    expect(await (await fetch(`${configured}/api/me`)).json()).toMatchObject({ reportsErrors: true });
+
+    const unconfigured = await start({ configured: false });
+    expect(await (await fetch(`${unconfigured}/api/me`)).json()).not.toHaveProperty('reportsErrors');
+    expect((await post(unconfigured)).status).toBe(404);
+    expect(received).toEqual([]);
   });
 });
 

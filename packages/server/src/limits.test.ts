@@ -339,6 +339,12 @@ describe('text length limits', () => {
       expect(accepts(field, max), field).toBe(true);
       expect(accepts(field, max + 1), field).toBe(false);
     }
+    // The ID is always this long, so it needs no limit of its own.
+    const acceptsId = (eventId: string) => ClientErrorBodySchema.safeParse({ ...report, eventId }).success;
+    expect(acceptsId('0123456789abcdef'.repeat(2))).toBe(true);
+    for (const id of ['', 'a'.repeat(31), 'a'.repeat(33), 'A'.repeat(32), 'g'.repeat(32)]) {
+      expect(acceptsId(id), id).toBe(false);
+    }
   });
 
   it('caps the import URL', () => {

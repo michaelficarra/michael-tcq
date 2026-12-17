@@ -44,6 +44,7 @@ describe('reporting errors to the server', () => {
         stack: error.stack,
         componentStack: 'at Queue',
         path: '/meeting/calm-foxes-hide',
+        eventId: expect.any(String),
       },
     ]);
   });
@@ -95,5 +96,73 @@ describe('reporting errors to the server', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     process.off('unhandledRejection', unhandled);
     expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  describe('once the page knows that the server passes errors on to Sentry', () => {
+    const tracker = { capture: vi.fn(), noteSocketEvent: vi.fn() };
+    const startSentry = vi.fn(() => tracker);
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+      mockFetch.mockResolvedValue({ ok: true });
+      vi.doMock('./sentry.js', () => ({ startSentry }));
+    });
+
+    afterEach(() => void vi.doUnmock('./sentry.js'));
+
+    it('tells Sentry’s SDK of each error too, under the same ID', async () => {
+      await reporting.startErrorTracking();
+      const error = new TypeError('nothing there');
+      reporting.reportClientError('render', error, 'at Queue');
+      const [{ eventId }] = sent();
+      expect(tracker.capture.mock.calls).toEqual([[{ kind: 'render', error, componentStack: 'at Queue', eventId }]]);
+    });
+
+    it('tells it of those from before it had loaded, once', async () => {
+      const early = new Error('early');
+      reporting.reportClientError('uncaught', early);
+      expect(startSentry).not.toHaveBeenCalled();
+
+      // It is asked for again whenever the page hears who is signed in.
+      await Promise.all([reporting.startErrorTracking(), reporting.startErrorTracking()]);
+      await reporting.startErrorTracking();
+      expect(startSentry).toHaveBeenCalledTimes(1);
+      const [{ eventId }] = sent();
+      expect(tracker.capture.mock.calls).toEqual([[{ kind: 'uncaught', error: early, eventId }]]);
+    });
+
+    it('holds it to the same limits as the log', async () => {
+      await reporting.startErrorTracking();
+      const error = new Error('again');
+      for (let i = 0; i < 3; i++) reporting.reportClientError('render', error);
+      expect(tracker.capture).toHaveBeenCalledTimes(1);
+      for (let i = 0; i < 50; i++) reporting.reportClientError('render', new Error(`number ${i}`));
+      expect(tracker.capture).toHaveBeenCalledTimes(reporting.MAX_REPORTS);
+    });
+
+    it('tells it of the app’s messages, which go nowhere until it has loaded', async () => {
+      reporting.noteSocketEvent('sent', 'queue:add');
+      await reporting.startErrorTracking();
+      reporting.noteSocketEvent('received', 'queue:added');
+      expect(tracker.noteSocketEvent.mock.calls).toEqual([['received', 'queue:added']]);
+    });
+
+    it('tells the server’s log first, in case the SDK is what is broken', async () => {
+      await reporting.startErrorTracking();
+      tracker.capture.mockImplementationOnce(() => {
+        throw new Error('the SDK is broken');
+      });
+      expect(() => reporting.reportClientError('render', new Error('ours'))).toThrow('the SDK is broken');
+      expect(sent()).toMatchObject([{ message: 'Error: ours' }]);
+    });
+
+    it('goes on telling the server’s log if it can’t be loaded', async () => {
+      startSentry.mockImplementationOnce(() => {
+        throw new TypeError('Failed to fetch dynamically imported module');
+      });
+      await reporting.startErrorTracking();
+      reporting.reportClientError('render', new Error('later'));
+      expect(sent()).toMatchObject([{ message: 'Error: later' }]);
+    });
   });
 });

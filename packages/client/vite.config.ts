@@ -123,9 +123,21 @@ export default defineConfig({
   cacheDir: process.env.TCQ_VITE_CACHE_DIR,
   plugins: [react(), tailwindcss(), svgoBuildPlugin()],
   customLogger: filteredLogger,
+  // Leave what isn't used out of Sentry's SDK: its own debugging, and tracing.
+  define: { __SENTRY_DEBUG__: false, __SENTRY_TRACING__: false },
   build: {
+    // Served along with the code, for Sentry to fetch, so that it can show
+    // where in the source an error was. The source is public already. Browsers
+    // fetch them only for someone who opens the developer tools.
+    sourcemap: true,
     chunkSizeWarningLimit: 600,
     rolldownOptions: {
+      // Tailwind's plugin makes no source map for the CSS it writes, and none
+      // is kept for any CSS, so a warning that it would be wrong is no use.
+      onLog(level, log, handle) {
+        const isTailwinds = log.code === 'SOURCEMAP_BROKEN' && log.plugin?.startsWith('@tailwindcss/vite');
+        if (!isTailwinds) handle(level, log);
+      },
       output: {
         // Split heavy third-party deps into named vendor chunks so a code
         // change to app code doesn't invalidate the cached vendor bundle on

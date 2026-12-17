@@ -921,6 +921,12 @@ export const CreateMeetingBodySchema = z.object({
 });
 export type CreateMeetingBody = z.infer<typeof CreateMeetingBodySchema>;
 
+/**
+ * The ID that a page gives an error in the app, in the form that Sentry has
+ * for its events, as the error has the same one there if it is sent on.
+ */
+export const ClientErrorEventIdSchema = z.string().regex(/^[0-9a-f]{32}$/);
+
 /** POST /api/client-errors — tell the server of an error in the app in this browser, for its log. */
 export const ClientErrorBodySchema = z.object({
   /** Whether a component couldn't be rendered, nothing caught the error, or nothing handled a promise's rejection. */
@@ -931,6 +937,8 @@ export const ClientErrorBodySchema = z.object({
   componentStack: z.string().max(MAX_CLIENT_ERROR_STACK_LENGTH).optional(),
   /** The path of the page. */
   path: z.string().max(MAX_CLIENT_ERROR_MESSAGE_LENGTH),
+  /** Finds the error in Sentry, and finds this entry from there. */
+  eventId: ClientErrorEventIdSchema.optional(),
 });
 export type ClientErrorBody = z.infer<typeof ClientErrorBodySchema>;
 

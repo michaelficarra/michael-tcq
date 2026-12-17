@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
+import * as reportError from '../lib/reportError.js';
 import { AuthProvider, useAuth } from './AuthContext.js';
 
 // Mock fetch globally — every test stubs the responses it expects.
@@ -75,13 +76,16 @@ const BOB = {
   avatarUrl: 'https://github.com/bob.png?size=80',
 };
 
-function mockMeOnce(user: typeof ALICE | null, opts: { mockAuth?: boolean; isAdmin?: boolean } = {}) {
+function mockMeOnce(
+  user: typeof ALICE | null,
+  opts: { mockAuth?: boolean; isAdmin?: boolean; reportsErrors?: boolean } = {},
+) {
   if (user === null) {
     mockFetch.mockResolvedValueOnce({ ok: false, status: 401 });
   } else {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: () => Promise.resolve({ ...user, mockAuth: !!opts.mockAuth, isAdmin: !!opts.isAdmin }),
+      json: () => Promise.resolve({ ...user, ...opts, mockAuth: !!opts.mockAuth, isAdmin: !!opts.isAdmin }),
     });
   }
 }
@@ -141,6 +145,36 @@ describe('AuthContext when the server fails to answer', () => {
     expect(screen.getByText('anon')).toBeInTheDocument();
     expect(heard).toHaveBeenCalledTimes(1);
     otherTab.close();
+  });
+});
+
+describe('AuthContext and error tracking', () => {
+  /** Show the page to someone, or to nobody, and wait until it knows who. */
+  async function open(user: typeof ALICE | null, reportsErrors?: boolean) {
+    const start = vi.spyOn(reportError, 'startErrorTracking').mockResolvedValue();
+    mockMeOnce(user, reportsErrors === undefined ? {} : { reportsErrors });
+    render(
+      <AuthProvider>
+        <CurrentUser />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByText(user ? user.handle : 'anon')).toBeInTheDocument());
+    // The page shows who is signed in before the effects that follow from it run.
+    await act(async () => {});
+    return start;
+  }
+
+  afterEach(() => void vi.restoreAllMocks());
+
+  it('starts it where the server passes errors on', async () => {
+    expect(await open(ALICE, true)).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the server doesn’t pass errors on', ALICE],
+    ['nobody is signed in', null],
+  ])('never downloads it where %s', async (_, user) => {
+    expect(await open(user)).not.toHaveBeenCalled();
   });
 });
 
