@@ -17,9 +17,13 @@ import { retryDelay } from '../lib/retryDelay.js';
 
 // Channel name and storage key used to keep the logged-in identity in sync
 // across tabs of the same browser. See the BroadcastChannel effect below.
-// The marker stores the canonical user key (`${provider}:${accountId}`).
+// The marker stores the canonical user key (`${provider}:${accountId}`), or
+// nothing while nobody is signed in. `isLikelySignedIn` reads it too.
 const AUTH_CHANNEL_NAME = 'tcq:auth';
 const AUTH_ID_STORAGE_KEY = 'tcq:auth:id';
+
+// Kept in a tab in which somebody has gone off to sign in (see `noteSigningIn`).
+const SIGNING_IN_STORAGE_KEY = 'tcq:auth:signing-in';
 
 interface AuthState {
   /** The authenticated user, or null if not logged in. */
@@ -54,6 +58,32 @@ const AuthContext = createContext<AuthState>({
 // eslint-disable-next-line react-refresh/only-export-components
 export function useAuth(): AuthState {
   return useContext(AuthContext);
+}
+
+/**
+ * Whether the server is likely to say that somebody is signed in, for what can't
+ * wait for it to: somebody was when this browser last heard from it, or has
+ * since left this tab to sign in. Where the browser keeps nothing, there is no
+ * telling, so it is taken to be likely, as it is for most visits.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function isLikelySignedIn(): boolean {
+  try {
+    // The ID is empty once they have signed out, and missing if nobody has ever visited.
+    return Boolean(localStorage.getItem(AUTH_ID_STORAGE_KEY) || sessionStorage.getItem(SIGNING_IN_STORAGE_KEY));
+  } catch {
+    return true;
+  }
+}
+
+/** Note that somebody is leaving this tab to sign in, who is likely to be signed in once they are back. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function noteSigningIn(): void {
+  try {
+    sessionStorage.setItem(SIGNING_IN_STORAGE_KEY, 'true');
+  } catch {
+    // It only makes coming back a little faster.
+  }
 }
 
 /** Who is signed in, as the server tells it. */

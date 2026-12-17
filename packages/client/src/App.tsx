@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { AuthProvider, useAuth } from './contexts/AuthContext.js';
+import { AuthProvider, isLikelySignedIn, useAuth } from './contexts/AuthContext.js';
 import { PreferencesProvider } from './contexts/PreferencesContext.js';
 import { ToastProvider } from './contexts/ToastContext.js';
 import { LazyPreferences } from './components/LazyPreferences.js';
@@ -16,10 +16,12 @@ import { lazyPage } from './lib/lazyPage.js';
 const homePage = lazyPage(() => import('./pages/HomePage.js').then((m) => m.HomePage));
 const meetingPage = lazyPage(() => import('./pages/MeetingPage.js').then((m) => m.MeetingPage));
 
-// The page at the address, whose code loads while the server is asked who is
-// signed in, so that the page can be shown as soon as both have arrived.
+// The page at the address. Its code loads while the server is asked who is
+// signed in, so that the page can be shown as soon as both have arrived. But
+// where nobody is likely to be, as when somebody is new to TCQ, the login page
+// comes first, and that code would only hold it up (see `AppRoutes`).
 const firstPage = window.location.pathname.startsWith('/meeting/') ? meetingPage : homePage;
-void firstPage.load();
+if (isLikelySignedIn()) void firstPage.load();
 
 function LoadingScreen() {
   return (
@@ -60,22 +62,29 @@ function App() {
  */
 function AppRoutes() {
   const { user, loading } = useAuth();
-  const firstPageLoaded = firstPage.useLoaded();
 
-  // Show nothing while checking auth status to avoid a flash of login page,
-  // and, for a signed-in user, until the first page can be shown at once.
-  if (loading || (user && !firstPageLoaded)) {
+  // Show nothing while checking auth status to avoid a flash of login page.
+  if (loading) {
     return <LoadingScreen />;
   }
 
-  // Not authenticated — show login page regardless of URL
+  // Not authenticated — show login page regardless of URL. Once it has all that
+  // it shows, the page at the address loads, to be there once they sign in.
   if (!user) {
-    return <LoginPage />;
+    return <LoginPage onReady={firstPage.load} />;
   }
 
-  // Authenticated — render normal app routes. Suspense covers the lazy-
-  // loaded route components above; LoadingScreen mirrors the auth-loading
-  // state so transitions look consistent.
+  return <SignedInRoutes />;
+}
+
+/** The normal app routes, once the first page can be shown at once. */
+function SignedInRoutes() {
+  if (!firstPage.useLoaded()) {
+    return <LoadingScreen />;
+  }
+
+  // Suspense covers the lazy-loaded route components above; LoadingScreen
+  // mirrors the auth-loading state so transitions look consistent.
   return (
     <>
       <Suspense fallback={<LoadingScreen />}>

@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MAX_MEETING_TITLE_LENGTH, type MeetingPreview } from '@tcq/shared';
 import { AuthProvider } from './contexts/AuthContext.js';
@@ -7,7 +7,6 @@ import { PreferencesProvider } from './contexts/PreferencesContext.js';
 import { ToastProvider } from './contexts/ToastContext.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { HomePage } from './pages/HomePage.js';
-import App from './App.js';
 import { expectExplained, expectUnavailable } from './test/availability.js';
 
 // Mock fetch globally for these tests. URL-routed rather than FIFO so the
@@ -79,20 +78,59 @@ function renderHomePage() {
 }
 
 describe('App', () => {
-  it('shows the page at its address as soon as the sign-in check answers', async () => {
-    let answerSignIn!: () => void;
-    queueResponse(
-      '/api/me',
-      new Promise((resolve) => {
-        answerSignIn = () =>
-          resolve({ ok: true, json: () => Promise.resolve({ provider: 'github', accountId: 'alice', name: 'Alice' }) });
-      }),
-    );
+  const ALICE = { ok: true, json: () => Promise.resolve({ provider: 'github', accountId: 'alice', name: 'Alice' }) };
+  const signedOut = { ok: false, status: 401 };
+
+  /** Called as the home page's code loads. */
+  const onHomePageLoad = vi.fn();
+
+  /** Forget all that has loaded, as a browser does when it leaves a page, so that the app is imported anew. */
+  async function leavePage() {
+    cleanup();
+    // Code still on its way would otherwise be what the next page is given.
+    if (onHomePageLoad.mock.calls.length > 0) await import('./pages/HomePage.js');
+    vi.doUnmock('./pages/HomePage.js');
+    vi.resetModules();
+    onHomePageLoad.mockReset();
+  }
+
+  afterEach(async () => {
+    await leavePage();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  /**
+   * Render the app as it starts when a browser opens its home page, in which
+   * `lastSignedIn` was the last to be signed in, if anybody has been.
+   */
+  async function openApp(lastSignedIn?: string) {
+    if (lastSignedIn !== undefined) localStorage.setItem('tcq:auth:id', lastSignedIn);
+    vi.doMock('./pages/HomePage.js', (importOriginal) => {
+      onHomePageLoad();
+      return importOriginal();
+    });
+    const { default: App } = await import('./App.js');
     render(<App />);
     expect(screen.getByText('Loading…')).toBeInTheDocument();
+  }
+
+  /** Queue a response from `url` that arrives only once the returned function is called with it. */
+  function delayResponse(url: string) {
+    let answer!: (response: unknown) => void;
+    queueResponse(url, new Promise((resolve) => (answer = resolve)));
+    return (response: unknown) => act(async () => answer(response));
+  }
+
+  /** Long enough for code that has started to load to arrive. */
+  const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  it('shows the page at its address as soon as the sign-in check answers, where somebody was signed in', async () => {
+    const answerSignIn = delayResponse('/api/me');
+    await openApp('github:alice');
 
     // The page's code loads alongside the check, which takes longer.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await pause();
     // In a browser, React keeps a loading screen that Suspense shows for at
     // least 300 ms. Here it takes it down at once, so watch for it.
     const shown: string[] = [];
@@ -100,11 +138,57 @@ describe('App', () => {
       for (const { addedNodes } of records) for (const node of addedNodes) shown.push(node.textContent ?? '');
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    await act(async () => answerSignIn());
+    await answerSignIn(ALICE);
     observer.disconnect();
 
     expect(screen.getByRole('textbox', { name: 'Meeting link or ID' })).toBeInTheDocument();
     expect(shown.filter((text) => text.includes('Loading…'))).toEqual([]);
+  });
+
+  it.each([
+    ['nobody has been signed in', undefined],
+    ['whoever was signed in has signed out', ''],
+  ])('offers to sign in before it loads the code of the page at its address, where %s', async (_, lastSignedIn) => {
+    queueResponse('/api/me', signedOut);
+    const answerProviders = delayResponse('/api/auth/providers');
+    await openApp(lastSignedIn);
+    await pause();
+    expect(screen.getByText('Welcome to TCQ')).toBeInTheDocument();
+    expect(onHomePageLoad).not.toHaveBeenCalled();
+
+    // Once it has, the code can be there by the time that they are back.
+    await answerProviders({
+      ok: true,
+      json: () => Promise.resolve({ providers: [{ id: 'github', label: 'GitHub' }] }),
+    });
+    expect(screen.getByText('Sign in with GitHub')).toBeInTheDocument();
+    await vi.waitFor(() => expect(onHomePageLoad).toHaveBeenCalledOnce());
+  });
+
+  it('loads that code at once for somebody coming back from signing in', async () => {
+    queueResponse('/api/me', signedOut);
+    queueResponse('/api/auth/providers', {
+      ok: true,
+      json: () => Promise.resolve({ providers: [{ id: 'github', label: 'GitHub' }] }),
+    });
+    await openApp();
+    const link = await screen.findByRole('link', { name: 'Sign in with GitHub' });
+    // jsdom can't follow it.
+    link.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(link);
+
+    await leavePage();
+    const answerSignIn = delayResponse('/api/me');
+    await openApp();
+    await vi.waitFor(() => expect(onHomePageLoad).toHaveBeenCalledOnce());
+    await answerSignIn(ALICE);
+    expect(await screen.findByRole('textbox', { name: 'Meeting link or ID' })).toBeInTheDocument();
+  });
+
+  it('shows the page at its address to somebody signed in, even where nobody is known to have been', async () => {
+    queueResponse('/api/me', ALICE);
+    await openApp();
+    expect(await screen.findByRole('textbox', { name: 'Meeting link or ID' })).toBeInTheDocument();
   });
 });
 

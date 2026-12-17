@@ -267,7 +267,7 @@ React removes the whole page when a component throws while rendering, unless an 
 
 The page is blank until the app's first scripts have all arrived, so on a phone with a slow connection, how much they weigh decides how long that lasts. `App.tsx` therefore imports only what every page needs, and the sign-in page, which is most people's first. The rest comes in chunks of its own:
 
-- **The home and meeting pages** (`lib/lazyPage`). The one at the address starts loading at once, alongside the request that asks who is signed in, and is shown as soon as both have arrived.
+- **The home and meeting pages** (`lib/lazyPage`). Where somebody is likely to be signed in, the one at the address starts loading at once, alongside the request that asks whether they are, and is shown as soon as both have arrived. Anywhere else, the sign-in page comes first, which that code would hold up, so it loads once the sign-in page has all that it shows, to be there by the time that they have signed in. `isLikelySignedIn`, in `AuthContext`, tells the 2 apart by what the browser has kept: who was signed in when it last heard from the server (see **Cross-Tab Auth Sync**), or that somebody has left the tab to sign in.
 - **The preferences dialog** (`LazyPreferences`), once the page is showing. It isn't left until somebody opens it, as they may have lost their connection by then.
 - **The poll form** (`LazyPollSetup`), when it is first opened, as the emoji in it are larger than any page.
 
