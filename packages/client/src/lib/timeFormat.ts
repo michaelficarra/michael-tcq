@@ -6,6 +6,7 @@
 
 import type { DurationStyle } from '@tcq/shared';
 import { formatDuration as formatDurationParts } from '@tcq/shared';
+import { repeatedTime } from './zoneOffset.js';
 
 /**
  * Display locales already worked out, keyed by the viewer's locale (`''` for
@@ -42,13 +43,27 @@ export function displayLocale(userLocale?: string): string {
 }
 
 /**
+ * What follows a time to say which time round it is, if the viewer's clocks,
+ * or those of `timeZone` (for tests), show it twice as they go back: e.g.
+ * "01:30 AM (first)" for the earlier of 2 instants that both read 01:30 AM.
+ * It is empty for any other time, whatever zone the time was written in.
+ *
+ * An ordinary space comes before it, as a narrow column, such as a poll
+ * option's, then breaks the line before the mark rather than inside the time.
+ */
+export function repeatMark(epochMs: number, timeZone?: string): string {
+  const which = repeatedTime(epochMs, timeZone);
+  return which === null ? '' : ` (${which})`;
+}
+
+/**
  * Format a full timestamp for a tooltip, in the viewer's time zone and
  * {@link displayLocale}: e.g. "13 April 2026 at 14:32:07" or "April 13, 2026
- * at 02:32:07 PM".
+ * at 02:32:07 PM", with a {@link repeatMark}.
  */
 export function formatFullTimestamp(iso: string): string {
   const date = new Date(iso);
-  return date.toLocaleString(displayLocale(), {
+  const timestamp = date.toLocaleString(displayLocale(), {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -56,17 +71,21 @@ export function formatFullTimestamp(iso: string): string {
     minute: '2-digit',
     second: '2-digit',
   });
+  return timestamp + repeatMark(date.getTime());
 }
 
 /**
  * Format the wall-clock time of an instant as hours and minutes, in the
- * viewer's time zone and {@link displayLocale}: e.g. "14:32" or "02:32 PM".
+ * viewer's time zone and {@link displayLocale}: e.g. "14:32" or "02:32 PM",
+ * with a {@link repeatMark}.
  */
 export function formatClockTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString(displayLocale(), {
+  const date = new Date(iso);
+  const time = date.toLocaleTimeString(displayLocale(), {
     hour: '2-digit',
     minute: '2-digit',
   });
+  return time + repeatMark(date.getTime());
 }
 
 /**
@@ -117,7 +136,8 @@ export function timeZoneName(timeZone?: string): string {
  *   - further away:  "06:32 on Wed, 3 May"
  *
  * Formatted in {@link displayLocale}, so 12h vs 24h follows the viewer's
- * locale. `nowMs` lets the suffix update live as midnight passes.
+ * locale. `nowMs` lets the suffix update live as midnight passes. A
+ * {@link repeatMark} comes before the suffix: "01:30 (second) yesterday".
  */
 export function formatTimeAndDay(iso: string, nowMs: number): string {
   const instant = new Date(iso);
@@ -180,8 +200,8 @@ function localDateTimeFormatter(
 /**
  * Format an instant named in user text (see `zonedDateTime.ts`) as a date and
  * time in the viewer's time zone and {@link displayLocale}: e.g. "Wed 9 Dec,
- * 00:00" or "Tue, Dec 8, 08:00 AM". The year appears only when it differs
- * from the current year in the viewer's time zone.
+ * 00:00" or "Tue, Dec 8, 08:00 AM", with a {@link repeatMark}. The year
+ * appears only when it differs from the current year in the viewer's time zone.
  */
 export function formatLocalDateTime(epochMs: number, options: LocalDateTimeOptions): string {
   const { hasSeconds, now = Date.now(), userLocale, timeZone } = options;
@@ -191,7 +211,7 @@ export function formatLocalDateTime(epochMs: number, options: LocalDateTimeOptio
   const yearFormatter = localDateTimeFormatter(locale, timeZone, false, true);
   const yearOf = (ms: number) => yearFormatter.formatToParts(ms).find((p) => p.type === 'year')?.value;
   const withYear = yearOf(epochMs) !== yearOf(now);
-  return localDateTimeFormatter(locale, timeZone, hasSeconds, withYear).format(epochMs);
+  return localDateTimeFormatter(locale, timeZone, hasSeconds, withYear).format(epochMs) + repeatMark(epochMs, timeZone);
 }
 
 // Calendar-day delta in the viewer's local timezone. setHours(0,0,0,0)

@@ -299,7 +299,9 @@ Zoned date-times in user text (see the PRD's **Local date-times**) are found and
 
 These and every other date and time the client displays are formatted in the locale returned by `displayLocale` in `lib/timeFormat.ts`. It is English, to match the interface, with the region and hour cycle of the browser's own locale, and is worked out once per page. An engine without English for a region resolves `en-<region>` to plain `en`, which has US conventions, so `displayLocale` checks that the region survived and otherwise uses international English (`en-001`).
 
-The fallback caches one `Intl.DateTimeFormat` per time zone it reads. Only names that `Intl` accepts are cached, so the cache is bounded by the set of IANA time zones, however many invalid names users type.
+Each of those times is followed by its `repeatMark`, "(first)" or "(second)", if it falls in an hour that the viewer's clocks show twice. That is a separate question from which instant a written date-time names, and is answered for the instant alone, in the viewer's time zone, by `repeatedTime` in `lib/zoneOffset.ts`. Like the fallback, it reads the zone's offsets a day either side. Only a fall in the offset can repeat a time, so nearly every time costs 2 `formatToParts` calls and no more.
+
+The fallback and `repeatedTime` share `lib/zoneOffset.ts`, which caches one `Intl.DateTimeFormat` per time zone it reads, the viewer's included. Only names that `Intl` accepts are cached, so the cache is bounded by the set of IANA time zones, however many invalid names users type.
 
 ### Browser notifications: displayed through a service worker
 
