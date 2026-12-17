@@ -136,9 +136,15 @@ export async function goToQueueTab(page: Page) {
   await switchToTab(page, 'Queue');
 }
 
-/** Navigate to the Log tab. */
+/**
+ * Navigate to the Log tab, and wait for the log to be drawn. The tab opens
+ * before that, showing only “Loading…” (see `LogPanel`), which a test could
+ * otherwise scroll or measure, or find to be without what the log shouldn't say.
+ */
 export async function goToLogTab(page: Page) {
   await switchToTab(page, 'Log');
+  // Its text, as “Loading…” is there for a moment before it is visible.
+  await expect(page.getByRole('tabpanel', { name: 'Log' })).not.toHaveText(/^(Loading…)?$/);
 }
 
 /** Navigate to the Help tab. */
