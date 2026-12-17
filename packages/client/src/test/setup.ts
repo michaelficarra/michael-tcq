@@ -7,21 +7,19 @@ import { afterEach, vi } from 'vitest';
 // loads on demand.
 configure({ asyncUtilTimeout: 10_000 });
 
-// jsdom doesn't implement matchMedia; the PreferencesContext uses it to detect
-// `prefers-color-scheme` and `prefers-contrast`. Stub it out so tests render
-// without throwing.
-if (!window.matchMedia) {
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    addListener: vi.fn(), // deprecated, for older libs
-    removeListener: vi.fn(), // deprecated
-    dispatchEvent: vi.fn(),
-  }));
-}
+// jsdom has no layout, but answers media queries as if for a window of 1024 × 768
+// CSS pixels. Stub `matchMedia` to match nothing, so that each test says which
+// queries match, with `matchMediaQuery`, rather than depend on that size.
+window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addEventListener: vi.fn(),
+  removeEventListener: vi.fn(),
+  addListener: vi.fn(), // deprecated, for older libs
+  removeListener: vi.fn(), // deprecated
+  dispatchEvent: vi.fn(),
+}));
 
 // jsdom (31.x) doesn't implement the modal-dialog methods at all — no
 // `showModal`, `show`, or `close` on HTMLDialogElement, and no `closedBy`.

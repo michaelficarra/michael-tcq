@@ -26,16 +26,16 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@lhci/cli": "0.17.0",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "concurrently": "^10.1.0",
-    "eslint": "^10.16.0",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
     "globals": "^17.15.0",
     "lighthouse": "13.8.0",
     "oxipng": "^1.0.1",
-    "prettier": "^3.10.2",
-    "puppeteer-core": "^26.2.0",
-    "typescript-eslint": "^8.75.0"
+    "prettier": "^3.10.3",
+    "puppeteer-core": "^26.3.0",
+    "typescript-eslint": "^8.76.0"
   },
   "volta": {
     "node": "26.15.0",
