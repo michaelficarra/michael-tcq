@@ -57,6 +57,30 @@ async function expectLeftToRight(locator: Locator, texts: string[]) {
 }
 
 /**
+ * Check that the text of `shown` is too long for its place, and that `start`,
+ * which it starts with, can still be seen.
+ */
+async function expectCutAtEnd(shown: Locator, start: string) {
+  await expect(shown).toBeVisible();
+  const place = await shown.evaluate(async (element) => {
+    // A dialog moves a little as it opens, between one measurement and the next.
+    const opening = element.closest('dialog')?.getAnimations() ?? [];
+    await Promise.allSettled(opening.map((one) => one.finished));
+    for (let box: Element | null = element; box; box = box.parentElement) {
+      if (getComputedStyle(box).textOverflow !== 'ellipsis' || box.scrollWidth <= box.clientWidth) continue;
+      const { left, right } = box.getBoundingClientRect();
+      return { left, right };
+    }
+    return null;
+  });
+  expect(place, 'where it is cut short').not.toBeNull();
+  // Letters can reach a little way out of their line.
+  const { left, right } = await placeOf(shown, start);
+  expect(left).toBeGreaterThanOrEqual(place!.left - 2);
+  expect(right).toBeLessThanOrEqual(place!.right + 2);
+}
+
+/**
  * The right-to-left text on the page that isn't isolated. That of an option,
  * which holds only text, is isolated by characters rather than by an element.
  */
@@ -190,15 +214,60 @@ test.describe('Right-to-left text', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     const title = 'بداية هذا العنوان الطويل جدا الذي لا يتسع له شريط الهاتف أبدا';
     await createArabicMeeting(page, title);
-    const shown = page.getByRole('navigation', { name: 'Main navigation' }).getByText(title);
-    const cut = await shown.evaluate((element) => {
-      const { left, right } = element.getBoundingClientRect();
-      return { left, right, cut: element.scrollWidth > element.clientWidth };
+    await expectCutAtEnd(page.getByRole('navigation', { name: 'Main navigation' }).getByText(title), 'بداية');
+  });
+
+  test('is cut short at its end beside English, and after an avatar', async ({ page }) => {
+    const name = `الدكتورة سلمى عبد الرحمن المنصوري من قسم الحاسوب في جامعة المثال للعلوم ${freshUsername()}`;
+    const start = 'الدكتورة';
+    const session = `جلسة ${name}`;
+    const lastItem = `ختام ${name} ${name}`;
+    await installFullscreenMock(page);
+    await page.setViewportSize({ width: 768, height: 800 });
+    await waitForHomePage(page);
+    await switchUser(page, freshUsername());
+    await createMeeting(page);
+    await importAgenda(page, [
+      { type: 'topic', name: 'Iterator helpers', presenters: [name], duration: 20 },
+      { type: 'session', name: session, capacity: 30 },
+      { type: 'topic', name: lastItem, duration: 5 },
+    ]);
+
+    await test.step('in the title of a dialog', async () => {
+      await chooseMenuAction(page, `Actions for ${lastItem}`, 'Move to…');
+      const moving = page.getByRole('dialog', { name: /^Move / });
+      await expect(moving.getByRole('heading')).toHaveText(`Move “${lastItem}”`);
+      await expectCutAtEnd(moving.getByRole('heading').getByText(lastItem), 'ختام');
+      await moving.getByRole('button', { name: 'Cancel' }).click();
     });
-    expect(cut.cut).toBe(true);
-    const start = await placeOf(shown, 'بداية');
-    expect(start.left).toBeGreaterThanOrEqual(cut.left);
-    expect(start.right).toBeLessThanOrEqual(cut.right + 1);
+
+    await startMeeting(page);
+    await goToAgendaTab(page);
+    await test.step('above a tab', async () => {
+      await expectCutAtEnd(page.getByRole('region', { name: 'Speaking' }).getByText(name, { exact: true }), start);
+      await raisePointOfOrder(page, 'No sound');
+      await switchUser(page, name);
+      await raisePointOfOrder(page, 'No captions');
+      const lines = page.getByRole('region', { name: /^Points of Order/ });
+      await expectCutAtEnd(lines.getByText(name, { exact: true }), start);
+    });
+
+    await goToQueueTab(page);
+    await addQueueEntry(page, 'New Topic', 'Has anybody measured it?');
+    await test.step('while presenting', async () => {
+      await page.locator('body').press('f');
+      const card = page.getByRole('region', { name: /^Points of Order/ });
+      await expectCutAtEnd(card.getByText(name, { exact: true }), start);
+      await expectCutAtEnd(page.getByRole('list', { name: 'Queued speakers' }).getByText(name, { exact: true }), start);
+      await page.locator('body').press('f');
+
+      await page.setViewportSize({ width: 390, height: 800 });
+      await goToAgendaTab(page);
+      await page.locator('body').press('f');
+      const next = page.getByText(/^Next:/);
+      await expect(next).toHaveText(`Next: ${session}, 1 item`);
+      await expectCutAtEnd(next.getByText(session), 'جلسة');
+    });
   });
 
   test('is isolated wherever it is shown', async ({ page }) => {

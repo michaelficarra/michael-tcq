@@ -18,6 +18,8 @@ interface DialogHeaderProps {
   focusTitle?: boolean;
   /** Takes the place of the ref that does that, for a dialog that decides by itself when to. */
   titleRef?: RefCallback<HTMLElement>;
+  /** What `title` says, for one laid out in pieces, such as a flex row, which a screen reader would hear spaces between. */
+  label?: string;
 }
 
 /** What heads a dialog: its title, and sometimes a ✕. The space below is the same in every dialog. */
@@ -26,12 +28,14 @@ export function DialogHeader({
   onClose,
   focusTitle = true,
   titleRef = dialogTitleFocus.ref,
+  label,
 }: DialogHeaderProps) {
   return (
     // A title that wraps leaves the ✕ beside its first line.
     <div className="mb-3 flex items-start justify-between gap-4">
       <h2
         {...(focusTitle && { ...dialogTitleFocus, ref: titleRef })}
+        aria-label={label}
         className="min-w-0 text-lg font-semibold text-title outline-none"
       >
         {title}

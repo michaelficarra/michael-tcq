@@ -200,9 +200,11 @@ function WhatComesNext({ meeting }: { meeting: MeetingState }) {
   if (!coming) return null;
   const { session, itemCount } = coming;
   return (
-    <>
-      Next: <InlineMarkdown>{session.name}</InlineMarkdown>, {itemCount} {itemCount === 1 ? 'item' : 'items'}
-    </>
+    // Only the name gives way where there isn't room for it all.
+    <span className="flex whitespace-pre">
+      Next: <InlineMarkdown className="truncate">{session.name}</InlineMarkdown>, {itemCount}{' '}
+      {itemCount === 1 ? 'item' : 'items'}
+    </span>
   );
 }
 

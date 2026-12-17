@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { UserBadge } from './UserBadge.js';
+import { UserBadge, UserName } from './UserBadge.js';
 import type { User } from '@tcq/shared';
 
 const alice: User = {
@@ -191,6 +191,13 @@ describe('UserBadge', () => {
     const nameSpan = screen.getByText('Alice');
     expect(nameSpan.className).not.toContain('truncate');
     expect(nameSpan.className).not.toContain('max-w-');
+  });
+
+  it('cuts the name itself short where asked to, so that its direction says at which end', () => {
+    const { container } = render(<UserName user={{ ...alice, name: 'ليلى 2', isPremium: true }} cutShort />);
+    expect(screen.getByText('ليلى 2')).toHaveClass('truncate');
+    expect(screen.getByAltText('Premium').closest('.truncate')).toBeNull();
+    expect(container).toHaveTextContent('ليلى 2 (ACME Corp)');
   });
 
   it('renders the provider-supplied avatar URL verbatim', () => {
