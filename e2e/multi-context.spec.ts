@@ -639,13 +639,13 @@ test.describe('reading along while others make changes', () => {
         await page.mouse.down();
         await page.mouse.move(x, y - 20, { steps: 4 });
         const place = await placeOf(row);
-        const scrolledTo = () => row.evaluate((el) => el.closest('[data-tab-scroller]')!.scrollTop);
-        const turnWheel = async () => {
-          const before = await scrolledTo();
-          await page.mouse.wheel(0, 150);
-          await expect.poll(scrolledTo).toBeGreaterThan(before + 100);
+        // All at once, as WebKit on Linux eases a turn of the wheel over several
+        // frames, and stops part-way while something is being dragged.
+        const scrollOn = async () => {
+          await row.evaluate((el) => el.closest('[data-tab-scroller]')!.scrollBy(0, 150));
+          await drawn(page);
         };
-        await turnWheel();
+        await scrollOn();
         await expectStillAt(row, place);
 
         const count = await rows.count();
@@ -654,7 +654,7 @@ test.describe('reading along while others make changes', () => {
         await expect(rows).toHaveCount(count + 1);
         await expectStillAt(row, place);
         // And as it is scrolled further.
-        await turnWheel();
+        await scrollOn();
         await expectStillAt(row, place);
         await page.mouse.up();
       } finally {
