@@ -40,7 +40,10 @@ export const RATE_LIMITS = {
    * before they have chosen anything.
    */
   agendaImport: { limit: 15, windowMs: DAY },
-  /** Username autocomplete requests. */
+  /**
+   * Username autocomplete requests that may search the provider's whole
+   * directory. Past this, the people the server knows are still suggested.
+   */
   autocomplete: { limit: 50, windowMs: MINUTE },
   /**
    * Inbound Socket.IO events of any kind, a long one counting as several (see
@@ -289,4 +292,19 @@ export function allowUserRequest(
 ): boolean {
   if (user.isAdmin) return true;
   return allowRequest(res, limiter, userKey(user), message, { logFields: attributionFields(user) });
+}
+
+/**
+ * Count a request by `user` against `limiter`, for a caller that does without
+ * something past the limit rather than refuse the request, and say whether it
+ * is within the limit. The first rejection of a run is logged. Admins are
+ * exempt, as from every rate limit (see `allowUserRequest`).
+ */
+export function withinUserLimit(limiter: RateLimiter, user: SessionUser): boolean {
+  if (user.isAdmin) return true;
+  const result = limiter.consume(userKey(user));
+  if (!result.allowed && result.firstRejection) {
+    warning('rate_limited', { limiter: limiter.name, retryAfterMs: result.retryAfterMs, ...attributionFields(user) });
+  }
+  return result.allowed;
 }
