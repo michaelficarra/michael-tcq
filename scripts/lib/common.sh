@@ -335,14 +335,14 @@ image_repo() {
   printf '%s-docker.pkg.dev/%s/%s/%s' "$GCP_REGION" "$GCP_PROJECT_ID" "$ARTIFACT_REPO" "$VM_NAME"
 }
 
-# Run `gcloud compute ssh` to the VM with the given extra arguments.
+# Run `gcloud compute ssh` to the VM once, with the given extra arguments.
 #
 # Access is through OS Login. The Deploy workflow's federated identity gets a
 # short-lived OS Login certificate for each connection rather than a lasting
 # key. A person's account instead has its SSH key registered in their OS Login
 # profile; this makes that registration expire after 30 minutes, so a key
 # copied off a laptop stops working soon after the deploy.
-vm_ssh() {
+vm_ssh_attempt() {
   gcloud compute ssh "$VM_NAME" \
     --zone="$GCP_ZONE" \
     --project="$GCP_PROJECT_ID" \
@@ -351,13 +351,54 @@ vm_ssh() {
     "$@"
 }
 
+# Run `gcloud compute ssh` to the VM with the given extra arguments, trying
+# again if the VM refuses the connection.
+#
+# The VM asks OS Login about every connection, and OS Login sometimes refuses
+# (with an HTTP 404) a user that it let in seconds before. The VM never asks
+# again, so this function does. A refusal comes before anything runs on the VM,
+# so trying again can't run a command twice. Other failures, such as a
+# connection that drops partway through, aren't tried again. The pause between
+# tries gives OS Login time: gcloud keeps a certificate that was refused, so the
+# next try presents the same one again.
+#
+# It reads all of stdin before connecting, so that every try gets the whole
+# script: give it input, not a terminal.
+vm_ssh() {
+  local attempts=5 pause=5 attempt=1 status input errors
+  input="$(mktemp -t tcq-ssh-input.XXXXXX)"
+  errors="$(mktemp -t tcq-ssh-errors.XXXXXX)"
+  cat > "$input"
+  while :; do
+    # stdout goes straight to the caller, through fd 3, while stderr is shown
+    # as it comes and also kept, to look for a refusal. `|| :` keeps `set -e`
+    # from ending the script when gcloud fails, before its status is read.
+    {
+      vm_ssh_attempt "$@" < "$input" 2>&1 >&3 3>&- | tee "$errors" >&2
+      status="${PIPESTATUS[0]}"
+    } 3>&1 || :
+    # ssh prints this line when the VM refuses the connection; newer versions
+    # put the user and host first.
+    if [ "$status" -eq 0 ] || [ "$attempt" -ge "$attempts" ] ||
+      ! grep -qE '^([^ ]+@[^ ]+: )?Permission denied \(publickey' "$errors"; then
+      break
+    fi
+    attempt=$((attempt + 1))
+    echo "$VM_NAME refused the connection; trying again in ${pause}s (attempt $attempt of $attempts)..." >&2
+    sleep "$pause"
+  done
+  rm -f "$input" "$errors"
+  return "$status"
+}
+
 # Wait for SSH to the VM to work. Right after the VM is created (or OS Login is
 # switched on) it can take ~30 s to accept connections; on a settled VM the
-# first attempt succeeds.
+# first attempt succeeds. Its loop tries again after any failure, so it connects
+# with single attempts.
 wait_for_ssh() {
   echo "Waiting for SSH to $VM_NAME to be reachable (up to 60s)..."
   for _ in {1..12}; do
-    if vm_ssh --command='true' >/dev/null 2>&1 </dev/null; then
+    if vm_ssh_attempt --command='true' >/dev/null 2>&1 </dev/null; then
       return 0
     fi
     sleep 5
