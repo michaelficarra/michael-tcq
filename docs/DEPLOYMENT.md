@@ -62,7 +62,7 @@ The script will:
 
 - Offer to install `gcloud` via Homebrew (if available) or the official tarball, when it isn't already on your PATH.
 - Check that your gcloud credentials actually work, not merely that an account is signed in. A session that has expired or hit an organisation reauth policy still shows as active in `gcloud auth list`, so the script forces a token refresh up front and offers to run `gcloud auth login` for you when it fails. When it isn't running interactively it prints the instruction and exits instead, since a browser login can't be completed unattended.
-- Prompt for the values it needs — the GitHub repository that will deploy, GCP project ID, region/zone, VM name, custom domain, admin GitHub usernames, a monthly budget, and an email address for alerts.
+- Prompt for the values it needs — the GitHub repository that will deploy, GCP project ID, region/zone, VM name, custom domain, admin GitHub usernames, a monthly budget, an email address for alerts, and, if you want to use Sentry, its DSN.
 - Let you pick a billing account from a menu of those attached to your gcloud account.
 - Create the GCP project (if new), link billing, enable the required APIs, create the Firestore database, the VM service account (with the right IAM bindings), and the Artifact Registry repository, with a cleanup policy that keeps storage inside the free tier.
 - Reserve a static external IP, create a firewall rule for tcp:80 and tcp:443.
@@ -73,6 +73,7 @@ The script will:
 - Set up alerts that email the address you gave when the site has been down for 5 minutes, or when the server logs an error. The address is kept only in `.env.production` and Google Cloud, so it isn't published along with the repository. Leave it blank for no alerts. Until the first deploy, expect an email that TCQ is down.
 - Print a pre-filled GitHub OAuth App registration URL. Click it, hit **Register application**, and copy the Client ID and Client Secret back into the prompt.
 - Then offer the same for **ORCID**, **Discord**, **Google**, and **Microsoft**: none has a pre-fillable form, so the script prints the registration URL and the exact redirect URI to register, then accepts the Client ID and Client Secret at the prompt. Skipping any provider just leaves it disabled, and the script records the choice by writing that provider's `CLIENT_ID`/`CLIENT_SECRET` to `.env.production` as empty lines — so later runs won't re-prompt for it. (Delete those empty lines to be asked again.)
+- Offer to report errors in people's browsers to [Sentry](https://sentry.io), and say how to set up a project for them there. Leave its DSN blank to go without.
 - Store the server's settings in the `tcq-env` secret in Secret Manager.
 - Check the GitHub settings the Deploy workflow relies on, and print step-by-step instructions for any that are missing: the `production` environment limited to `main`, its `DEPLOY_CONFIG` variable (the script prints the exact value to paste), and a ruleset that stops `main` from being force-pushed or deleted.
 
@@ -256,7 +257,7 @@ head -c 32 /dev/urandom | base64 | tr -d '=/+' | head -c 40
 
 ### 11. Store the server's configuration in Secret Manager
 
-_Why:_ the VM fetches its environment from here at every deploy, using its own service account, so secrets never pass through GitHub or the machine running the deploy. The secret holds exactly the server's environment: `NODE_ENV=production`, `PORT=3000`, `STORE`, `SESSION_SECRET`, and whichever of `FIRESTORE_DATABASE_ID`, `ADMIN_USERNAMES`, the OAuth settings (step 20), and `OAUTH_CALLBACK_BASE_URL` you use — not the deployment settings. Only the VM's service account can read the values; the deployer service account (step 14) can see version numbers, so each deploy records which configuration it shipped, but not the values.
+_Why:_ the VM fetches its environment from here at every deploy, using its own service account, so secrets never pass through GitHub or the machine running the deploy. The secret holds exactly the server's environment: `NODE_ENV=production`, `PORT=3000`, `STORE`, `SESSION_SECRET`, and whichever of `FIRESTORE_DATABASE_ID`, `ADMIN_USERNAMES`, the OAuth settings (step 20), `OAUTH_CALLBACK_BASE_URL`, and `SENTRY_DSN` (step 22) you use — not the deployment settings. Only the VM's service account can read the values; the deployer service account (step 14) can see version numbers, so each deploy records which configuration it shipped, but not the values.
 
 ```sh
 umask 077
@@ -582,6 +583,22 @@ OAUTH_CALLBACK_BASE_URL=https://<your-domain>/auth
 
 Then add the same lines (the server's settings only, as in step 11) as a new version of the `tcq-env` secret, and deploy again from the **Actions** tab. The server will now use real authentication.
 
+### 22. Report browser errors to Sentry
+
+_Why:_ an error in somebody's browser is in the server's log, but nobody is told of it, and its stack names only the built code. Sentry emails you about each new one, shows where in the source it was, and counts how many people it affects. This is optional, and its free plan is enough: the server sends at most 150 errors a day, of the 5,000 a month that the plan takes.
+
+1. Sign up at [sentry.io](https://sentry.io/signup/). Choose where your data is stored carefully, as it can't be changed later.
+2. Create a project for React. Skip its instructions for installing the SDK, which TCQ has already.
+3. In the project's settings, under **Security & Privacy**, prevent the storing of IP addresses. Under **General**, check that **Enable JavaScript source fetching** is on, as Sentry reads the source maps from your site.
+4. Check that the project has an alert that emails you about new issues.
+5. Copy the project's DSN, which is under **Client Keys** in its settings, into `.env.production`:
+
+   ```
+   SENTRY_DSN=https://<public-key>@<host>/<project-id>
+   ```
+
+Then add the same line as a new version of the `tcq-env` secret, as in the last step, and deploy again. The DSN stays on the server, as anyone who has it can use up the project's quota.
+
 ## Deploying
 
 ### From GitHub
@@ -631,13 +648,15 @@ Edit `.env.production`, run `./scripts/setup.sh`, then deploy. The setup script 
 
 Changing `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_ZONE`, or `VM_NAME` points the scripts at a different deployment altogether; the setup script would provision a new one rather than move the existing one.
 
+**Stopping reports to Sentry.** Leave `SENTRY_DSN=` empty, run `./scripts/setup.sh`, and deploy. Errors in people's browsers are then only in the server's log.
+
 **Changing the email alerts.** Change `ALERT_EMAIL` and run `./scripts/setup.sh` to have them sent somewhere else. The script writes both alert policies afresh each time, so an edit made in the Cloud Console lasts only until the next run: change `render_down_policy` or `render_error_policy` in the script instead. To silence them for a while, [snooze them](https://cloud.google.com/monitoring/alerts/manage-snooze) in the Console. To stop them, leave `ALERT_EMAIL=` empty, which keeps the script from setting them up again, and delete the policies in the Console.
 
 ### Restoring `.env.production`
 
 Everything in `.env.production` also lives in the running deployment, so if you lose the file (or set up on a new machine), run `./scripts/setup.sh` without one. It restores the file instead of prompting: the deployment settings from GitHub's `DEPLOY_CONFIG` (if your `gh` token can read environment variables; otherwise it asks for them), the server's settings and secrets from the latest version of the `tcq-env` secret, the budget amount from the existing budget, and the address for alerts from their notification channel. Above all, it never generates a new `SESSION_SECRET` while one exists in Secret Manager, since that would sign everyone out.
 
-The one thing that can't be restored is which sign-in providers you deliberately declined, since a declined provider leaves nothing behind; the script asks about those again.
+The one thing that can't be restored is which sign-in providers you deliberately declined, or that you declined Sentry, since what you decline leaves nothing behind; the script asks about those again.
 
 ## Running Setup From a Different Machine
 

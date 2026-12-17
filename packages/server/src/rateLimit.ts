@@ -26,7 +26,8 @@ const DAY = 24 * HOUR;
  * Every rate limit, in one place. Each is set at 2–3× the most a legitimate
  * user plausibly needs. All are keyed per user except `oauthStart` and
  * `meetingPreview`, which run before anyone is signed in and are keyed per
- * client IP.
+ * client IP, and those on what is sent to Sentry, which are for all users
+ * together.
  */
 export const RATE_LIMITS = {
   /** Meetings a user can create. */
@@ -64,6 +65,14 @@ export const RATE_LIMITS = {
   providerLookups: { limit: 250, windowMs: HOUR },
   /** Reports of errors in the app. Each page sends at most 5 (`MAX_REPORTS` in the client's `reportError.ts`). */
   clientErrors: { limit: 15, windowMs: HOUR },
+  /** Errors in the app sent on to Sentry. Its free plan takes 5,000 a month, and this comes to at most 4,650. */
+  sentryEvents: { limit: 150, windowMs: DAY },
+  /**
+   * The same error sent on to Sentry. Everyone in a meeting can meet one at
+   * once, and it mustn't leave no room for any other that day. This many show
+   * whether it affects one person or everyone, and the log has them all.
+   */
+  sentrySameError: { limit: 25, windowMs: DAY },
   /** Starts of an OAuth login, per client IP. */
   oauthStart: { limit: 100, windowMs: 15 * MINUTE },
   /**

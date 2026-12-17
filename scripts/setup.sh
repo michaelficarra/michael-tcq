@@ -46,6 +46,7 @@
 #   - creates a budget alert, and alerts for when the site is down or its
 #     server logs an error,
 #   - prints OAuth app registration instructions and collects credentials,
+#   - offers to report errors in people's browsers to Sentry,
 #   - uploads the runtime environment to Secret Manager,
 #   - checks the GitHub settings the Deploy workflow relies on (read-only;
 #     anything missing is printed as instructions to follow in the web UI).
@@ -76,7 +77,7 @@
 #     SESSION_SECRET, STORE, CUSTOM_DOMAIN, DEPLOY_GITHUB_REPO
 #
 #   Optional (prompted if missing; an empty value records "none"):
-#     ADMIN_USERNAMES, BUDGET_MONTHLY_AMOUNT, ALERT_EMAIL
+#     ADMIN_USERNAMES, BUDGET_MONTHLY_AMOUNT, ALERT_EMAIL, SENTRY_DSN
 #
 #   Optional:
 #     FIRESTORE_DATABASE_ID, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET,
@@ -1662,6 +1663,38 @@ ensure_oauth_callback_base() {
 }
 
 # ---------------------------------------------------------------------------
+# Sentry
+# ---------------------------------------------------------------------------
+
+# The address that Sentry gives a project: https://<public key>@<host>/<ID>.
+DSN_PATTERN='^https://[[:alnum:]]+@[^[:space:]/@]+(/[^[:space:]]+)?/[0-9]+$'
+
+# Where the server passes on errors in people's browsers. A blank answer is
+# recorded as an empty value, so it isn't asked again. The project itself can
+# only be created by hand, on Sentry's site.
+ensure_sentry_dsn() {
+  if ! env_has_key SENTRY_DSN; then
+    echo ""
+    echo "TCQ can report errors in people's browsers to Sentry, which emails you about"
+    echo "each new one. Its free plan is enough. To set it up:"
+    echo "  1. Sign up at https://sentry.io/signup/ and create a project for React."
+    echo "  2. In the project's settings, under Security & Privacy, prevent the storing"
+    echo "     of IP addresses, and under General, check that JavaScript source fetching"
+    echo "     is enabled."
+    echo "  3. Copy the project's DSN, which is under Client Keys in its settings."
+    while :; do
+      read -r -p "Sentry DSN (blank for none): " SENTRY_DSN
+      [[ -z "$SENTRY_DSN" || "$SENTRY_DSN" =~ $DSN_PATTERN ]] && break
+      echo "  enter an address such as https://0123abcd@o1.ingest.sentry.io/2"
+    done
+    upsert_env SENTRY_DSN "$SENTRY_DSN"
+  elif [ -n "${SENTRY_DSN:-}" ] && ! [[ "$SENTRY_DSN" =~ $DSN_PATTERN ]]; then
+    echo "Warning: SENTRY_DSN in .env.production isn't a DSN, so errors in people's" >&2
+    echo "browsers won't reach Sentry." >&2
+  fi
+}
+
+# ---------------------------------------------------------------------------
 # Runtime environment: Secret Manager
 # ---------------------------------------------------------------------------
 
@@ -1940,6 +1973,7 @@ EOF
   ensure_google_oauth
   ensure_microsoft_oauth
   ensure_oauth_callback_base
+  ensure_sentry_dsn
 
   ensure_env_secret
   check_github_settings

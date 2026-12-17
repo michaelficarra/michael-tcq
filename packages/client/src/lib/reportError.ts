@@ -1,10 +1,14 @@
 /**
- * Telling the server of errors in the app, for its log. Nobody who could fix
- * them would otherwise hear of them, as they happen in somebody else's browser.
- * The server takes reports only from people who are signed in.
+ * Telling the server of errors in the app. Nobody who could fix them would
+ * otherwise hear of them, as they happen in somebody else's browser. Each is
+ * reported twice: here, for the server's log, and, if the server passes errors
+ * on to Sentry, by Sentry's SDK (`sentry.ts`), which says more about it. Both
+ * give it the same ID. The log has it even if the SDK can't be loaded, or is
+ * what went wrong. The server takes reports only from people who are signed in.
  */
 
 import { MAX_CLIENT_ERROR_MESSAGE_LENGTH, MAX_CLIENT_ERROR_STACK_LENGTH, type ClientErrorBody } from '@tcq/shared';
+import type { ErrorReport, ErrorTracker } from './sentry.js';
 
 /**
  * The most errors reported before the page is loaded again. The first few tell
@@ -15,6 +19,43 @@ export const MAX_REPORTS = 5;
 
 /** The errors reported so far, each as its message and stack. */
 const reported = new Set<string>();
+
+/** Sentry's SDK, once it has loaded. */
+let tracker: ErrorTracker | null = null;
+
+/** Whether the SDK has been asked for. */
+let startingTracker = false;
+
+/** The errors from before the SDK loaded, at most `MAX_REPORTS`, to tell it of once it has. */
+const untracked: ErrorReport[] = [];
+
+/**
+ * Load Sentry's SDK, unless the page has already, to describe every error so
+ * far and from now on. Call it only if the server passes errors on to Sentry,
+ * as it is a lot to download for nothing.
+ */
+export async function startErrorTracking(): Promise<void> {
+  if (startingTracker) return;
+  startingTracker = true;
+  try {
+    const { startSentry } = await import('./sentry.js');
+    tracker = startSentry();
+    for (const report of untracked.splice(0)) tracker.capture(report);
+  } catch {
+    // The server's log still has every error.
+  }
+}
+
+/** Keep the name of a Socket.IO message, to tell Sentry what came before an error. */
+export function noteSocketEvent(direction: 'sent' | 'received', name: string): void {
+  tracker?.noteSocketEvent(direction, name);
+}
+
+/** A new ID for an error, in the form that Sentry has for them. `crypto.randomUUID` is missing without HTTPS. */
+function newEventId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 /**
  * Report an error, unless this page has reported the same one already: a tab
@@ -31,12 +72,14 @@ export function reportClientError(kind: ClientErrorBody['kind'], error: unknown,
   if (reported.size >= MAX_REPORTS || reported.has(identity)) return;
   reported.add(identity);
 
+  const eventId = newEventId();
   const body: ClientErrorBody = {
     kind,
     message: message.slice(0, MAX_CLIENT_ERROR_MESSAGE_LENGTH),
     stack: stack?.slice(0, MAX_CLIENT_ERROR_STACK_LENGTH),
     componentStack: componentStack?.slice(0, MAX_CLIENT_ERROR_STACK_LENGTH),
     path: window.location.pathname.slice(0, MAX_CLIENT_ERROR_MESSAGE_LENGTH),
+    eventId,
   };
   fetch('/api/client-errors', {
     method: 'POST',
@@ -47,6 +90,11 @@ export function reportClientError(kind: ClientErrorBody['kind'], error: unknown,
   }).catch(() => {
     // There is nobody else to tell.
   });
+
+  // Last, so that the log has the error even if the SDK fails.
+  const report: ErrorReport = { kind, error, componentStack, eventId };
+  if (tracker) tracker.capture(report);
+  else untracked.push(report);
 }
 
 /**

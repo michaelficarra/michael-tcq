@@ -75,6 +75,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Abuse limits** — rate limits and size caps bound what any one user or meeting can make the server do or store.
 - **Structured production logging** — requests, Socket.IO events and what became of them, background tasks, and errors in people's browsers are logged as structured JSON for Cloud Logging.
 - **Email alerts** — Google Cloud can email you when the site is down or the server logs an error.
+- **Error tracking** — errors in people's browsers can be sent to Sentry, with what led up to each but not who it happened to or in which meeting.
 - **Mock auth mode** — with no OAuth provider configured, development runs with a built-in user switcher; production fails closed instead.
 - **Easy local development** — `npm install && npm run dev` is all it takes: no Docker, databases, or OAuth setup. A seed script fills a meeting with sample data, and an extensive test suite covers the server, the client, and the app end to end (see [`docs/TESTING.md`](docs/TESTING.md)).
 - **Easy production deployment** — an interactive, idempotent setup script provisions everything on Google Cloud, and deploys, rollbacks included, are a button in GitHub Actions.
@@ -176,7 +177,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 
 TCQ is written in strict mode TypeScript 6 throughout, organised as three npm workspaces. The client is a React 19 single-page app built with Vite 8, styled with Tailwind CSS 4, and uses React Router 7 for navigation. The server runs on Node.js 26 with Express 5 and pushes real-time updates over Socket.IO 4 (using MessagePack encoding), backed by express-session for login state. A shared workspace holds the Zod 4 schemas and the unified/remark/rehype markdown pipeline that both ends rely on. Authentication is via OAuth through a pluggable provider interface (GitHub, ORCID, Discord, Google, and Microsoft today). Persistent state lives in Google Cloud Firestore. Tests run under Vitest 5 (unit and integration) and Playwright (end-to-end), with ESLint 10 and Prettier 3 enforcing style and SVGO and oxipng optimising image assets. Lighthouse 13 measures how fast the app is in a real browser, and CI holds every change to its limits.
 
-In production, TCQ runs as Docker containers on a Google Compute Engine VM (Container-Optimized OS), with Caddy 2 in front of it for automatic Let's Encrypt HTTPS and systemd keeping the processes alive. Container images are served from Artifact Registry, and the server's secrets live in Secret Manager. Deploys run from GitHub Actions, which authenticates to Google Cloud through Workload Identity Federation rather than a stored key.
+In production, TCQ runs as Docker containers on a Google Compute Engine VM (Container-Optimized OS), with Caddy 2 in front of it for automatic Let's Encrypt HTTPS and systemd keeping the processes alive. Container images are served from Artifact Registry, and the server's secrets live in Secret Manager. Errors in people's browsers can be tracked in Sentry, using version 11 of its React SDK. Deploys run from GitHub Actions, which authenticates to Google Cloud through Workload Identity Federation rather than a stored key.
 
 ## Quick Start
 

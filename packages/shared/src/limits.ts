@@ -165,6 +165,13 @@ export const MAX_CLIENT_ERROR_MESSAGE_LENGTH = 1_000;
  */
 export const MAX_CLIENT_ERROR_STACK_LENGTH = 4_000;
 
+/**
+ * The same error as Sentry's SDK in the page describes it, in bytes as it is
+ * sent: the error, those that led to it, and what happened on the page before.
+ * With as much of the last as the page keeps, it comes to about 12 KB.
+ */
+export const MAX_CLIENT_ERROR_EVENT_BYTES = 100_000;
+
 /** The largest Socket.IO message the server accepts, in bytes, as it arrives. */
 export const MAX_SOCKET_MESSAGE_BYTES = 64 * 1024;
 

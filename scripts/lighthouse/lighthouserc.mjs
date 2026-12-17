@@ -59,10 +59,10 @@ export const BUDGETS = {
 
   'participant/open-meeting': {
     start: 137,
-    scripts: 378,
+    scripts: 407,
     styles: 24,
-    total: 410,
-    requests: 21,
+    total: 439,
+    requests: 22,
     shift: 0.01,
     firstPaint: 1200,
     mainPaint: 5000,
@@ -88,10 +88,10 @@ export const BUDGETS = {
 
   'chair/home': {
     start: 137,
-    scripts: 282,
+    scripts: 310,
     styles: 24,
-    total: 309,
-    requests: 19,
+    total: 337,
+    requests: 20,
     shift: 0.01,
     firstPaint: 400,
     mainPaint: 1000,

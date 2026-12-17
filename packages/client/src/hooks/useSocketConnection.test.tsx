@@ -33,6 +33,7 @@ import { ToastProvider } from '../contexts/ToastContext.js';
 import { useSocketConnection } from './useSocketConnection.js';
 import { makeMeeting } from '../test/makeMeeting.js';
 import { __resetServerRevisionForTests } from '../lib/serverRevision.js';
+import * as reportError from '../lib/reportError.js';
 
 // `socket.io-client` is mocked so we can intercept every `io()` call
 // the hook makes. The factory needs to be a vi.fn so individual tests
@@ -618,5 +619,20 @@ describe('useSocketConnection — connection lifecycle', () => {
       ),
     });
     expect(result.current).toBe(harnesses[0].socket);
+  });
+
+  it('H.12: notes the name of every event sent and received, and nothing that it says', () => {
+    const note = vi.spyOn(reportError, 'noteSocketEvent').mockImplementation(() => {});
+    renderHookInProvider();
+    const h = harnesses[0];
+    act(() => {
+      h.simulateConnect();
+      h.deliver('activeConnections', 3);
+      h.socket.emit('queue:remove', { id: 'q1' });
+    });
+    expect(note.mock.calls).toEqual([
+      ['received', 'activeConnections'],
+      ['sent', 'queue:remove'],
+    ]);
   });
 });

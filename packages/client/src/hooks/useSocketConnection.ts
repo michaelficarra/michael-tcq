@@ -6,6 +6,7 @@ import type { TypedSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useMeetingDispatch } from '../contexts/MeetingContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { noteSocketEvent } from '../lib/reportError.js';
 import { retryDelay } from '../lib/retryDelay.js';
 import { noteServerRevision } from '../lib/serverRevision.js';
 
@@ -57,6 +58,12 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     // caller has to happen here.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSocket(socket);
+
+    // Nearly everything that happens in a meeting is a message, so their names
+    // say what led to an error. What they carry is people's own words, which
+    // mustn't go any further.
+    socket.onAny((name: string) => noteSocketEvent('received', name));
+    socket.onAnyOutgoing((name: string) => noteSocketEvent('sent', name));
 
     // Until the server has sent the meeting again, a page that reconnects shows
     // it as it was when the connection went. So it isn't connected, and can't

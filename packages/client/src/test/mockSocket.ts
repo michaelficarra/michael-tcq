@@ -1,7 +1,8 @@
 /**
  * Test-only mock for a Socket.IO client. Mirrors the surface area
- * the hooks tested with it actually use (`on`, `once`, `off`, `emit`,
- * `disconnect`, plus the lifecycle events `connect` / `disconnect`)
+ * the hooks tested with it actually use (`on`, `once`, `off`, `onAny`,
+ * `onAnyOutgoing`, `emit`, `disconnect`, plus the lifecycle events
+ * `connect` / `disconnect`)
  * via a Node EventEmitter, so tests can drive inbound events into a
  * hook synchronously and assert on outbound emits.
  *
@@ -96,8 +97,19 @@ export function createMockSocket(): MockSocketHarness {
   const unanswered = new Set<() => void>();
   let disconnected = false;
   let connectCalls = 0;
+  /** Told of every event that arrives, and of every one sent, but not of the lifecycle events. */
+  const anyListeners: Listener[] = [];
+  const anyOutgoingListeners: Listener[] = [];
 
   const fakeSocket = {
+    onAny(listener: Listener) {
+      anyListeners.push(listener);
+      return fakeSocket;
+    },
+    onAnyOutgoing(listener: Listener) {
+      anyOutgoingListeners.push(listener);
+      return fakeSocket;
+    },
     on(event: string, listener: (...args: unknown[]) => void) {
       ee.on(event, listener);
       return fakeSocket;
@@ -116,6 +128,7 @@ export function createMockSocket(): MockSocketHarness {
     },
     emit(event: string, ...args: unknown[]) {
       emitted.push({ event, args });
+      for (const listener of anyOutgoingListeners) listener(event, ...args);
       return fakeSocket;
     },
     // The time never runs out, though losing the connection ends the wait. The
@@ -169,6 +182,7 @@ export function createMockSocket(): MockSocketHarness {
       return ee.listenerCount(event);
     },
     deliver(event, ...args) {
+      for (const listener of anyListeners) listener(event, ...args);
       ee.emit(event, ...args);
     },
     simulateOpen() {
