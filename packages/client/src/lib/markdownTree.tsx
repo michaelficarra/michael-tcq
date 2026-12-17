@@ -16,6 +16,7 @@ import { Fragment, type ReactNode } from 'react';
 import { isAllowedUrl } from '@tcq/shared';
 import type { RootContent } from 'hast';
 import { LocalisedText } from '../components/LocalisedText.js';
+import { githubShortlink } from './githubLinks.js';
 
 /** An element's attributes, with only those its rules allow. */
 export type MarkdownAttributes = Record<string, string | number | boolean>;
@@ -38,29 +39,6 @@ const LINK_CLASS =
 // Inside a code block, which has its own padding, a code span's would indent
 // only the first line.
 const CODE_CLASS = 'bg-stone-100 dark:bg-stone-800 text-title px-1 rounded-chip text-[0.9em] [pre>&]:px-0';
-
-/**
- * Match a "naked" GitHub issue or PR URL — `https://github.com/<org>/
- * <repo>/(issues|pull)/<number>` with an optional trailing `/`, query,
- * or fragment. Deeper paths like `/files` or `/commits/...` are left
- * alone, since they reference a sub-view of the issue/PR rather than
- * the issue/PR itself.
- */
-const GITHUB_ISSUE_PR_RE = /^https?:\/\/github\.com\/([^/?#]+)\/([^/?#]+)\/(?:issues|pull)\/(\d+)\/?(?:[?#]|$)/;
-
-/**
- * If the link's only child is a text node whose value matches the href
- * (i.e. the source was an autolink or `[url](url)`) and the URL is a
- * GitHub issue/PR, return the canonical short form, `org/repo#1234`;
- * otherwise null. Links whose author chose explicit text (`[some PR](url)`,
- * `[#123](url)`) keep that text.
- */
-function githubShortlink(href: string, children: readonly RootContent[]): string | null {
-  const [child] = children;
-  if (children.length !== 1 || child.type !== 'text' || child.value !== href) return null;
-  const match = href.match(GITHUB_ISSUE_PR_RE);
-  return match && `${match[1]}/${match[2]}#${match[3]}`;
-}
 
 /**
  * Draw `nodes` by `rules`. `literal` marks nodes inside code or a link, whose
@@ -91,9 +69,11 @@ function renderNode(node: RootContent, rules: MarkdownRules, literal: boolean): 
   if (tag === 'a') {
     const { href } = attributes;
     if (typeof href !== 'string' || !isAllowedUrl(href)) return renderMarkdownTree(node.children, rules, literal);
+    const [child] = node.children;
+    const shortlink = node.children.length === 1 && child.type === 'text' ? githubShortlink(href, child.value) : null;
     return (
       <a href={href} title={title} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
-        {githubShortlink(href, node.children) ?? renderMarkdownTree(node.children, rules, true)}
+        {shortlink ?? renderMarkdownTree(node.children, rules, true)}
       </a>
     );
   }

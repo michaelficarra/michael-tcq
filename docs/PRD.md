@@ -339,7 +339,7 @@ Disallowed HTML, markdown images, and links with disallowed URL schemes (e.g. `j
 
 ### GitHub issue and PR link prettification
 
-GitHub issue and PR links get a display-time prettification: when the source is a bare URL autolink or a `[url](url)`-style link with no custom text, a URL of the form `https://github.com/<org>/<repo>/(issues|pull)/<number>` renders as `org/repo#number` (e.g. `tc39/ecma262#3776`). Links with author-supplied text (e.g. `[the PR](url)`) are rendered as written. Sub-views such as `/files` or `/commits/...` are not shortened. The link target is unchanged — only the displayed text differs.
+GitHub issue and PR links get a display-time prettification: when the source is a bare URL autolink or a `[url](url)`-style link with no custom text, a URL of the form `https://github.com/<org>/<repo>/(issues|pull)/<number>` renders as `org/repo#number` (e.g. `tc39/ecma262#3776`). Links with author-supplied text (e.g. `[the PR](url)`) are rendered as written. Sub-views such as `/files` or `/commits/...` are not shortened. The link target is unchanged — only the displayed text differs. It is shortened too wherever the text is repeated without its formatting, as in a tooltip, a notification, the question that a dialog asks, or what a screen reader reads out for a button.
 
 ### Local date-times
 

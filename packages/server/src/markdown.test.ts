@@ -998,10 +998,13 @@ describe('extractPlainText', () => {
     expect(extractPlainText('foo   bar\n\nbaz')).toBe('foo bar baz');
   });
 
-  it('maps prose text, but not code or link text, through mapText', () => {
-    const upper = (text: string) => text.toUpperCase();
-    expect(extractPlainText('**bold** and `code` and [link](url) and <https://example.com>', upper)).toBe(
-      'BOLD AND code AND link AND https://example.com',
+  it('maps prose text and links, each in its own way, but not code', () => {
+    const rewrites = {
+      mapText: (text: string) => text.toUpperCase(),
+      mapLink: (url: string, text: string) => `${text}→${url}`,
+    };
+    expect(extractPlainText('**bold** and `code` and [a *link*](url) and <https://example.com>', rewrites)).toBe(
+      'BOLD AND code AND a link→url AND https://example.com→https://example.com',
     );
   });
 });

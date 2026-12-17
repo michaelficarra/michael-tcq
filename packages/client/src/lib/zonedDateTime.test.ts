@@ -111,4 +111,13 @@ describe('plainDisplayText', () => {
       '2026-12-08T15:00Z 2026-12-08T15:00Z',
     );
   });
+
+  it('shortens the address of a GitHub issue or PR, as the page does', () => {
+    const pr = 'https://github.com/tc39/ecma262/pull/3776';
+    expect(plainDisplayText(`Do it (<${pr}>), as in [${pr}](${pr})`)).toBe(
+      'Do it (tc39/ecma262#3776), as in tc39/ecma262#3776',
+    );
+    // Not where it isn't all that the link says, nor in code.
+    expect(plainDisplayText(`[the **PR**](${pr}) \`${pr}\` <${pr}/files>`)).toBe(`the PR ${pr} ${pr}/files`);
+  });
 });
