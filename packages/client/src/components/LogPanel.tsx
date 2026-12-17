@@ -56,6 +56,7 @@ import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import type { LogStatus } from '../hooks/useMeetingLog.js';
 import { useCurrentSection } from '../hooks/useCurrentSection.js';
+import { useDeferredDraw } from '../hooks/useDeferredDraw.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { QUEUE_BEING_RESTORED, useRestoreQueue } from '../hooks/useRestoreQueue.js';
@@ -655,11 +656,21 @@ const NO_LOG: Record<LogStatus, string> = {
   loaded: 'The Log is empty. It fills in as the meeting goes on.',
 };
 
-/** The Log tab's contents, in its panel (see MeetingBody). */
+/**
+ * The Log tab's contents, in its panel (see MeetingBody).
+ *
+ * A long log keeps a phone busy for a good part of a second as it is first
+ * drawn. So the tab opens without it, which shows at once that the press on it
+ * worked, and draws the log next. From then on, the log is kept up to date as
+ * the rest of the page is.
+ */
 export function LogPanel({ log, status, presenting = false }: LogPanelProps) {
   const { meeting } = useMeetingState();
+  const hasLog = log.length > 0;
+  const drawLog = useDeferredDraw(hasLog);
   // The tab renders this only once the meeting has loaded (see MeetingTab).
   if (!meeting) return null;
+  if (hasLog && !drawLog) return <p className={`tcq-show-late ${emptyText}`}>{NO_LOG.loading}</p>;
   return <Minutes meeting={meeting} log={log} status={status} presenting={presenting} />;
 }
 

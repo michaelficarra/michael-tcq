@@ -65,7 +65,7 @@ export const BUDGETS = {
   // the browser keeps what is on the screen where it was, and only the top of the
   // queue's box moves, above it.
   'participant/vote': { scripts: 5, total: 5, requests: 3, shift: 0.11, blocking: 100, response: 100 },
-  'participant/open-log': { scripts: 5, total: 5, requests: 4, shift: 0.05, blocking: 250, response: 400 },
+  'participant/open-log': { scripts: 5, total: 5, requests: 4, shift: 0.05, blocking: 100, response: 150 },
   'participant/reload': {
     scripts: 5,
     styles: 5,

@@ -279,6 +279,10 @@ Libraries are split from TCQ's own code, in `vite.config.ts`, so that a deploy t
 
 `npm run lighthouse` measures what each page downloads, before it can draw anything and in all, and CI fails if either grows past its limits (see [TESTING.md](TESTING.md#lighthouse-how-fast-the-app-is)).
 
+### Opening the Log: the tab first, then the minutes
+
+The log of a long meeting takes a phone a good part of a second to draw, during which the browser can show nothing else, not even that the tab was pressed. So `LogPanel` first draws only "Loading…", then the minutes, which `hooks/useDeferredDraw` puts off: React draws them in short stretches, and sets them aside for anything that is pressed meanwhile. It also does so each time that anything else on the page changes, and then starts again, which a slow phone might never finish between 2 ticks of the speaker's timer. After half a second, it therefore draws them in one go. A faster computer is done within a frame or two, so the text is hidden for its first moments, rather than flashing past (`.tcq-show-late`). A link to a section of the Log goes there once the minutes are drawn. The other tabs are quick enough to draw as they open.
+
 ### Form validation: native `:user-invalid` + `useAriaInvalidSync`
 
 Constrained form controls style their validity with the native `:user-invalid` / `:user-valid` pseudo-classes, so error/success feedback is deferred to _after_ the user interacts rather than firing on first paint, with no per-field "touched" bookkeeping in React. The shared variant classes live in `components/ui/inputStyles.ts` (`inputValidation`). Since the pseudo-classes are purely visual, the `hooks/useAriaInvalidSync` hook — installed once at the app root — bridges them to `aria-invalid` for assistive tech, setting the attribute from capture-phase listeners (React owns these inputs' `value` but never renders `aria-invalid`, so it won't clobber it).
