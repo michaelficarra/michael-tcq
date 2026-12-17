@@ -529,7 +529,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       // Other browsers draw the open list themselves.
       if (!(await page.evaluate(() => CSS.supports('appearance', 'base-select')))) return;
       await list.click();
-      await expectReadable(list.locator('optgroup'));
+      await expectReadable(list.locator('legend'));
       const [chosen, other] = [list.locator('option').first(), list.locator('option').last()];
       await expectAllReadable(chosen);
       await expectAllReadable(other);

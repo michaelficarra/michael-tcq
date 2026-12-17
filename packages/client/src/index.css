@@ -1593,12 +1593,12 @@ emoji-picker.light {
 /*
  * The list of what can come next as a chair ends an agenda item (see
  * NextItemSelect), drawn like the app's menus where the browser can style a
- * `<select>`: a row for each item, with its number, name, and estimate in
- * columns, under its session's name. Closed, the `<select>` is never seen. Its
- * list still is, as it opens in the top layer, out of reach of the opacity
- * that hides the rest. Devices with only touch keep their own picker, which
- * suits a finger better than a list in the page. The query is
- * `TOUCH_ONLY_MEDIA_QUERY`'s opposite.
+ * `<select>`: a row for each item, with its name and estimate in columns, under
+ * its session's name, which is on a band, as in the agenda beside the queue.
+ * Closed, the `<select>` is never seen. Its list still is, as it opens in the
+ * top layer, out of reach of the opacity that hides the rest. Devices with only
+ * touch keep their own picker, which suits a finger better than a list in the
+ * page. The query is `TOUCH_ONLY_MEDIA_QUERY`'s opposite.
  */
 @supports (appearance: base-select) {
   @media (any-pointer: fine) or (not (any-pointer: coarse)) {
@@ -1616,12 +1616,17 @@ emoji-picker.light {
       --list-quiet-text: var(--text-color-body);
       --list-hover: var(--color-stone-100);
       --list-chosen: var(--color-teal-100);
+      --list-band: var(--color-stone-100);
+      --list-band-edge: var(--border-color-stone-300);
 
       @variant dark {
         --list-fill: var(--color-stone-800);
         --list-edge: var(--border-color-stone-700);
         --list-hover: var(--color-stone-700);
         --list-chosen: var(--color-teal-900);
+        /* Darker than the list, as what is lighter is under the pointer. */
+        --list-band: var(--background-color-band);
+        --list-band-edge: var(--border-color-stone-600);
       }
 
       /* No bigger than the button that it lies over, so that it takes no press
@@ -1640,16 +1645,23 @@ emoji-picker.light {
         box-shadow: var(--shadow-lg);
       }
 
-      optgroup {
-        padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 3) calc(var(--spacing) * 0.5);
-        color: var(--list-quiet-text);
-        font-size: var(--text-xs);
-        font-weight: 600;
+      /* Stands in for the label that the browser would draw for the group,
+         which is indented by a different amount in each, out of reach of these
+         rules. Its text is a `sectionHeading`. */
+      legend {
+        /* A legend is otherwise only as wide as its text in some browsers. */
+        width: 100%;
+        padding: calc(var(--spacing) * 1) calc(var(--spacing) * 3);
+        border-block: 1px solid var(--list-band-edge);
+        background-color: var(--list-band);
+        text-align: left;
+      }
 
-        /* Over that padding, to reach the edges of the list. */
-        option {
-          margin-inline: calc(var(--spacing) * -3);
-        }
+      /* At the top of the list, whose own edge is there already, the band goes
+         over the list's padding to meet it. */
+      > optgroup:first-child legend {
+        margin-top: calc(var(--spacing) * -1);
+        border-top: 0;
       }
 
       option {

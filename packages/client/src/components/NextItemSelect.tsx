@@ -29,6 +29,7 @@ import {
   type Session,
 } from '@tcq/shared';
 import { buttonClasses } from './ui/buttonStyles.js';
+import { sectionHeading } from './ui/headingStyles.js';
 import { placeName } from '../lib/moves.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
@@ -76,7 +77,12 @@ export function NextItemSelect({ meeting, chosen, onChoose }: NextItemSelectProp
   );
 }
 
-/** An option for each item to come in `meeting`, in a group for each session that has any. */
+/**
+ * An option for each item to come in `meeting`, in a group for each session that
+ * has any. A list that the browser draws itself names a group by its `label`. The
+ * one that index.css draws shows the `<legend>` instead, which it can style. It is
+ * hidden from assistive technology, which has the name from the `label` already.
+ */
 function optionsFor(meeting: MeetingState) {
   const toCome = new Set(itemsToCome(meeting));
   // The first group is for items above every session.
@@ -89,12 +95,15 @@ function optionsFor(meeting: MeetingState) {
     .filter(({ items }) => items.length > 0)
     .map(({ session, items }) => {
       const options = items.map((item) => <ItemOption key={item.id} item={item} />);
-      return session ? (
-        <optgroup key={session.id} label={plainDisplayText(session.name)}>
+      if (!session) return options;
+      const name = plainDisplayText(session.name);
+      return (
+        <optgroup key={session.id} label={name}>
+          <legend dir="auto" aria-hidden="true" className={`truncate ${sectionHeading}`}>
+            {name}
+          </legend>
           {options}
         </optgroup>
-      ) : (
-        options
       );
     });
 }
