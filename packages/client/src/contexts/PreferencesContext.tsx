@@ -23,7 +23,9 @@ import {
 export type { Theme };
 
 export interface NotificationPrefs {
-  /** Fire when a queue entry authored by the current user reaches the head of the queue. */
+  /** Fire when a queue entry authored by the current user is called, giving them the floor. */
+  onCalledToSpeak: boolean;
+  /** Fire when a queue entry authored by the current user reaches the head of the queue, before it is called. */
   onMyTurnToSpeak: boolean;
   /** Fire when the agenda item after the current one is owned by the current user. */
   onMyAgendaItemNext: boolean;
@@ -48,6 +50,7 @@ export interface NotificationPrefs {
 }
 
 const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  onCalledToSpeak: true,
   onMyTurnToSpeak: true,
   onMyAgendaItemNext: true,
   onMeetingStarted: true,

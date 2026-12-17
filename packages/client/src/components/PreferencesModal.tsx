@@ -54,6 +54,7 @@ const THEME_LABELS: Record<Theme, string> = {
 };
 
 const NOTIFICATION_OPTIONS: { key: keyof NotificationPrefs; label: string }[] = [
+  { key: 'onCalledToSpeak', label: 'When it’s your turn to speak' },
   { key: 'onMyTurnToSpeak', label: 'When your queue entry is next' },
   { key: 'onMyAgendaItemNext', label: 'When your agenda item is next' },
   { key: 'onMeetingStarted', label: 'When the meeting has started' },

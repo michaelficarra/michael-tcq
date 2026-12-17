@@ -485,8 +485,8 @@ const PARTS: GuidePart[] = [
               Choose <strong>Preferences</strong> from the menu (☰, or <strong>More</strong> on a phone), or press{' '}
               <Kbd>,</Kbd>, to pick a light, dark, or high contrast theme, edit your saved topics, or turn on
               notifications. Until you pick a theme, TCQ follows your device’s dark mode and contrast settings.
-              Notifications can tell you, for example, when your queue entry is next or when an item you present is
-              coming up. They come from the meeting’s page, so they stop once you close it.
+              Notifications can tell you, for example, when your queue entry is next, when it’s your turn to speak, or
+              when an item you present is coming up. They come from the meeting’s page, so they stop once you close it.
             </p>
             <p className={PARAGRAPH}>
               Press <Kbd>?</Kbd> at any time to see every keyboard shortcut, including the keys for entering the queue

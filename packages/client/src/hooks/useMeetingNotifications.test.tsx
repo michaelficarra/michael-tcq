@@ -73,6 +73,7 @@ function seedPreferences(opts: { enabled: boolean; prefs?: Partial<NotificationP
   localStorage.setItem('tcq-notifications-enabled', String(opts.enabled));
   if (opts.prefs) {
     const full: NotificationPrefs = {
+      onCalledToSpeak: true,
       onMyTurnToSpeak: true,
       onMyAgendaItemNext: true,
       onMeetingStarted: true,
@@ -425,6 +426,74 @@ describe('useMeetingNotifications', () => {
       body: 'my turn',
       tag: 'm:queue-next:q2:s1',
       data: MEETING_DATA,
+    });
+  });
+
+  describe('called to speak', () => {
+    /** A turn of Alice's that began with an entry being called from the queue. */
+    const myTurn: CurrentSpeaker = { ...speakerTurn('q2'), userId: asUserKey('github:alice'), topic: 'my turn' };
+
+    /** The meeting while `speaker` has the floor, which `by` gave them. */
+    const during = (speaker: CurrentSpeaker | undefined, by = asUserKey('github:bob')) =>
+      makeMeeting({
+        current: { topicSpeakers: [], agendaItemId: 'a', speaker },
+        operational: { ...makeMeeting().operational, lastAdvancementBy: by },
+      });
+
+    it('fires "It’s your turn to speak" when your entry is called', () => {
+      seedPreferences({ enabled: true });
+      const { rerender } = render(<Scene meeting={during(speakerTurn('q1'))} />);
+      rerender(<Scene meeting={during(myTurn)} />);
+
+      expect(notificationCtor).toHaveBeenCalledExactlyOnceWith('It’s your turn to speak', {
+        body: 'my turn',
+        tag: 'm:called:q2:2026-01-01T00:00:00.000Z',
+        data: MEETING_DATA,
+      });
+    });
+
+    it('fires when nobody was speaking before you', () => {
+      seedPreferences({ enabled: true });
+      const { rerender } = render(<Scene meeting={during(undefined)} />);
+      rerender(<Scene meeting={during(myTurn)} />);
+
+      expect(notificationCtor.mock.calls.map(([title]) => title)).toEqual(['It’s your turn to speak']);
+    });
+
+    it('says nothing more as your turn goes on, such as when you reword your topic', () => {
+      seedPreferences({ enabled: true });
+      const { rerender } = render(<Scene meeting={during(myTurn)} />);
+      rerender(<Scene meeting={during({ ...myTurn, topic: 'my turn, reworded' })} />);
+
+      expect(notificationCtor).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, CurrentSpeaker]>([
+      ['somebody else is called', speakerTurn('q2')],
+      ['your EOM entry is called, as you aren’t to speak', { ...myTurn, eom: true }],
+      ['your agenda item starts, which "Agenda advanced" says', { ...myTurn, source: 'agenda' }],
+    ])('does NOT fire when %s', (_when, speaker) => {
+      seedPreferences({ enabled: true });
+      const { rerender } = render(<Scene meeting={during(speakerTurn('q1'))} />);
+      rerender(<Scene meeting={during(speaker)} />);
+
+      expect(notificationCtor).not.toHaveBeenCalled();
+    });
+
+    it('does NOT fire for a chair who called themselves', () => {
+      seedPreferences({ enabled: true });
+      const { rerender } = render(<Scene meeting={during(speakerTurn('q1'))} />);
+      rerender(<Scene meeting={during(myTurn, asUserKey('github:alice'))} />);
+
+      expect(notificationCtor).not.toHaveBeenCalled();
+    });
+
+    it('does NOT fire when its preference is off', () => {
+      seedPreferences({ enabled: true, prefs: { onCalledToSpeak: false } });
+      const { rerender } = render(<Scene meeting={during(speakerTurn('q1'))} />);
+      rerender(<Scene meeting={during(myTurn)} />);
+
+      expect(notificationCtor).not.toHaveBeenCalled();
     });
   });
 
@@ -958,6 +1027,31 @@ describe('useMeetingNotifications', () => {
       rerender(<Scene meeting={during('s2', mine)} />);
 
       expect(tagsFor('You’re up next')).toEqual(['m:queue-next:q1:s1', 'm:queue-next:q1:s1', 'm:queue-next:q1:s2']);
+    });
+
+    it('change when your entry is called again after an undo, but not when an undo gives you the floor back', () => {
+      seedPreferences({ enabled: true });
+      const during = (speaker: CurrentSpeaker) => makeMeeting({ current: { topicSpeakers: [], speaker } });
+      const myTurn = (seconds: number): CurrentSpeaker => ({
+        ...speakerTurn('q1'),
+        userId: asUserKey('github:alice'),
+        startTime: at(seconds),
+      });
+
+      const { rerender } = render(<Scene meeting={during(speakerTurn('s1'))} />);
+      // Alice is called by mistake. The chair undoes it, then calls Alice later.
+      rerender(<Scene meeting={during(myTurn(1))} />);
+      rerender(<Scene meeting={during(speakerTurn('s1'))} />);
+      rerender(<Scene meeting={during(myTurn(9))} />);
+      // That turn is cut short by mistake. Undoing that gives Alice the same one back.
+      rerender(<Scene meeting={during(speakerTurn('s2'))} />);
+      rerender(<Scene meeting={during(myTurn(9))} />);
+
+      expect(tagsFor('It’s your turn to speak')).toEqual([
+        `m:called:q1:${at(1)}`,
+        `m:called:q1:${at(9)}`,
+        `m:called:q1:${at(9)}`,
+      ]);
     });
   });
 

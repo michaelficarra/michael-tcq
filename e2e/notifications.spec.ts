@@ -139,6 +139,31 @@ test.describe('Notifications — events', () => {
     }
   });
 
+  test('a notification fires when a chair calls the user to speak', async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    const bob = await openSecondContext(browser, meetingId, {
+      asUser: 'bob',
+      init: (context) => installNotificationMock(context, 'granted'),
+    });
+    try {
+      await bob.page.locator('body').press(',');
+      await bob.page.getByRole('dialog', { name: 'Preferences' }).getByLabel('Notifications', { exact: true }).check();
+      await bob.page.locator('body').press('Escape');
+      await goToQueueTab(bob.page);
+      await addQueueEntry(bob.page, 'New Topic', "Bob's topic");
+      await expect.poll(async () => (await getNotifications(bob.page)).map((n) => n.title)).toEqual(['You’re up next']);
+      await clearNotifications(bob.page);
+
+      // Bob already knows that the entry is next, and now hears that it has been called.
+      await page.getByRole('button', { name: 'Next speaker' }).click();
+      await expect
+        .poll(async () => (await getNotifications(bob.page)).map((n) => [n.title, n.options?.body]))
+        .toEqual([['It’s your turn to speak', "Bob's topic"]]);
+    } finally {
+      await bob.context.close();
+    }
+  });
+
   test('"Meeting started" notification fires on the initial transition; agenda-advance does not also fire', async ({
     page,
   }) => {
