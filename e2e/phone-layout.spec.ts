@@ -41,6 +41,7 @@ import {
   swipe,
   switchUser,
   createStartedMeeting,
+  drawn,
 } from './helpers.js';
 
 /** The bottom tab bar. */
@@ -146,7 +147,12 @@ async function fillQueue(page: Page, count: number) {
   await menu.getByRole('menuitem', { name: 'Restore queue…' }).click();
   const lines = Array.from({ length: count }, (_, i) => `New Topic: Point number ${i + 1}`);
   await page.getByLabel(/Queue entries/).fill(lines.join('\n'));
-  await page.getByRole('button', { name: 'Restore queue' }).click();
+  // Scrolled to well before it is pressed. The tab bar would otherwise take that
+  // for the chair's own scrolling, and stow itself, moving the button mid-press.
+  const restore = page.getByRole('button', { name: 'Restore queue' });
+  await restore.scrollIntoViewIfNeeded();
+  await drawn(page);
+  await restore.click();
   await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(count);
 }
 
