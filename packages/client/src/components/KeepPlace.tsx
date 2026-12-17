@@ -136,10 +136,12 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
     if (writingIn && !places.has(writingIn)) return;
 
     // While the top of the list is in view, what is added there should be too,
-    // so the scroller stays where it is. If it has been scrolled, though everything
-    // above the list is as tall as it was, the browser followed a row that moved.
+    // so the scroller stays where it is, or is scrolled only by as much as what is
+    // above the list has grown. Otherwise, the browser followed a row that moved.
     if (top) {
-      if (Math.abs(startOf(list, scroller) - top.listStart) < 1) scroller.scrollTop = top.scrollTop;
+      const grownAbove = startOf(list, scroller) - top.listStart;
+      const scrolledBy = scroller.scrollTop - top.scrollTop;
+      if (scrolledBy !== 0 && Math.abs(scrolledBy - grownAbove) >= 1) scroller.scrollTop = top.scrollTop + grownAbove;
       return;
     }
 

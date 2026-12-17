@@ -606,6 +606,38 @@ test.describe('reading along while others make changes', () => {
     }
   });
 
+  test('the Queue tab stays at the start of the queue as another entry comes first in it, by somebody with a shorter name', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createStartedMeeting(page);
+    // Whoever is next is named above the queue, on 2 lines on a phone if their name is long enough.
+    await fillQueue(page, [
+      'First (somebody-whose-name-goes-on-for-2-lines)',
+      ...Array.from({ length: 20 }, (_, i) => `Queued ${i + 1} (bob)`),
+    ]);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await second.page.setViewportSize({ width: 390, height: 664 });
+      await goToQueueTab(second.page);
+      const list = second.page.getByRole('list', { name: 'Queued speakers' });
+      // With only the queue in view, below the strip that says who is speaking.
+      const strip = second.page.locator('[data-now-strip]');
+      await scrollTo(list, 'top', 60);
+      await expect(strip).toBeVisible();
+      const place = await placeOf(list);
+      const upNext = second.page.getByText('Up next').locator('..');
+      const { height } = (await upNext.boundingBox())!;
+
+      await entryAction(entryRow(page, 'Queued 4'), 'Clarifying Question');
+      await expect(list.locator('[data-queue-group]').first()).toHaveText('Clarifying Questions · 1');
+      expect((await upNext.boundingBox())!.height).toBeLessThan(height);
+      await expectStillAt(list, place);
+    } finally {
+      await second.context.close();
+    }
+  });
+
   test('the Queue tab stays where it is as an entry goes to the top of the queue, which is in view too', async ({
     browser,
     page,
