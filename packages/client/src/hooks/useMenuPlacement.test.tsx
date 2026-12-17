@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useMenuPlacement } from './useMenuPlacement.js';
 
@@ -20,6 +20,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   trigger.remove();
   menu.remove();
   scroller.remove();
@@ -85,6 +86,27 @@ describe('useMenuPlacement', () => {
       moveTrigger(10);
       window.dispatchEvent(new Event('resize'));
       expect(placed()).toEqual({ top: 46, left: 100 });
+    });
+
+    it('places the menu again when its contents change its size', () => {
+      let resized = () => {};
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resized = callback;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      // Beside the bottom of the window, so the menu is above its trigger.
+      moveTrigger(window.innerHeight - 40);
+      renderPlacement(true, { follow: true });
+      const { top } = placed();
+      menu.getBoundingClientRect = () => new DOMRect(0, 0, 120, 80);
+      resized();
+      expect(placed().top).toBe(top - 20);
     });
 
     it('stops following once the menu closes', () => {

@@ -58,7 +58,7 @@
 
 import { useId, useRef } from 'react';
 import type { CurrentSpeaker, LogEntry } from '@tcq/shared';
-import { currentAgendaItem, userKey, userLabel } from '@tcq/shared';
+import { currentAgendaItem, userKey } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { usePointsOfOrder } from '../contexts/PointsOfOrderContext.js';
 import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
@@ -77,7 +77,6 @@ import { spacing } from '../lib/spacing.js';
 import { speakerHeading } from '../lib/speakerHeading.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-import { nameIn } from '../lib/userNames.js';
 import { ActionButton } from './ui/ActionButton.js';
 import { emptyText } from './ui/textStyles.js';
 import { AgendaProgress } from './AgendaProgress.js';
@@ -291,12 +290,12 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                 <UserAvatar user={users[topic.userId]} size={spacing(4.5)} />
                 {/* On phones the avatar stands in for the name, which stays
                   available to screen readers. */}
-                <span
+                <UserName
+                  user={users[topic.userId]}
+                  markSize={spacing(4.5)}
+                  showOrganisation={false}
                   className="sr-only font-medium text-label sm:not-sr-only sm:shrink-0"
-                  title={users[topic.userId] && userLabel(users[topic.userId])}
-                >
-                  <bdi>{nameIn(users, topic.userId)}</bdi>
-                </span>
+                />
                 <span aria-hidden="true" className="hidden text-stone-400 sm:inline dark:text-stone-500">
                   ·
                 </span>

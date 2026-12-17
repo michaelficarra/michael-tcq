@@ -11,6 +11,7 @@ How TCQ looks is decided in a few shared places, so that whoever adds a control 
 | A text field, or a `select` | `textField` with `fieldSize` or `selectSize`, in a `Field` if it has a label                                   |
 | A dialog                    | `Dialog`, with a `DialogHeader`; or `ConfirmDialog`, to ask before something is deleted or overwritten         |
 | A menu                      | `DropdownMenu`                                                                                                 |
+| A tooltip                   | A `title`, or a `Tooltip` if it needs more than text, such as premium marks                                    |
 | A heading in capitals       | `sectionHeading` or `subheading`                                                                               |
 | A page                      | `PageFrame` and `PageContent`                                                                                  |
 | A colour, corner, or size   | The names in `packages/client/src/index.css`, such as `text-label`, `bg-tint`, `rounded-control`, and `p-page` |

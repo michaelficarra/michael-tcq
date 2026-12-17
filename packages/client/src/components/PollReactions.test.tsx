@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { asUserKey, userKey, type ActivePoll, type MeetingState, type User, type PollOption } from '@tcq/shared';
 import { Countdown } from '../hooks/useCountdown.js';
 import { PollReactions } from './PollReactions.js';
+import { POLL_JUST_OPENED } from '../lib/poll.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
@@ -194,9 +195,9 @@ describe('PollReactions', () => {
     expect(emit.mock.calls).toEqual([['poll:react', { optionId: 'opt-4', reacted: false }]]);
   });
 
-  it('shows user names in the tooltip', () => {
+  it('names who chose each option in its tooltip, with the mark of those who are premium', () => {
     const meeting = makeMeeting({
-      users: { 'github:alice': alice, 'github:bob': bob },
+      users: { 'github:alice': { ...alice, isPremium: true }, 'github:bob': bob },
       poll: makePoll({
         reactions: [
           { optionId: 'opt-1', userId: 'github:alice' },
@@ -206,8 +207,10 @@ describe('PollReactions', () => {
     });
     renderPoll(meeting);
 
-    const btn = screen.getByLabelText(/strong positive: 2/i);
-    expect(btn).toHaveAttribute('title', 'Alice, Bob');
+    // The mark is a picture, whose text is "Premium".
+    expect(screen.getByLabelText(/strong positive: 2/i)).toHaveAccessibleDescription(/^Alice ?Premium, Bob$/);
+    // Nobody chose this one, so there is nothing to say.
+    expect(screen.getByLabelText(/following: 0/i)).toHaveAccessibleDescription('');
   });
 
   it('names someone whose account gives no name by their username, and says when a voter is unknown', () => {
@@ -221,7 +224,20 @@ describe('PollReactions', () => {
       }),
     });
     renderPoll(meeting);
-    expect(screen.getByLabelText(/strong positive: 2/i)).toHaveAttribute('title', 'bob, unknown');
+    expect(screen.getByLabelText(/strong positive: 2/i)).toHaveAccessibleDescription('bob, unknown');
+  });
+
+  it('says why an option can’t be chosen, in place of who chose it, while votes are held', () => {
+    const reactions = [{ optionId: 'opt-1', userId: userKey(alice) }];
+    render(
+      <TestMeetingProvider
+        meeting={makeMeeting({ users: { 'github:alice': alice }, poll: makePoll({ reactions }) })}
+        user={alice}
+      >
+        <PollReactions onHide={() => {}} onOpenLog={() => {}} countdown={new Countdown(8000)} votesHeld />
+      </TestMeetingProvider>,
+    );
+    expect(screen.getByLabelText(/strong positive: 1/i)).toHaveAccessibleDescription(POLL_JUST_OPENED);
   });
 
   it('has an accessible group label', () => {
@@ -255,7 +271,7 @@ describe('PollReactions', () => {
     });
     const { container } = renderPoll(meeting);
     expect(container.querySelector('time[datetime="2026-12-08T15:00:00.000Z"]')?.textContent).toBe(local);
-    expect(screen.getByRole('button', { name: `Back at ${local}: 0` })).toHaveAttribute('title', `Back at ${local}`);
+    expect(screen.getByRole('button', { name: `Back at ${local}: 0` })).toBeInTheDocument();
   });
 
   it('is headed "Poll" when no topic is set', () => {
@@ -303,7 +319,7 @@ describe('PollReactions', () => {
       ]);
       expect(options.filter((option) => /your choice/.test(option.textContent!))).toEqual([options[1]]);
       // Who chose each is still there on hover.
-      expect(options[0]).toHaveAttribute('title', 'Bob');
+      expect(options[0]).toHaveAccessibleDescription('Bob');
 
       const pressable = [...screen.getAllByRole('button'), ...screen.getAllByRole('link')];
       expect(pressable.map((control) => control.getAttribute('aria-label') ?? control.textContent)).toEqual([
