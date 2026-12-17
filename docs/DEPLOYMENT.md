@@ -8,11 +8,11 @@ The architecture is chosen to be as hands-off as a self-hosted setup gets:
 - **Caddy** runs as a Docker container in front of TCQ and obtains a Let's Encrypt certificate for the configured domain automatically. Renewals happen on its own; nothing to remember.
 - **systemd** units (one per container) restart automatically on crash and on boot — including after COS auto-update reboots — so the only manual recovery scenario is a VM-wide failure.
 - **Cloud Logging** picks up container stdout/stderr via the COS-built-in fluent-bit forwarding, activated by the `google-logging-enabled=true` instance metadata flag. The structured JSON logs the server emits show up as queryable LogEntry records.
-- **Cloud Monitoring** picks up VM metrics the same way via `google-monitoring-enabled=true`.
+- **Cloud Monitoring** picks up VM metrics the same way via `google-monitoring-enabled=true`. It can also email you when the site is down or the server logs an error.
 
 Deployment has two parts:
 
-- **`scripts/setup.sh`** provisions everything, once, from your machine: it walks you through GCP setup interactively (installing `gcloud` if needed, creating the project, linking billing, and provisioning Firestore, the service accounts, the Artifact Registry repo, the static IP, the firewall rule, the VM, a budget alert, and the access GitHub Actions needs to deploy), stores the server's configuration in Secret Manager, and checks the GitHub settings deploys rely on. Re-running it is also how configuration changes are applied.
+- **`scripts/setup.sh`** provisions everything, once, from your machine: it walks you through GCP setup interactively (installing `gcloud` if needed, creating the project, linking billing, and provisioning Firestore, the service accounts, the Artifact Registry repo, the static IP, the firewall rule, the VM, a budget alert, email alerts, and the access GitHub Actions needs to deploy), stores the server's configuration in Secret Manager, and checks the GitHub settings deploys rely on. Re-running it is also how configuration changes are applied.
 - **The Deploy workflow** in GitHub Actions ships any commit on `main` to the VM, from a "Run workflow" button. It runs `scripts/deploy.sh`, which builds the image (or reuses the one already built for that commit), has the VM fetch its configuration from Secret Manager and pull the image, and restarts TCQ. The same script also works from your machine, as a fallback.
 
 ## Configuration
@@ -35,6 +35,7 @@ In production, `.env.production` is where settings are edited, and `scripts/setu
 | Where to deploy (`GCP_PROJECT_ID`, `GCP_REGION`, `GCP_ZONE`, `VM_NAME`, `CUSTOM_DOMAIN`)              | The `DEPLOY_CONFIG` variable of the repository's `production` environment on GitHub |
 | `CUSTOM_DOMAIN`                                                                                       | Also the VM's Caddyfile                                                             |
 | `BUDGET_MONTHLY_AMOUNT`                                                                               | The project's budget alert                                                          |
+| `ALERT_EMAIL`                                                                                         | The notification channel of the project's email alerts                              |
 
 On the VM, the systemd unit passes `NODE_ENV=production` and the rest of the server config via `--env-file=/var/lib/tcq/env`, which each deploy writes from the `tcq-env` secret. See [Changing Configuration](#changing-configuration) for how to change a setting, and [Restoring `.env.production`](#restoring-envproduction) if you lose the file.
 
@@ -59,7 +60,7 @@ The script will:
 
 - Offer to install `gcloud` via Homebrew (if available) or the official tarball, when it isn't already on your PATH.
 - Check that your gcloud credentials actually work, not merely that an account is signed in. A session that has expired or hit an organisation reauth policy still shows as active in `gcloud auth list`, so the script forces a token refresh up front and offers to run `gcloud auth login` for you when it fails. When it isn't running interactively it prints the instruction and exits instead, since a browser login can't be completed unattended.
-- Prompt for the values it needs — the GitHub repository that will deploy, GCP project ID, region/zone, VM name, custom domain, admin GitHub usernames, and a monthly budget.
+- Prompt for the values it needs — the GitHub repository that will deploy, GCP project ID, region/zone, VM name, custom domain, admin GitHub usernames, a monthly budget, and an email address for alerts.
 - Let you pick a billing account from a menu of those attached to your gcloud account.
 - Create the GCP project (if new), link billing, enable the required APIs, create the Firestore database, the VM service account (with the right IAM bindings), and the Artifact Registry repository, with a cleanup policy that keeps storage inside the free tier.
 - Reserve a static external IP, create a firewall rule for tcp:80 and tcp:443.
@@ -67,6 +68,7 @@ The script will:
 - Provision the VM with cloud-init that installs the systemd units (`tcq`, `caddy`, and `tcq-firewall`) on first boot, and print the static IP so you can configure your DNS A record. For a VM that already exists, it brings the VM's systemd unit and Caddyfile up to date instead.
 - Set up the `tcq-deployer` service account and the Workload Identity Federation that lets the Deploy workflow act as it (see [Security Model](#security-model)).
 - Create a budget that emails the billing account's admins when spending reaches 50% and 100% of the amount you chose, or is forecast to reach 100%. The default is a single unit of the billing account's currency: TCQ should run inside the always-free tier, so any spending at all is worth hearing about. Raise it later as the service grows.
+- Set up alerts that email the address you gave when the site has been down for 5 minutes, or when the server logs an error. The address is kept only in `.env.production` and Google Cloud, so it isn't published along with the repository. Leave it blank for no alerts. Until the first deploy, expect an email that TCQ is down.
 - Print a pre-filled GitHub OAuth App registration URL. Click it, hit **Register application**, and copy the Client ID and Client Secret back into the prompt.
 - Then offer the same for **ORCID**, **Discord**, **Google**, and **Microsoft**: none has a pre-fillable form, so the script prints the registration URL and the exact redirect URI to register, then accepts the Client ID and Client Secret at the prompt. Skipping any provider just leaves it disabled, and the script records the choice by writing that provider's `CLIENT_ID`/`CLIENT_SECRET` to `.env.production` as empty lines — so later runs won't re-prompt for it. (Delete those empty lines to be asked again.)
 - Store the server's settings in the `tcq-env` secret in Secret Manager.
@@ -238,6 +240,7 @@ VM_NAME=tcq
 CUSTOM_DOMAIN=<your-domain>
 DEPLOY_GITHUB_REPO=<owner>/<repo>
 BUDGET_MONTHLY_AMOUNT=1
+ALERT_EMAIL=<your-email-address>
 ```
 
 > **Premium users** aren't configured here. Admins manage them from the **Premium users** section of the home page's Admin tab once the service is running, and the list is persisted in Firestore (`app-settings/singleton`). On a new deployment it starts empty.
@@ -250,7 +253,7 @@ head -c 32 /dev/urandom | base64 | tr -d '=/+' | head -c 40
 
 ### 11. Store the server's configuration in Secret Manager
 
-_Why:_ the VM fetches its environment from here at every deploy, using its own service account, so secrets never pass through GitHub or the machine running the deploy. The secret holds exactly the server's environment: `NODE_ENV=production`, `PORT=3000`, `STORE`, `SESSION_SECRET`, and whichever of `FIRESTORE_DATABASE_ID`, `ADMIN_USERNAMES`, the OAuth settings (step 19), and `OAUTH_CALLBACK_BASE_URL` you use — not the deployment settings. Only the VM's service account can read the values; the deployer service account (step 14) can see version numbers, so each deploy records which configuration it shipped, but not the values.
+_Why:_ the VM fetches its environment from here at every deploy, using its own service account, so secrets never pass through GitHub or the machine running the deploy. The secret holds exactly the server's environment: `NODE_ENV=production`, `PORT=3000`, `STORE`, `SESSION_SECRET`, and whichever of `FIRESTORE_DATABASE_ID`, `ADMIN_USERNAMES`, the OAuth settings (step 20), and `OAUTH_CALLBACK_BASE_URL` you use — not the deployment settings. Only the VM's service account can read the values; the deployer service account (step 14) can see version numbers, so each deploy records which configuration it shipped, but not the values.
 
 ```sh
 umask 077
@@ -340,7 +343,7 @@ gcloud iam service-accounts add-iam-policy-binding tcq-deployer@<your-project-id
   --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/attribute.repository_id/<repo-id>"
 ```
 
-The provider's resource name, `projects/<project-number>/locations/global/workloadIdentityPools/github/providers/tcq-deploy`, goes into `DEPLOY_CONFIG` in step 17.
+The provider's resource name, `projects/<project-number>/locations/global/workloadIdentityPools/github/providers/tcq-deploy`, goes into `DEPLOY_CONFIG` in step 18.
 
 ### 16. Create a budget alert
 
@@ -358,7 +361,97 @@ gcloud billing budgets create --billing-account=<account-id> \
 
 Use the billing account's currency in `--budget-amount`.
 
-### 17. Configure the repository on GitHub
+### 17. Set up email alerts
+
+_Why:_ without them, nobody is told when the site is down or the server runs into an error. This is optional, and stays inside the free tier: each of Google's 6 locations requests the page every 5 minutes, which is about 54,000 requests a month of the 1 million that are free.
+
+Create a notification channel with the address to email, and an uptime check:
+
+```sh
+gcloud beta monitoring channels create --project=<your-project-id> \
+  --display-name="TCQ alerts" \
+  --type=email \
+  --channel-labels=email_address=<your-email-address>
+
+gcloud monitoring uptime create TCQ --project=<your-project-id> \
+  --resource-type=uptime-url \
+  --resource-labels=host=<your-domain>,project_id=<your-project-id> \
+  --protocol=https \
+  --path=/api/health \
+  --validate-ssl=true \
+  --period=5 \
+  --timeout=10
+```
+
+Each prints the name of what it created, which ends with the ID that the policies below need. The first policy alerts when 2 or more locations have been unable to load the page for 5 minutes, which a deploy or a reboot of the VM doesn't last. Save it as `down.json`:
+
+```json
+{
+  "displayName": "TCQ is down",
+  "severity": "CRITICAL",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "https://<your-domain> can't be reached",
+      "conditionThreshold": {
+        "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"<check-id>\" AND resource.type=\"uptime_url\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "1200s",
+            "perSeriesAligner": "ALIGN_NEXT_OLDER",
+            "crossSeriesReducer": "REDUCE_COUNT_FALSE",
+            "groupByFields": ["resource.label.*"]
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 1,
+        "duration": "300s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ],
+  "notificationChannels": ["projects/<your-project-id>/notificationChannels/<channel-id>"]
+}
+```
+
+The second alerts when the server logs an error, at most once an hour for each kind. Save it as `error.json`:
+
+```json
+{
+  "displayName": "TCQ logged an error",
+  "severity": "ERROR",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "The server logged `${log.extracted_label.message}`."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "The server logged an error",
+      "conditionMatchedLog": {
+        "filter": "log_id(\"cos_containers\") AND jsonPayload.service=\"tcq\" AND severity>=ERROR AND NOT jsonPayload.message=\"http_request\"",
+        "labelExtractors": { "message": "EXTRACT(jsonPayload.message)" }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": { "period": "3600s" },
+    "autoClose": "86400s"
+  },
+  "notificationChannels": ["projects/<your-project-id>/notificationChannels/<channel-id>"]
+}
+```
+
+Then create both:
+
+```sh
+gcloud monitoring policies create --project=<your-project-id> --policy-from-file=down.json
+gcloud monitoring policies create --project=<your-project-id> --policy-from-file=error.json
+```
+
+Until the first deploy, expect an email that TCQ is down, and another once it's up, which also shows that the alerts work.
+
+### 18. Configure the repository on GitHub
 
 _Why:_ the Deploy workflow needs to know where to deploy, and GitHub should refuse to run a deploy from anywhere but `main`. These are one-time settings in the repository's web UI (**Settings**):
 
@@ -379,7 +472,7 @@ _Why:_ the Deploy workflow needs to know where to deploy, and GitHub should refu
 
 No secrets go into GitHub.
 
-### 18. First deploy (without OAuth)
+### 19. First deploy (without OAuth)
 
 _Why:_ OAuth needs the domain URL, which doesn't really work until the certificate is issued. Deploy once to confirm the TLS/reverse-proxy plumbing before wiring up auth.
 
@@ -387,7 +480,7 @@ In the repository's **Actions** tab, open **Deploy** and click **Run workflow**,
 
 Note that **mock auth does not run in production** — it's gated on a non-production environment so a misconfigured production deploy fails closed instead of auto-logging everyone in as an admin. The container sets `NODE_ENV=production`, so with no provider configured the login page will simply offer no way in. That's expected at this stage: visit `https://<your-domain>` to confirm Caddy has a valid cert and the TCQ login page renders. You'll be able to actually log in once you complete the OAuth steps below.
 
-### 19. Register OAuth apps
+### 20. Register OAuth apps
 
 _Why:_ this is the one step that can't be automated — none of the providers has an API for creating OAuth apps. Register at least one; the others are optional.
 
@@ -445,7 +538,7 @@ exactly, then under **Certificates & secrets** add a client secret. Note the **A
 are used. To restrict sign-in to a single tenant, set `MICROSOFT_TENANT` to your tenant id and
 pick the matching account type.
 
-### 20. Redeploy with OAuth
+### 21. Redeploy with OAuth
 
 _Why:_ the server reads provider credentials at boot, so they have to be in the configuration each deploy installs on the VM.
 
@@ -535,9 +628,11 @@ Edit `.env.production`, run `./scripts/setup.sh`, then deploy. The setup script 
 
 Changing `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_ZONE`, or `VM_NAME` points the scripts at a different deployment altogether; the setup script would provision a new one rather than move the existing one.
 
+**Changing the email alerts.** Change `ALERT_EMAIL` and run `./scripts/setup.sh` to have them sent somewhere else. The script writes both alert policies afresh each time, so an edit made in the Cloud Console lasts only until the next run: change `render_down_policy` or `render_error_policy` in the script instead. To silence them for a while, [snooze them](https://cloud.google.com/monitoring/alerts/manage-snooze) in the Console. To stop them, leave `ALERT_EMAIL=` empty, which keeps the script from setting them up again, and delete the policies in the Console.
+
 ### Restoring `.env.production`
 
-Everything in `.env.production` also lives in the running deployment, so if you lose the file (or set up on a new machine), run `./scripts/setup.sh` without one. It restores the file instead of prompting: the deployment settings from GitHub's `DEPLOY_CONFIG` (if your `gh` token can read environment variables; otherwise it asks for them), the server's settings and secrets from the latest version of the `tcq-env` secret, and the budget amount from the existing budget. Above all, it never generates a new `SESSION_SECRET` while one exists in Secret Manager, since that would sign everyone out.
+Everything in `.env.production` also lives in the running deployment, so if you lose the file (or set up on a new machine), run `./scripts/setup.sh` without one. It restores the file instead of prompting: the deployment settings from GitHub's `DEPLOY_CONFIG` (if your `gh` token can read environment variables; otherwise it asks for them), the server's settings and secrets from the latest version of the `tcq-env` secret, the budget amount from the existing budget, and the address for alerts from their notification channel. Above all, it never generates a new `SESSION_SECRET` while one exists in Secret Manager, since that would sign everyone out.
 
 The one thing that can't be restored is which sign-in providers you deliberately declined, since a declined provider leaves nothing behind; the script asks about those again.
 
