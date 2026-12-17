@@ -1226,13 +1226,13 @@ export function registerSocketHandlers(
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
       if (meeting.current.agendaItemId === parsed.id) {
-        socket.emit('error', 'You can’t delete the current agenda item.');
+        sendError('You can’t delete the current agenda item.');
         return;
       }
 
       const deleted = meetingManager.deleteAgendaItem(meetingId, parsed.id);
       if (!deleted) {
-        socket.emit('error', 'Couldn’t delete the item, as another chair already has.');
+        sendError('Couldn’t delete the item, as another chair already has.');
         return;
       }
 
@@ -1372,7 +1372,7 @@ export function registerSocketHandlers(
 
       const deleted = meetingManager.deleteSession(meetingId, parsed.id);
       if (!deleted) {
-        socket.emit('error', 'Couldn’t delete the session, as another chair already has.');
+        sendError('Couldn’t delete the session, as another chair already has.');
         return;
       }
 
@@ -1619,21 +1619,21 @@ export function registerSocketHandlers(
 
       const entry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
       if (!entry) {
-        socket.emit('error', 'Couldn’t do that, as the entry is no longer in the queue.');
+        sendError('Couldn’t do that, as the entry is no longer in the queue.');
         return;
       }
       if (!entry.eom) {
-        socket.emit('error', 'You can only +1 an EOM entry.');
+        sendError('You can only +1 an EOM entry.');
         return;
       }
       if (entry.userId === userKey(user)) {
-        socket.emit('error', 'You can’t +1 your own queue entry.');
+        sendError('You can’t +1 your own queue entry.');
         return;
       }
       if (parsed.supported) {
         const capacity = meetingManager.capacityError(joinedMeetingId, { supporters: 1 });
         if (capacity) {
-          socket.emit('error', capacity);
+          sendError(capacity);
           return;
         }
       }
@@ -1658,14 +1658,14 @@ export function registerSocketHandlers(
       // Check permissions: user can remove their own entry, chairs can remove any
       const entry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
       if (!entry) {
-        socket.emit('error', 'Couldn’t delete the entry, as it’s no longer in the queue.');
+        sendError('Couldn’t delete the entry, as it’s no longer in the queue.');
         return;
       }
 
       const isOwner = entry.userId === userKey(user);
       const isChairUser = meetingManager.isChair(joinedMeetingId, user);
       if (!isOwner && !isChairUser) {
-        socket.emit('error', 'You can only delete your own queue entries.');
+        sendError('You can only delete your own queue entries.');
         return;
       }
 
@@ -2055,7 +2055,7 @@ export function registerSocketHandlers(
 
       const poll = meetingManager.get(joinedMeetingId)?.poll;
       if (!poll?.options.some((option) => option.id === parsed.optionId)) {
-        socket.emit('error', 'Couldn’t count your vote, as the poll has closed.');
+        sendError('Couldn’t count your vote, as the poll has closed.');
         return;
       }
       // If the choice was already as asked, there's nothing to send.
@@ -2172,13 +2172,13 @@ export function registerSocketHandlers(
 
       const request = meetingManager.getPollRequest(joinedMeetingId, parsed.id);
       if (!request) {
-        socket.emit('error', 'Couldn’t do that, as the request just changed.');
+        sendError('Couldn’t do that, as the request just changed.');
         return;
       }
 
       const isOwn = request.requesterId === userKey(user);
       if (!isOwn && !meetingManager.isChair(joinedMeetingId, user)) {
-        socket.emit('error', 'Only chairs can dismiss a poll request.');
+        sendError('Only chairs can dismiss a poll request.');
         return;
       }
 

@@ -128,7 +128,7 @@ const RULES = { tags: ALLOWED_BLOCK_HTML_TAGS, attributesByTag: ALLOWED_BLOCK_HT
 
 export function BlockMarkdown({ children, className = '' }: BlockMarkdownProps) {
   // Memoised, as a prologue is re-rendered on every meeting state change.
-  const tree = useMemo(() => blockToHast(parsedMarkdown(children)), [children]);
+  const tree = useMemo(() => blockToHast(parsedMarkdown(children, /* block */ true)), [children]);
   // Breaks a word, such as a pasted link, only where it is wider than its
   // line. InlineMarkdown's `wrap-anywhere` would also let a table's columns
   // shrink until every word in them broke.

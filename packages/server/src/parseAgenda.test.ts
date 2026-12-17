@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
+import { extractPlainText } from '@tcq/shared';
 import { parseAgendaMarkdown } from './parseAgenda.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -297,6 +298,17 @@ describe('parseAgendaMarkdown', () => {
 `;
     const items = parseAgendaMarkdown(md);
     expect(items[0].name).toBe('[RegExp Buffer Boundaries](https://example.com) for Stage 2.7');
+  });
+
+  it('keeps a number that begins a name, once the emoji before it has gone', () => {
+    const md = `## Agenda Items
+
+| timebox | topic | presenter |
+|---|---|---|
+| 10m | ❄️ 2026. A year in review | Alice |
+`;
+    const [item] = parseAgendaMarkdown(md);
+    expect(extractPlainText(item.name)).toBe('2026. A year in review');
   });
 
   it('stops at the next ## heading', () => {

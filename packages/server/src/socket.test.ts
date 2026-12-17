@@ -8349,6 +8349,64 @@ describe('Socket.IO integration', () => {
       expect(refusals().map((e) => e.socketId)).toEqual(capture.entries('socket_event').map((e) => e.socketId));
     });
 
+    // Refusals that depend on the state of the meeting, for events without an ack.
+    it('logs why each event that asks for what can’t be done was refused', async () => {
+      const { meetingManager } = ctx;
+      const meeting = createRunningMeeting([TEST_USER]);
+      const chair = await joinMeeting(meeting.id);
+      const client = await joinMeeting(meeting.id, participant);
+      const ownEom = meetingManager.addQueueEntry(meeting.id, 'reply', 'Agreed (EOM)', participant)!.id;
+      const chairsEom = meetingManager.addQueueEntry(meeting.id, 'reply', 'Agreed (EOM)', TEST_USER)!.id;
+      const chairsTopic = meetingManager.addQueueEntry(meeting.id, 'topic', 'A topic', TEST_USER)!.id;
+      const options = [
+        { emoji: '👍', label: 'Yes' },
+        { emoji: '👎', label: 'No' },
+      ];
+      const chairsRequest = meetingManager.requestPoll(meeting.id, options, TEST_USER, 'A poll', true)!.id;
+
+      /** Send an event that is refused, and check that its sender is told the reason that is logged. */
+      const expectRefusal = async (
+        sender: typeof client,
+        event:
+          'agenda:delete' | 'session:delete' | 'queue:support' | 'queue:remove' | 'poll:react' | 'poll:dismissRequest',
+        payload: object,
+        reason: string,
+      ) => {
+        const refused = waitForEvent<string>(sender, 'error');
+        (sender.emit as (event: string, payload: object) => void)(event, payload);
+        expect(await refused).toBe(reason);
+        expect(refusals().at(-1)).toMatchObject({ severity: 'INFO', meetingId: meeting.id, event, reason });
+      };
+
+      const currentItem = { id: meeting.current.agendaItemId };
+      const gone = { id: 'gone' };
+      await expectRefusal(chair, 'agenda:delete', currentItem, 'You can’t delete the current agenda item.');
+      await expectRefusal(chair, 'agenda:delete', gone, 'Couldn’t delete the item, as another chair already has.');
+      await expectRefusal(chair, 'session:delete', gone, 'Couldn’t delete the session, as another chair already has.');
+
+      const support = (id: string) => ({ id, supported: true });
+      const supportGone = 'Couldn’t do that, as the entry is no longer in the queue.';
+      await expectRefusal(client, 'queue:support', support('gone'), supportGone);
+      await expectRefusal(client, 'queue:support', support(chairsTopic), 'You can only +1 an EOM entry.');
+      await expectRefusal(client, 'queue:support', support(ownEom), 'You can’t +1 your own queue entry.');
+      const full = vi
+        .spyOn(meetingManager, 'capacityError')
+        .mockReturnValueOnce('This meeting has all the +1s it can.');
+      onTestFinished(() => full.mockRestore());
+      await expectRefusal(client, 'queue:support', support(chairsEom), 'This meeting has all the +1s it can.');
+
+      const removeGone = 'Couldn’t delete the entry, as it’s no longer in the queue.';
+      await expectRefusal(client, 'queue:remove', gone, removeGone);
+      await expectRefusal(client, 'queue:remove', { id: chairsTopic }, 'You can only delete your own queue entries.');
+
+      const vote = { optionId: 'gone', reacted: true };
+      await expectRefusal(client, 'poll:react', vote, 'Couldn’t count your vote, as the poll has closed.');
+      const requestGone = 'Couldn’t do that, as the request just changed.';
+      await expectRefusal(client, 'poll:dismissRequest', gone, requestGone);
+      const chairsOnly = 'Only chairs can dismiss a poll request.';
+      await expectRefusal(client, 'poll:dismissRequest', { id: chairsRequest }, chairsOnly);
+    });
+
     it('still names the event once the handler has waited for something', async () => {
       vi.stubEnv('GITHUB_CLIENT_ID', 'test-client-id');
       vi.stubEnv('GITHUB_CLIENT_SECRET', 'test-client-secret');
