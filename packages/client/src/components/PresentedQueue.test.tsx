@@ -43,10 +43,10 @@ function meetingWith(entries: QueueEntry[]): MeetingState {
   });
 }
 
-function renderQueue(entries: QueueEntry[], { connected = true, current = RUNNING_CURRENT } = {}) {
+function renderQueue(entries: QueueEntry[], { connected = true, current = RUNNING_CURRENT, phone = false } = {}) {
   return render(
     <TestMeetingProvider meeting={{ ...meetingWith(entries), current }} connected={connected}>
-      <PresentedQueue />
+      <PresentedQueue phone={phone} />
     </TestMeetingProvider>,
   );
 }
@@ -119,21 +119,29 @@ describe('PresentedQueue', () => {
     expect(within(list()).queryByLabelText(/^Drag to reorder/)).toBeNull();
   });
 
+  const SUPPORTED: QueueEntry = {
+    id: 'e-1',
+    type: 'topic',
+    topic: 'I support this.',
+    userId: 'github:bob',
+    eom: true,
+    supporters: ['github:alice'],
+  };
+
   it('shows an EOM entry with its label and +1s', () => {
-    renderQueue([
-      {
-        id: 'e-1',
-        type: 'topic',
-        topic: 'I support this.',
-        userId: 'github:bob',
-        eom: true,
-        supporters: ['github:alice'],
-      },
-    ]);
+    renderQueue([SUPPORTED]);
     const row = within(list()).getByRole('listitem');
     expect(within(row).getByText('EOM')).toBeInTheDocument();
     expect(within(row).getByRole('group', { name: '+1s' })).toBeInTheDocument();
     // The +1s are a record here: nobody can give or withdraw one.
+    expect(within(row).queryByRole('button')).toBeNull();
+  });
+
+  it('counts the +1s on a phone', () => {
+    renderQueue([SUPPORTED], { phone: true });
+    const row = within(list()).getByRole('listitem');
+    expect(within(row).getByRole('img', { name: '+1s: 1' })).toBeInTheDocument();
+    expect(within(row).queryByRole('group', { name: '+1s' })).toBeNull();
     expect(within(row).queryByRole('button')).toBeNull();
   });
 

@@ -296,7 +296,7 @@ function MeetingBodyContents({
               <PresentedStage>
                 <PointsOfOrderCard presenting />
                 <NowCard log={log} presenting />
-                <PresentedQueue />
+                <PresentedQueue phone={phone} />
               </PresentedStage>
             ) : undefined
           }

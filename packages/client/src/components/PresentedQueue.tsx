@@ -33,7 +33,12 @@ import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserName } from './UserBadge.js';
 import { emptyText } from './ui/textStyles.js';
 
-export function PresentedQueue() {
+interface PresentedQueueProps {
+  /** Draw the entries for a phone's width. */
+  phone?: boolean;
+}
+
+export function PresentedQueue({ phone = false }: PresentedQueueProps) {
   const { meeting, user } = useMeetingState();
   const listRef = useRef<HTMLOListElement>(null);
   const viewerKey = user ? userKey(user) : null;
@@ -66,6 +71,7 @@ export function PresentedQueue() {
               hidden={index >= fitting}
               users={meeting?.users ?? {}}
               viewerKey={viewerKey}
+              phone={phone}
             />
           ))}
         </ol>
@@ -85,6 +91,7 @@ interface PresentedRowProps {
   users: Record<UserKey, User>;
   /** The viewer; null when no one is signed in. */
   viewerKey: UserKey | null;
+  phone: boolean;
 }
 
 /**
@@ -93,11 +100,13 @@ interface PresentedRowProps {
  * which are only a record here. The row is as tall whatever it holds, and the
  * topics of every row start at the same place. A name or topic that is too
  * long for its place is cut short, and the author's organisation is left out.
+ * A phone has less room for the name, and counts the +1s rather than drawing
+ * who gave them, so that they leave some of it to the topic.
  *
  * Coloured and marked as the same entry is on the Queue tab (see
  * QueueEntryRow).
  */
-function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowProps) {
+function PresentedRow({ entry, index, hidden, users, viewerKey, phone }: PresentedRowProps) {
   // Typed as always present, but a meeting may lack somebody it refers to.
   const author: User | undefined = users[entry.userId];
   const isPremium = !!author?.isPremium;
@@ -112,7 +121,7 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
       className={`${hidden ? 'invisible' : ''} ${isPremium ? 'premium-border' : ''}`}
     >
       <div
-        className={`flex h-9 items-center gap-3 rounded-control contrast-more:rounded-none px-2 ${rowLine} ${queueRowColours(index)} ${
+        className={`flex h-9 items-center gap-3 max-sm:gap-2 rounded-control contrast-more:rounded-none px-2 ${rowLine} ${queueRowColours(index)} ${
           isOwnEntry ? 'left-edge-own' : ''
         }`}
       >
@@ -120,7 +129,7 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
         <EntryTypeIcon type={entry.type} className="h-4 w-4" />
         <span className="sr-only">{QUEUE_ENTRY_LABELS[entry.type]}: </span>
 
-        <div className="flex w-56 shrink-0 items-center gap-2">
+        <div className="flex w-56 shrink-0 items-center gap-2 max-sm:w-40">
           <UserAvatar user={author} size={spacing(5)} />
           <UserName
             user={author}
@@ -140,7 +149,9 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
               <InlineMarkdown className="truncate">{entry.topic}</InlineMarkdown>
               {entry.eom && (
                 <EomSupport
-                  className="shrink-0"
+                  countOnly={phone}
+                  // The count has padding of its own, for the button that it is elsewhere.
+                  className={phone ? '-mx-1.5 shrink-0' : 'shrink-0'}
                   supporters={entry.supporters}
                   users={users}
                   viewerKey={viewerKey}
