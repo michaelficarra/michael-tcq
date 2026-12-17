@@ -17,8 +17,10 @@ import {
   chairDock,
   createStartedMeeting,
   openMeeting,
+  openSecondContext,
   pointsOfOrder,
   startDefaultPoll,
+  switchUser,
 } from './helpers.js';
 import { installFullscreenMock, triggerFullscreenExit } from './mocks.js';
 import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
@@ -351,6 +353,31 @@ test.describe('Presentation Mode', () => {
       await page.locator('body').press('f');
       await page.getByRole('button', { name: 'Vote' }).click();
       expect(await textSize(activePoll(page).getByText('Strongly support'))).toBeGreaterThanOrEqual(10);
+    });
+
+    test('leaves room for what an EOM entry says, however many have +1’d it', async ({ browser, page }) => {
+      const meetingId = await createStartedMeeting(page);
+      await addQueueEntry(page, 'New Topic', 'Strong support (EOM)');
+      const second = await openSecondContext(browser, meetingId);
+      try {
+        for (const name of ['alice', 'bob', 'carol', 'dave', 'eve']) {
+          await switchUser(second.page, name);
+          const plusOne = second.page.getByRole('button', { name: '+1 entry: Strong support' });
+          await plusOne.click();
+          await expect(plusOne).toHaveAttribute('aria-pressed', 'true');
+        }
+      } finally {
+        await second.context.close();
+      }
+
+      await page.locator('body').press('f');
+      const list = page.getByRole('list', { name: 'Queued speakers' });
+      const plusOnes = list.getByRole('img', { name: '+1s: 5' });
+      await expect(plusOnes).toBeVisible();
+      const topic = list.getByText('Strong support');
+      expect(await topic.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      const [row, last] = [(await list.boundingBox())!, (await plusOnes.boundingBox())!];
+      expect(last.x + last.width).toBeLessThanOrEqual(row.x + row.width);
     });
 
     test('presents from More, and stops from a button that a touch brings back', async ({ page }) => {
