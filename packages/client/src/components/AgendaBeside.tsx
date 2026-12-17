@@ -195,7 +195,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
                 Waiting for the meeting to {meeting.current.paused ? 'resume' : 'start'}&hellip;
               </p>
             )}
-            <KeepPlace listRef={listRef} scrollerRef={scrollerRef} order={agenda}>
+            <KeepPlace listRef={listRef} scrollerRef={scrollerRef} order={[agenda]}>
               <ol ref={listRef} aria-label="Agenda items">
                 {entries.map((entry, index) => {
                   if (isSession(entry)) {
