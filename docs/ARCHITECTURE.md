@@ -617,6 +617,8 @@ User sessions are also stored in Firestore, using a Firestore-backed session sto
 
 The session cookie has a 7-day lifetime, which starts when the user signs in and isn't extended by later visits. A request that leaves the session as it was therefore has nothing to write, so the store is given no `touch` method, which express-session would otherwise call for each one, rewriting the whole document (`firestoreSessionStore.ts`).
 
+In production its name starts with `__Host-`, for which browsers accept it only over HTTPS and from TCQ's own host. Otherwise a page on another subdomain of the registered domain could set one that covers them all, and have its visitors use TCQ in a session of its choosing. Such a cookie can also be deleted only with the attributes it was set with, so both take them from `sessionCookie` (`session.ts`).
+
 To prevent the `sessions` collection from growing unboundedly, a custom doc parser writes a top-level `expireAt` `Timestamp` on every session write, and a Firestore TTL policy on `sessions.expireAt` deletes expired documents automatically. `expireAt` is set to **cookie expiry + 24 hours** (so 8 days from session creation): the buffer prevents the race where express-session would still accept a cookie but Firestore has already deleted the backing document. Firestore TTL deletion is best-effort and may run up to ~24h after the timestamp passes, so the explicit buffer is layered on top of that.
 
 For local development, sessions use the default in-memory session store (express-session's `MemoryStore`). This means sessions are lost on server restart, which is acceptable for development.

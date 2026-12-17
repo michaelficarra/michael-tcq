@@ -5,7 +5,7 @@ import express from 'express';
 import session from 'express-session';
 import { createAuthRoutes } from './auth.js';
 import { createFirestoreSessionStore } from './firestoreSessionStore.js';
-import { toSessionUser } from './session.js';
+import { sessionCookie, toSessionUser } from './session.js';
 import { githubUser } from './auth/githubUser.js';
 
 /** A stand-in for the database, with the few methods that the store uses, which counts what is asked of it. */
@@ -42,6 +42,7 @@ describe('sessions in Firestore', () => {
     const app = express();
     app.use(
       session({
+        name: sessionCookie().name,
         secret: 'test',
         store: createFirestoreSessionStore(db.database),
         resave: false,
@@ -101,7 +102,7 @@ describe('sessions in Firestore', () => {
 
     const res = await fetch(`${baseUrl}/auth/logout`, { headers: { cookie }, redirect: 'manual' });
     expect(res.headers.get('location')).toBe('/');
-    expect(res.headers.get('set-cookie')).toMatch(/^connect\.sid=; .*Expires=Thu, 01 Jan 1970/);
+    expect(res.headers.get('set-cookie')).toMatch(/^tcq\.sid=; .*Expires=Thu, 01 Jan 1970/);
     expect(db.docs.size).toBe(0);
     expect((await request('/who', cookie)).body).toBe('nobody');
   });

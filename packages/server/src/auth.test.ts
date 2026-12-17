@@ -3,7 +3,7 @@ import express from 'express';
 import session from 'express-session';
 import { createAuthRoutes } from './auth.js';
 import { mockAuth } from './mockAuth.js';
-import './session.js';
+import { sessionCookie } from './session.js';
 import { RATE_LIMITS } from './rateLimit.js';
 
 /** The real `fetch`, for whatever a test's stand-in passes on. */
@@ -13,7 +13,7 @@ const realFetchOf = (input: string | URL | Request, init?: RequestInit) => realF
 /** Create a test app with session + auth routes, keeping its sessions in `store`. */
 function createTestApp(store: session.MemoryStore) {
   const app = express();
-  app.use(session({ store, secret: 'test', resave: false, saveUninitialized: false }));
+  app.use(session({ ...sessionCookie(), store, secret: 'test', resave: false, saveUninitialized: false }));
   app.use(mockAuth);
   app.use('/auth', createAuthRoutes());
   // Who the session belongs to, whether it holds their access token, and
@@ -228,8 +228,8 @@ describe('Auth routes', () => {
       expect(res.status).toBe(400);
     });
 
-    /** The `connect.sid` cookie that a response sets, as a request would send it back. */
-    const cookieFrom = (res: Response) => /connect\.sid=[^;]+/.exec(res.headers.get('set-cookie') ?? '')?.[0] ?? '';
+    /** The session cookie that a response sets, as a request would send it back. */
+    const cookieFrom = (res: Response) => /tcq\.sid=[^;]+/.exec(res.headers.get('set-cookie') ?? '')?.[0] ?? '';
 
     /** Who the session with `cookie` belongs to. */
     const who = async (cookie: string) => (await fetch(`${baseUrl}/who`, { headers: { cookie } })).json();
@@ -276,6 +276,25 @@ describe('Auth routes', () => {
       expect(cookieFrom(callback)).not.toBe(cookieFrom(start));
       expect(await who(cookieFrom(callback))).toEqual({ handle: 'octocat', hasToken: true, userHasToken: false });
       expect(await who(cookieFrom(start))).toBeNull();
+    });
+
+    it('signs the user out, and deletes the cookie with the attributes that its name calls for', async () => {
+      stubGitHub();
+      const { callback } = await logIn();
+      // The cookie is named and set as in production for the sign-out alone,
+      // as this app takes requests over HTTP, where none would be set.
+      vi.stubEnv('NODE_ENV', 'production');
+      const res = await fetch(`${baseUrl}/auth/logout`, {
+        headers: { cookie: cookieFrom(callback) },
+        redirect: 'manual',
+      });
+      expect(await storedSessions()).toBe(0);
+      const cookie = res.headers.get('set-cookie') ?? '';
+      expect(cookie).toMatch(/^__Host-tcq\.sid=;/);
+      expect(cookie).toMatch(/Expires=Thu, 01 Jan 1970/);
+      // Without both of these, browsers would ignore it, and keep the cookie.
+      expect(cookie).toMatch(/; Path=\/;/);
+      expect(cookie).toMatch(/; Secure/);
     });
 
     it('lets go of the access token when mock auth signs its user out', async () => {

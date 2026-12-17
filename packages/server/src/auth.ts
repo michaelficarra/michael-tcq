@@ -19,7 +19,7 @@
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import type { RequestHandler } from 'express';
-import { toSessionUser } from './session.js';
+import { sessionCookie, toSessionUser } from './session.js';
 import { warning, error as logError, serialiseError } from './logger.js';
 import { enabledProviders, getProvider } from './auth/registry.js';
 import { isMockAuthEnabled } from './mockAuth.js';
@@ -202,7 +202,8 @@ export function createAuthRoutes(): Router {
     req.session.destroy((err) => {
       if (err) logError('session_destroy_failed', { error: serialiseError(err) });
       // This logs the browser out even if the session couldn't be deleted.
-      res.clearCookie('connect.sid');
+      const { name, cookie } = sessionCookie();
+      res.clearCookie(name, cookie);
       res.redirect('/');
     });
   });
