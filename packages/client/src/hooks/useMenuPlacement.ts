@@ -2,8 +2,8 @@
  * Places an open dropdown menu beside the button that opened it, inside the
  * window (see `menuPosition`). Used with {@link usePopover} by every menu
  * (through `useMenuButton`) and the home page's Create meeting popover, by the
- * bubble that says why a control can't be used (`ReasonHint`), and by the
- * "Copied" confirmation (`useCopyConfirmation`).
+ * bubble that says why a control can't be used (`ReasonHint`), by `Tooltip`, and
+ * by the "Copied" confirmation (`useCopyConfirmation`).
  *
  * The menu's size is only known once it is laid out, and a closed popover
  * isn't, so this shows the popover itself (usePopover's own later
@@ -24,15 +24,18 @@ import { menuPosition, type MenuAlign, type MenuSide } from '../lib/menuPosition
 
 interface MenuPlacementOptions {
   /**
-   * Place the menu again whenever anything scrolls or the window resizes,
-   * so it stays beside its button. For a popover holding a text field,
-   * which can't close on scroll as a menu does: on a phone,
-   * focusing the field opens the keyboard, which can scroll or resize the
-   * window.
+   * Place the menu again whenever anything scrolls, the window resizes, or
+   * its contents change its size, so it stays beside its button and inside the
+   * window. For a popover holding a text field, which can't close on scroll as
+   * a menu does: on a phone, focusing the field opens the keyboard, which can
+   * scroll or resize the window. Also for a bubble, whose words can change
+   * while it shows.
    */
   follow?: boolean;
   /** The side to open on when there is room on both. Defaults to `below`. */
   prefer?: MenuSide;
+  /** Cover the button, rather than run off the window, when there is room on neither side (see `menuPosition`). */
+  mayCoverAnchor?: boolean;
 }
 
 /**
@@ -48,7 +51,7 @@ export function useMenuPlacement(
   menuRef: RefObject<HTMLElement | null>,
   triggerRef: RefObject<HTMLElement | null>,
   align: MenuAlign,
-  { follow = false, prefer = 'below' }: MenuPlacementOptions = {},
+  { follow = false, prefer = 'below', mayCoverAnchor = false }: MenuPlacementOptions = {},
 ): () => boolean {
   // Where the button was when the menu was last placed.
   const placedByRef = useRef<DOMRect | null>(null);
@@ -73,6 +76,7 @@ export function useMenuPlacement(
         { width: window.innerWidth, height: window.innerHeight },
         align,
         prefer,
+        mayCoverAnchor,
       );
       menu.style.top = `${top}px`;
       menu.style.left = `${left}px`;
@@ -80,16 +84,23 @@ export function useMenuPlacement(
       menu.style.setProperty('--tcq-anchor-x', `${(anchor.left + anchor.right) / 2 - left}px`);
     };
     place();
+    let observer: ResizeObserver | undefined;
     if (follow) {
       // Captured, to catch scrolling containers as well as the window.
       window.addEventListener('scroll', place, { capture: true, passive: true });
       window.addEventListener('resize', place);
+      // Absent in jsdom.
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(place);
+        observer.observe(menu);
+      }
     }
     return () => {
+      observer?.disconnect();
       window.removeEventListener('scroll', place, { capture: true });
       window.removeEventListener('resize', place);
     };
-  }, [open, menuRef, triggerRef, align, follow, prefer]);
+  }, [open, menuRef, triggerRef, align, follow, prefer, mayCoverAnchor]);
 
   return useCallback(() => {
     const from = placedByRef.current;

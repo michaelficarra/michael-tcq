@@ -30,9 +30,10 @@
  * Clicking a row toggles the user's reaction to that option. A row the user
  * has chosen is filled teal, ticked, and labelled in bold, so that it never
  * looks like a row that only has focus, which is drawn with the app's focus
- * ring alone. Hovering a row shows the names of the users who chose it.
- * Without a connection, the rows are greyed out, as is Stop poll. The rows are
- * greyed out for a moment as the poll opens, too (see `votesHeld`).
+ * ring alone. Hovering a row, or focusing it from the keyboard, shows the names
+ * of the users who chose it. Without a connection, the rows are greyed out, as
+ * is Stop poll. The rows are greyed out for a moment as the poll opens, too (see
+ * `votesHeld`).
  *
  * Once the poll closes, the same rows give its final counts, but can't be
  * pressed. Hide gives way to a ✕, and Stop poll to a link to the Log, which
@@ -43,8 +44,8 @@
  * goes as the poll closes, the heading takes it, so that it isn't dropped.
  */
 
-import { useLayoutEffect, useRef, type FocusEvent, type RefObject } from 'react';
-import { countVoters, userKey, type UserKey } from '@tcq/shared';
+import { Fragment, useLayoutEffect, useRef, type FocusEvent, type RefObject } from 'react';
+import { countVoters, userKey, type User, type UserKey } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useActionPause } from '../hooks/useActionPause.js';
@@ -54,6 +55,7 @@ import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { useReasonHint } from '../hooks/useReasonHint.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { buttonClasses } from './ui/buttonStyles.js';
+import { Tooltip } from './ui/Tooltip.js';
 import { tabLinkClick } from '../lib/meetingTabs.js';
 import { choicesAllowed, POLL_JUST_CLOSED, POLL_JUST_OPENED, pollResultsAsText } from '../lib/poll.js';
 import { ActionButton } from './ui/ActionButton.js';
@@ -66,8 +68,10 @@ import { LocalisedText } from './LocalisedText.js';
 import { PollResultBar } from './PollResultBar.js';
 import { ScrollPane } from './ScrollPane.js';
 import { SheetHandle } from './SheetHandle.js';
+import { UserName } from './UserBadge.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
-import { namesIn } from '../lib/userNames.js';
+import { nameIn } from '../lib/userNames.js';
+import { spacing } from '../lib/spacing.js';
 
 /** A row of the options' grid, whether or not it can be pressed. Its border takes up room either way. */
 const ROW = 'col-span-full grid grid-cols-subgrid items-center rounded-control border px-3 text-left text-sm';
@@ -162,6 +166,8 @@ export function PollReactions({
   for (const reaction of poll.reactions) {
     reactorsByOption.get(reaction.optionId)?.push(reaction.userId);
   }
+  // Why no option can be chosen at the moment, if none can. It is their tooltip then, in place of names.
+  const voteUnavailable = cannotVote ?? (votesHeld ? POLL_JUST_OPENED : undefined);
   const countOf = (optionId: string) => reactorsByOption.get(optionId)?.length ?? 0;
   const mostVotes = Math.max(0, ...poll.options.map((option) => countOf(option.id)));
 
@@ -278,7 +284,6 @@ export function PollReactions({
             const reactors = reactorsByOption.get(option.id) ?? [];
             const count = reactors.length;
             const isSelected = viewerKey !== undefined && reactors.includes(viewerKey);
-            const names = namesIn(meeting.users, reactors);
             const label = localiseDateTimes(option.label);
 
             // At least 44px tall on phones, to suit a thumb, and no shorter
@@ -321,29 +326,38 @@ export function PollReactions({
               </>
             );
 
-            return closed ? (
-              <div
-                key={option.id}
-                role="listitem"
-                title={names || label}
-                className={`${ROW} ${size} border-transparent ${isSelected ? SELECTED_TINT : ''}`}
+            const showsNames = count > 0 && (closed || voteUnavailable === undefined);
+            return (
+              <Tooltip
+                // Another once the poll closes, as another element takes the row's place.
+                key={`${option.id} ${closed}`}
+                content={showsNames ? <ReactorNames users={meeting.users} reactors={reactors} /> : null}
               >
-                {contents}
-              </div>
-            ) : (
-              <ActionButton
-                look="custom"
-                key={option.id}
-                onClick={() => handleReact(option.id, !isSelected)}
-                unavailable={cannotVote ?? (votesHeld ? POLL_JUST_OPENED : undefined)}
-                title={names || label}
-                aria-label={`${label}: ${count}`}
-                aria-pressed={isSelected}
-                className={`${ROW} ${size} transition-colors cursor-pointer aria-disabled:cursor-not-allowed
-                            aria-disabled:opacity-50 ${isSelected ? SELECTED_ROW : UNSELECTED_ROW}`}
-              >
-                {contents}
-              </ActionButton>
+                {(anchorProps) =>
+                  closed ? (
+                    <div
+                      {...anchorProps}
+                      role="listitem"
+                      className={`${ROW} ${size} border-transparent ${isSelected ? SELECTED_TINT : ''}`}
+                    >
+                      {contents}
+                    </div>
+                  ) : (
+                    <ActionButton
+                      {...anchorProps}
+                      look="custom"
+                      onClick={() => handleReact(option.id, !isSelected)}
+                      unavailable={voteUnavailable}
+                      aria-label={`${label}: ${count}`}
+                      aria-pressed={isSelected}
+                      className={`${ROW} ${size} transition-colors cursor-pointer aria-disabled:cursor-not-allowed
+                                  aria-disabled:opacity-50 ${isSelected ? SELECTED_ROW : UNSELECTED_ROW}`}
+                    >
+                      {contents}
+                    </ActionButton>
+                  )
+                }
+              </Tooltip>
             );
           })}
         </div>
@@ -390,6 +404,17 @@ export function PollReactions({
       {closed && <ClosedPollCountdown countdown={countdown} paused={held} onEnd={onHide} />}
     </div>
   );
+}
+
+/** Who chose an option, for its tooltip: their names, with the mark of those who are premium. */
+function ReactorNames({ users, reactors }: { users: Record<UserKey, User>; reactors: readonly UserKey[] }) {
+  return reactors.map((key, i) => (
+    <Fragment key={key}>
+      {i > 0 && ', '}
+      {/* `UserName` draws somebody unknown in a colour that is for the page, not for the dark bubble. */}
+      {users[key] ? <UserName user={users[key]} markSize={spacing(4)} showOrganisation={false} /> : nameIn(users, key)}
+    </Fragment>
+  ));
 }
 
 /**

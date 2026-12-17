@@ -1157,25 +1157,59 @@ test.describe('Emoji picker', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Reactions — hover tooltip exposes reactor names
+// Reactions — who chose an option, in its tooltip
 // ---------------------------------------------------------------------------
 
 test.describe('Reaction tooltips', () => {
-  test('reaction button title carries the reactor name once selected', async ({ page }) => {
+  test('resting on an option names who chose it, without getting in the way of the next', async ({ page }) => {
     await createStartedMeeting(page);
-
     await startDefaultPoll(page);
-    const active = activePoll(page);
+    const poll = activePoll(page);
+    const options = poll.getByRole('group', { name: 'Poll reactions' }).getByRole('button');
+    const tooltip = poll.getByRole('tooltip');
 
-    const button = active.getByRole('button', { name: /^Strongly support:/ });
-    // Before any reactions the title falls back to the label.
-    await expect(button).toHaveAttribute('title', /Strongly support/i);
+    await options.first().click();
+    await expect(options.first()).toHaveAttribute('aria-pressed', 'true');
+    // The press itself puts the tooltip away until the pointer comes back.
+    await poll.getByRole('heading').hover();
+    await options.first().hover();
+    await expect(tooltip).toHaveText('Admin');
 
-    await button.click();
-    // After reacting, the title should now mention the reactor (the default
-    // mock user is "admin" / display name "Admin"). The exact format is up
-    // to the component — we only assert the reactor's identity surfaces.
-    await expect(button).toHaveAttribute('title', /admin/i);
+    // It is over the next option, which can be pressed through it. Pressed at
+    // the pointer's own pace, as `click` would wait for the tooltip to go.
+    const bubble = (await tooltip.boundingBox())!;
+    const next = (await options.nth(1).boundingBox())!;
+    const x = bubble.x + bubble.width / 2;
+    const y = next.y + next.height / 2;
+    expect(y).toBeGreaterThan(bubble.y);
+    expect(y).toBeLessThan(bubble.y + bubble.height);
+    await page.mouse.move(x, y);
+    await expect(tooltip).toBeHidden();
+    await page.mouse.click(x, y);
+    await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('keyboard focus names them too, until Esc', async ({ page }) => {
+    await createStartedMeeting(page);
+    await startDefaultPoll(page);
+    const poll = activePoll(page);
+    const option = poll.getByRole('group', { name: 'Poll reactions' }).getByRole('button').first();
+
+    await poll.getByRole('button', { name: 'Hide' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(option).toBeFocused();
+    await expect(poll.getByText('You can vote in a moment')).toBeHidden();
+    await page.keyboard.press('Space');
+    await expect(option).toHaveAttribute('aria-pressed', 'true');
+    // Away and back, as the press was made before there was anyone to name.
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(poll.getByRole('tooltip')).toHaveText('Admin');
+
+    await page.keyboard.press('Escape');
+    await expect(poll.getByRole('tooltip')).toBeHidden();
+    await expect(poll).toBeVisible();
+    await expect(option).toBeFocused();
   });
 });
 
@@ -1198,9 +1232,8 @@ test.describe('Copy results', () => {
     // Wait for the server round-trip to apply before copying — Copy results
     // builds its summary synchronously from the client's current
     // poll.reactions, so without this wait the clipboard can land an
-    // all-zero snapshot. The title gaining the reactor's name is the same
-    // settle signal used by the "Reaction tooltips" test above.
-    await expect(support).toHaveAttribute('title', /admin/i);
+    // all-zero snapshot.
+    await expect(support).toHaveAttribute('aria-pressed', 'true');
 
     await active.getByRole('button', { name: 'Copy results' }).click();
     await expect.poll(() => getClipboard(page)).toHaveLength(1);

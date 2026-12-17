@@ -253,6 +253,22 @@ describe('NowCard', () => {
     expect(within(region('Topic')).getByText('Bob')).toBeInTheDocument();
   });
 
+  it('marks a topic’s author who is premium, without their organisation', () => {
+    const reply: QueueEntry = { id: 'r-1', type: 'reply', topic: 'We measured it', userId: 'github:bob' };
+    const topic = { speakerId: 't-1', userId: 'github:alice' as const, topic: 'Memory overhead', startTime: TEST_TIME };
+    const current = { ...RUNNING_CURRENT, speaker: speakerOf(reply), topic };
+    const { unmount } = renderCard(
+      runningMeeting({ current, users: { ...USERS, 'github:alice': { ...alice, isPremium: true } } }),
+    );
+    expect(within(region('Topic')).getByText('Alice')).toBeInTheDocument();
+    expect(within(region('Topic')).getByRole('img', { name: 'Premium' })).toBeInTheDocument();
+    expect(region('Topic')).not.toHaveTextContent('ACME');
+    unmount();
+
+    renderCard(runningMeeting({ current }));
+    expect(within(region('Topic')).queryByRole('img', { name: 'Premium' })).toBeNull();
+  });
+
   // The speaker who was cut short has the floor again in a turn of their own,
   // which is all there is of the new topic group (see `undoNextSpeaker`).
   it('times the speaker and the topic from when they began, though Next speaker was undone since', () => {

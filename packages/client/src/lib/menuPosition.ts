@@ -35,7 +35,10 @@ export type MenuSide = 'below' | 'above';
  * of size `viewport`. The menu opens on the side `prefer` names, lined up with
  * the button as `align` says, then moves as little as it must to stay inside
  * the window: sideways at the window's edges, and to the button's other side
- * when it would run off the window and there is room for it there.
+ * when it would run off the window and there is room for it there. With room on
+ * neither side, it runs off the window, unless it `mayCoverAnchor`, which is for
+ * one that the pointer goes through, as it would otherwise take the button's
+ * presses.
  */
 export function menuPosition(
   anchor: Edges,
@@ -43,6 +46,7 @@ export function menuPosition(
   viewport: Size,
   align: MenuAlign,
   prefer: MenuSide = 'below',
+  mayCoverAnchor = false,
 ): { top: number; left: number } {
   const preferredLeft = {
     start: anchor.left,
@@ -60,5 +64,8 @@ export function menuPosition(
   const fitsAbove = above >= MENU_VIEWPORT_MARGIN;
   const goesAbove = prefer === 'above' ? fitsAbove || !fitsBelow : fitsAbove && !fitsBelow;
 
-  return { top: goesAbove ? above : below, left };
+  const beside = goesAbove ? above : below;
+  if (!mayCoverAnchor) return { top: beside, left };
+  const maxTop = viewport.height - MENU_VIEWPORT_MARGIN - menu.height;
+  return { top: Math.max(MENU_VIEWPORT_MARGIN, Math.min(beside, maxTop)), left };
 }
