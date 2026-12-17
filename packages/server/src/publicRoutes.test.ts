@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import express, { type RequestHandler } from 'express';
 import { githubUser } from './auth/githubUser.js';
+import { MeetingLookups } from './meetingLookups.js';
 import { MeetingManager } from './meetings.js';
 import { publicRoutes } from './publicRoutes.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
@@ -31,7 +32,7 @@ describe('publicRoutes', () => {
     await writeFile(join(clientDist, 'favicon.svg'), '<svg/>');
 
     const app = express();
-    app.use(publicRoutes(clientDist, meetingManager));
+    app.use(publicRoutes(clientDist, new MeetingLookups(meetingManager)));
     app.use(afterwards);
     const server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
@@ -99,7 +100,7 @@ describe('publicRoutes', () => {
 
   it('leaves the pages to what comes after when the client hasn’t been built', async () => {
     const app = express();
-    app.use(publicRoutes(join(clientDist, 'nowhere'), meetingManager));
+    app.use(publicRoutes(join(clientDist, 'nowhere'), new MeetingLookups(meetingManager)));
     app.use(afterwards);
     const server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));

@@ -1291,17 +1291,17 @@ TCQ is a free service on a single small server, so it bounds what any single per
 
 Each signed-in user may perform these actions at most so often, counted over a rolling window. The last 2 can be done before signing in, so they are counted for each network address instead, and bind everyone. Admins are exempt from the others.
 
-| Action                                                              | Limit              | When exceeded                                                                                |
-| ------------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------- |
-| Creating a meeting                                                  | 5 per 24 hours     | A toast saying how long until another can be created                                         |
-| Importing an agenda (URL and file imports share a single allowance) | 15 per 24 hours    | The import's inline error, saying how long until the next import. Cancelled ones count too.  |
-| Username autocomplete searches                                      | 50 per minute      | No suggestions appear until the minute has passed                                            |
-| Actions in a meeting (adding, editing, reacting, and so on)         | 40 per 10 seconds  | The action is dropped; a single toast per burst, or each refused form, says how long to wait |
-| Raising points of order in one meeting                              | 10 per 5 minutes   | The point of order isn't raised, and a message says how long to wait                         |
-| Rewording points of order in one meeting, once they have a reason   | 50 per 5 minutes   | The point of order isn't reworded, and a message says how long to wait                       |
-| Looking people up by username or account                            | 250 per hour       | The name is recorded as typed, as for someone without an account                             |
-| Starting a sign-in, per network address                             | 100 per 15 minutes | A plain-text page saying how long to wait                                                    |
-| Meeting lookups (sign-in page and Join), per network address        | 300 per 15 minutes | Join says how long to wait; the login page doesn't name the meeting, but still works         |
+| Action                                                                            | Limit              | When exceeded                                                                                                                 |
+| --------------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Creating a meeting                                                                | 5 per 24 hours     | A toast saying how long until another can be created                                                                          |
+| Importing an agenda (URL and file imports share a single allowance)               | 15 per 24 hours    | The import's inline error, saying how long until the next import. Cancelled ones count too.                                   |
+| Username autocomplete searches                                                    | 50 per minute      | No suggestions appear until the minute has passed                                                                             |
+| Actions in a meeting (adding, editing, reacting, and so on)                       | 40 per 10 seconds  | The action is dropped; a single toast per burst, or each refused form, says how long to wait                                  |
+| Raising points of order in one meeting                                            | 10 per 5 minutes   | The point of order isn't raised, and a message says how long to wait                                                          |
+| Rewording points of order in one meeting, once they have a reason                 | 50 per 5 minutes   | The point of order isn't reworded, and a message says how long to wait                                                        |
+| Looking people up by username or account                                          | 250 per hour       | The name is recorded as typed, as for someone without an account                                                              |
+| Starting a sign-in, per network address                                           | 100 per 15 minutes | A plain-text page saying how long to wait                                                                                     |
+| Looking up meetings that don't exist (sign-in page and Join), per network address | 30 per 15 minutes  | No meeting can be looked up for a while: Join says how long to wait; the login page doesn't name the meeting, but still works |
 
 An action with a lot of text, such as saving a long prologue or restoring a queue, counts as 1 action for each 500 characters of it, up to 20.
 

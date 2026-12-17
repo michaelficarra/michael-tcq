@@ -11,15 +11,15 @@ import { sep } from 'node:path';
 import express, { Router } from 'express';
 import { authProvidersHandler } from './auth.js';
 import { canonicaliseMeetingId } from './meetingId.js';
+import type { MeetingLookups } from './meetingLookups.js';
 import { createMeetingPreviewHandler } from './meetingPreview.js';
-import type { MeetingManager } from './meetings.js';
 import { versionHandler } from './versionRoute.js';
 
 /** Paths that are never pages of the client: whatever is mounted later answers them, or nothing does. */
 const NOT_A_PAGE = /^\/(?:api|auth|socket\.io)\//;
 
 /** `clientDist` is where the client was built to. It needn't exist: in development, Vite serves the client. */
-export function publicRoutes(clientDist: string, meetingManager: MeetingManager): Router {
+export function publicRoutes(clientDist: string, lookups: MeetingLookups): Router {
   const router = Router();
 
   router.get('/api/health', (_req, res) => {
@@ -34,7 +34,7 @@ export function publicRoutes(clientDist: string, meetingManager: MeetingManager)
 
   // What the login page shows of the meeting a visitor followed a link to.
   router.param('id', canonicaliseMeetingId);
-  router.get('/api/meetings/:id/preview', createMeetingPreviewHandler(meetingManager));
+  router.get('/api/meetings/:id/preview', createMeetingPreviewHandler(lookups));
 
   router.use((req, _res, next) => {
     next(NOT_A_PAGE.test(req.path) ? 'router' : undefined);

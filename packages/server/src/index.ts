@@ -29,6 +29,7 @@ import { registerSocketHandlers } from './socket.js';
 import { logRefusedHandshakes } from './socketLogger.js';
 import { isFromAnotherOrigin } from './socketOrigin.js';
 import { publicRoutes } from './publicRoutes.js';
+import { MeetingLookups } from './meetingLookups.js';
 import { clientErrorRoutes } from './clientErrorRoutes.js';
 import { httpLogger } from './httpLogger.js';
 import { errorHandler } from './errorHandler.js';
@@ -115,6 +116,7 @@ if (STORE_TYPE === 'firestore') {
 }
 
 const meetingManager = new MeetingManager(meetingStore);
+const meetingLookups = new MeetingLookups(meetingManager);
 const appSettingsManager = new AppSettingsManager(appSettingsStore);
 
 // --- Session middleware (shared between Express and Socket.IO) ---
@@ -154,7 +156,7 @@ app.use(['/api', '/auth'], noStoreByDefault);
 // The client's files and the endpoints for everyone, before the session
 // middleware so that they don't look up a session. In production, the client
 // is served from here; in development, the Vite dev server serves it.
-app.use(publicRoutes(join(import.meta.dirname, '../../client/dist'), meetingManager));
+app.use(publicRoutes(join(import.meta.dirname, '../../client/dist'), meetingLookups));
 
 app.use(express.json());
 app.use(sessionMiddleware);

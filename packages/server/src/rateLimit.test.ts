@@ -72,6 +72,27 @@ describe('RateLimiter', () => {
     expect(at(1200).consume('a', 5).allowed).toBe(true);
   });
 
+  it('can check a request without recording it', () => {
+    const { at } = makeLimiter(2, 1000);
+    at(0).consume('a');
+    expect(at(100).check('a')).toEqual({ allowed: true });
+    expect(at(100).check('a', 2)).toEqual({ allowed: false, retryAfterMs: 900, firstRejection: true });
+    // Neither check took the slot that is left.
+    expect(at(200).consume('a')).toEqual({ allowed: true });
+    expect(at(300).check('a')).toEqual({ allowed: false, retryAfterMs: 700, firstRejection: true });
+  });
+
+  it('counts a check in the run of rejections that consume reports', () => {
+    const { at } = makeLimiter(1, 1000);
+    at(0).consume('a');
+    expect(at(1).check('a')).toMatchObject({ allowed: false, firstRejection: true });
+    expect(at(2).consume('a')).toMatchObject({ allowed: false, firstRejection: false });
+    // A check that is allowed ends the run.
+    expect(at(1000).check('a')).toEqual({ allowed: true });
+    at(1000).consume('a');
+    expect(at(1001).check('a')).toMatchObject({ allowed: false, firstRejection: true });
+  });
+
   it('keeps an independent budget per key', () => {
     const { at } = makeLimiter(1, 1000);
     expect(at(0).consume('a').allowed).toBe(true);
