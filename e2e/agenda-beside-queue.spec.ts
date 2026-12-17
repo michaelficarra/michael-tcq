@@ -347,6 +347,38 @@ test.describe('The agenda beside the queue', () => {
       expect(await scrollTop(scroller(page))).toBe(scrolledTo);
     });
 
+    test('scrolls only as far as keeps the current item in view as its session goes over capacity', async ({
+      page,
+    }) => {
+      await createMeeting(page);
+      await importAgenda(page, [{ type: 'session', name: 'Afternoon', capacity: 310 }, ...importedItems(10)]);
+      await startMeeting(page);
+      await advanceTo(page, 1, 6);
+      const item = rows(page).filter({ has: current(page) });
+      /** How far above the bottom of the list the current item ends. */
+      const roomBelow = async () => {
+        const [list, row] = [(await scroller(page).boundingBox())!, (await item.boundingBox())!];
+        return list.y + list.height - (row.y + row.height);
+      };
+      // Just above where the list fades.
+      const { width, height } = page.viewportSize()!;
+      await page.setViewportSize({ width, height: height - Math.round(await roomBelow()) + FADE + 4 });
+      await expect.poll(roomBelow).toBeLessThan(FADE + 6);
+      expect(await scrollTop(scroller(page))).toBe(0);
+
+      // The session's bar then has a line more, to say where its capacity is.
+      const header = rows(page).first();
+      const before = (await header.boundingBox())!.height;
+      await importAgenda(page, [{ type: 'topic', name: 'A long one', duration: 300 }]);
+      await expect(rows(page)).toHaveCount(12);
+      await drawn(page);
+      const grownBy = (await header.boundingBox())!.height - before;
+      expect(grownBy).toBeGreaterThan(5);
+      expect(await scrollTop(scroller(page))).toBeGreaterThan(0);
+      expect(await scrollTop(scroller(page))).toBeLessThanOrEqual(grownBy);
+      expect(await roomBelow()).toBeGreaterThanOrEqual(FADE - 1);
+    });
+
     test('keeps what is being read where it is as a chair moves another item in view', async ({ browser, page }) => {
       const meetingId = await createMeeting(page);
       await importAgenda(page, importedItems(50));

@@ -16,8 +16,9 @@
  * It opens with the current item in view, and returns to it when the agenda
  * moves on. Other changes to the agenda leave what is being read where it is
  * (see `KeepPlace`), unless they take the current item out of view, as moving it
- * can. As the list gets shorter, with the window or as a poll's bar appears, it
- * scrolls only as far as keeps the item in view.
+ * can. As only the end of the item goes out of view, because something above it
+ * has grown, or the list has got shorter, with the window or as a poll's bar
+ * appears, the list scrolls only as far as keeps all of it in view.
  *
  * Until the meeting starts, and while it is paused, a line above the list says
  * what it is waiting for.
@@ -77,6 +78,20 @@ function scrollDownToCurrent(scroller: HTMLElement, current: HTMLElement) {
   scroller.scrollTop = Math.max(scroller.scrollTop, Math.min(bottom, current.offsetTop - BACK_TO_TOP_PX));
 }
 
+/**
+ * Put the current item back in view after the agenda has changed: just far
+ * enough if its end is all that went out of view, as when something above it has
+ * grown, and otherwise wherever it was moved to.
+ */
+function returnToCurrent(scroller: HTMLElement, current: HTMLElement | null) {
+  const startsInView =
+    current !== null &&
+    current.offsetTop >= scroller.scrollTop &&
+    current.offsetTop < scroller.scrollTop + scroller.clientHeight - FADE_PX;
+  if (startsInView) scrollDownToCurrent(scroller, current);
+  else scrollToCurrent(scroller, current);
+}
+
 interface AgendaBesideProps {
   /** What to list (see `currentAgenda`). */
   entries: AgendaEntry[];
@@ -110,7 +125,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
     const scroller = scrollerRef.current;
     const current = currentRef.current;
     if (!scroller) return;
-    if (currentInViewRef.current && !isInView(scroller, current)) scrollToCurrent(scroller, current);
+    if (currentInViewRef.current && !isInView(scroller, current)) returnToCurrent(scroller, current);
     currentInViewRef.current = isInView(scroller, current);
     // Not `entries`, which can be a new array whenever somebody is called to speak.
   }, [agenda, currentItemId]);
