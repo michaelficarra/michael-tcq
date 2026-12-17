@@ -1859,20 +1859,23 @@ emoji-picker.light {
  * Implemented with `mask-image` so the arrow tints to the link's text
  * colour automatically — important because the link colour differs
  * between light and dark themes, and the arrow needs to follow.
+ *
+ * It is the padding of an empty inline box, as a line never breaks between a
+ * word and the padding after it, but may before an inline block, which would
+ * leave the arrow on a line by itself. Isolated, the box goes after the link's
+ * last word in text that runs from right to left too.
  */
 .external-link::after {
+  /* Centred on the text's mid-line, which is a little below the box's. The fill
+     is cut to the same square, as WebKit shows whatever the mask leaves out. */
+  --square: center calc(50% + 0.1em) / 0.75em 0.75em no-repeat;
   content: '';
-  display: inline-block;
-  width: 0.75em;
-  height: 0.75em;
   margin-inline-start: 0.15em;
-  /* Centre the arrow on the text's mid-line. Default baseline alignment
-     puts the icon's bottom on the baseline, which makes a tall icon look
-     top-aligned next to lowercase text. */
-  vertical-align: middle;
-  background-color: currentColor;
-  -webkit-mask: url('/external-link.svg') no-repeat center / contain;
-  mask: url('/external-link.svg') no-repeat center / contain;
+  padding-inline-start: 0.75em;
+  unicode-bidi: isolate;
+  background: linear-gradient(currentColor, currentColor) var(--square);
+  -webkit-mask: url('/external-link.svg') var(--square);
+  mask: url('/external-link.svg') var(--square);
 }
 
 /*
