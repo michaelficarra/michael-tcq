@@ -42,6 +42,15 @@ describe('securityHeaders middleware', () => {
     expect(res.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
   });
 
+  it.each([
+    ['browsers from taking a response for another type than it says', 'X-Content-Type-Options', 'nosniff'],
+    ['other pages from holding on to a TCQ window that they opened', 'Cross-Origin-Opener-Policy', 'same-origin'],
+    ['other pages from loading anything of TCQ’s', 'Cross-Origin-Resource-Policy', 'same-origin'],
+  ])('keeps %s', async (_what, header, value) => {
+    const res = await fetchWithMiddleware();
+    expect(res.headers.get(header)).toBe(value);
+  });
+
   it('sets Strict-Transport-Security in production', async () => {
     process.env.NODE_ENV = 'production';
     const res = await fetchWithMiddleware();
