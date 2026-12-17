@@ -220,24 +220,27 @@ function saveReports(flow, number, { result, html }) {
 }
 
 /**
- * Add an audit of our own to the report of a page load: the size of what it had
- * to download before it could draw anything. That is the scripts and styles that
- * the page's HTML names, as those are the app's entry point and all that it
- * imports, and the app is what draws the page. What it loads later isn't there.
+ * Add audits of our own to a step's report:
+ *
+ * - `start-up-size`, for a page load: the size of what it had to download before
+ *   it could draw anything. That is the scripts and styles that the page's HTML
+ *   names, as those are the app's entry point and all that it imports, and the
+ *   app is what draws the page. What it loads later isn't there.
+ * - `app-requests`: how many requests were made to TCQ itself. Lighthouse's own
+ *   count has the avatars in it, which all fail here. A browser asks again for
+ *   an image that failed, or doesn't, depending on when it is drawn.
  */
-function addStartUpSize(lhr, startUpFiles) {
-  if (lhr.gatherMode !== 'navigation') return;
-  const requests = lhr.audits['network-requests'].details.items;
-  lhr.audits['start-up-size'] = {
-    id: 'start-up-size',
-    title: 'Downloaded before anything is drawn',
-    score: null,
-    scoreDisplayMode: 'informative',
-    numericValue: requests
-      .filter(({ url }) => startUpFiles.has(new URL(url).pathname))
-      .reduce((total, { transferSize }) => total + transferSize, 0),
-    numericUnit: 'byte',
+function addOwnAudits(lhr, startUpFiles) {
+  const add = (id, title, numericValue, numericUnit) => {
+    lhr.audits[id] = { id, title, score: null, scoreDisplayMode: 'informative', numericValue, numericUnit };
   };
+  const requests = lhr.audits['network-requests'].details.items.filter(({ url }) => new URL(url).origin === origin);
+  add('app-requests', 'Requests to TCQ', requests.length, 'unitless');
+  if (lhr.gatherMode !== 'navigation') return;
+  const startUpSize = requests
+    .filter(({ url }) => startUpFiles.has(new URL(url).pathname))
+    .reduce((total, { transferSize }) => total + transferSize, 0);
+  add('start-up-size', 'Downloaded before anything is drawn', startUpSize, 'byte');
 }
 
 const kilobytes = (bytes) => (bytes === undefined ? '' : `${(bytes / 1000).toFixed(1)} kB`);
@@ -249,7 +252,7 @@ const COLUMNS = [
   ['Scripts', (lhr) => resources(lhr, 'script')?.transferSize, kilobytes],
   ['Styles', (lhr) => resources(lhr, 'stylesheet')?.transferSize, kilobytes],
   ['Total', (lhr) => resources(lhr, 'total')?.transferSize, kilobytes],
-  ['Requests', (lhr) => resources(lhr, 'total')?.requestCount, String],
+  ['Requests', (lhr) => lhr.audits['app-requests'].numericValue, String],
   ['FCP', (lhr) => lhr.audits['first-contentful-paint']?.numericValue, milliseconds],
   ['LCP', (lhr) => lhr.audits['largest-contentful-paint']?.numericValue, milliseconds],
   ['TBT', (lhr) => lhr.audits['total-blocking-time']?.numericValue, milliseconds],
@@ -406,7 +409,7 @@ for (let number = 1; number <= runs; number++) {
   for (const flow of flows) {
     console.log(`${flow.name}, run ${number} of ${runs}`);
     const report = await measure(flow);
-    for (const { lhr } of report.result.steps) addStartUpSize(lhr, startUpFiles);
+    for (const { lhr } of report.result.steps) addOwnAudits(lhr, startUpFiles);
     saveReports(flow, number, report);
     for (const { name, lhr } of report.result.steps) {
       const step = `${flow.name}/${name}`;

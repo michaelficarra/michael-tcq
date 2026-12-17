@@ -80,8 +80,9 @@ Each file in `scripts/lighthouse/flows/` is a [Lighthouse user flow](https://web
 
 Each takes place in a meeting midway through a plenary, with a real TC39 agenda, a log, and a queue (`meeting.mjs`). Lighthouse CI can't run user flows, only load single pages, so `run.mjs` runs them, several times each, and has Lighthouse CI check the reports.
 
-- **Sizes, requests, and layout shift** hardly vary between runs, so their limits are tight, and going over one fails the check. The one that matters most is our own: what a page has to download before it can draw anything.
-- **Times** depend on the machine, so theirs are looser, the best run counts, and going over one is only a warning. A page load's are worked out by Lighthouse for a mid-range phone on a slow connection. An interaction's are measured, with the processor slowed down.
+- **Sizes and requests** hardly vary, between runs or machines, so their limits have only a little room, and going over one fails the check. The one that matters most is our own: what a page has to download before it can draw anything. Only requests to TCQ itself count.
+- **Layout shift** hardly varies between runs either, but it does between machines, whose fonts wrap text differently. Going over its limits is only a warning.
+- **Times** depend on the machine too, and on what else it is doing, so their limits are looser, the best run counts, and going over one is only a warning. A page load's are worked out by Lighthouse for a mid-range phone on a slow connection. An interaction's are measured, with the processor slowed down.
 
 Add a step for a new page, or for something that many participants do and that has a lot to load or draw. It then needs limits, without which the check fails.
 
