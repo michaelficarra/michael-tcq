@@ -110,6 +110,16 @@ const addedColours = [
   ];
 });
 
+/**
+ * dnd-kit scales a dragged item to the size of the one it's over, and
+ * `CSS.Transform` draws that scale, stretching the item's text out of shape.
+ */
+const unscaledDrags = {
+  object: 'CSS',
+  property: 'Transform',
+  message: 'Use `CSS.Translate`, so that a dragged item keeps its own size over one of another size.',
+};
+
 export default defineConfig([
   globalIgnores(['dist']),
   {
@@ -133,6 +143,7 @@ export default defineConfig([
         ...addedColours,
         ...replacedWords,
       ],
+      'no-restricted-properties': ['error', unscaledDrags],
     },
   },
   {
