@@ -156,7 +156,9 @@ export function EomSupport({
           {empty && <span aria-hidden="true">+1</span>}
         </ActionButton>
       ) : (
-        <span aria-hidden="true">👍</span>
+        <span aria-hidden="true" className="cursor-default select-none">
+          👍
+        </span>
       )}
       {!empty && (
         <AvatarStack
