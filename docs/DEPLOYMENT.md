@@ -606,7 +606,7 @@ Then add the same line as a new version of the `tcq-env` secret, as in the last 
 In the repository's **Actions** tab, open **Deploy** and click **Run workflow**. The form has three fields:
 
 - **Commit** — the commit on `main` to deploy, as a full or abbreviated SHA. Leave it blank to deploy the tip of `main` as it was when the run started. Anything that isn't a commit on `main` is refused.
-- **Ignore CI** — by default, a commit is deployed only if the CI workflow has passed for it on `main`, so a deploy started right after merging waits for CI. Tick this to deploy anyway, for example to roll back while a flaky test is failing, or to deploy a commit that was pushed together with newer ones (CI runs only for the newest commit of each push). The run's name and summary record that the check was skipped.
+- **Ignore CI** — by default, a commit is deployed only once the CI workflow has passed for it on `main`. A deploy started while CI is still running, as it is right after merging, waits up to 30 minutes for it to finish, and fails if it doesn't pass. Tick this to deploy without checking, for example to roll back while a flaky test is failing, or to deploy a commit that was pushed together with newer ones (CI runs only for the newest commit of each push). The run's name and summary record that the check was skipped.
 - **Rebuild** — rebuild the image even if one already exists for the commit (for example, to pick up a newer base image).
 
 The workflow checks out the commit it was started on (so the deploy tooling is the latest, even when the commit being deployed is older, and is exactly what an approver saw), signs in to Google Cloud as the deployer service account, and runs `scripts/deploy.sh`, which:
