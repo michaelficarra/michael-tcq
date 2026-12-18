@@ -67,8 +67,14 @@ export const RATE_LIMITS = {
    * chance to report another problem.
    */
   pointOfOrderEdits: { limit: 50, windowMs: 5 * MINUTE },
-  /** User lookups that spend the app's shared GitHub/ORCID credentials. */
-  providerLookups: { limit: 250, windowMs: HOUR },
+  /**
+   * User lookups that spend the app's shared GitHub/ORCID credentials. Only a
+   * name that neither the meeting nor the server knows needs one. GitHub
+   * allows those credentials 5,000 an hour, so it would take 50 users to
+   * spend them all, which would leave every name typed in any meeting
+   * unresolved for the rest of the hour.
+   */
+  providerLookups: { limit: 100, windowMs: HOUR },
   /**
    * Reports of errors in the app, from each user, or from each address for
    * those who aren't signed in. Each page sends at most 5 (`MAX_REPORTS` in the
