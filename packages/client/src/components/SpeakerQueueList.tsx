@@ -76,8 +76,7 @@ import {
   projectQueueLayout,
   queueDragData,
   queueItems,
-  queueSlotCollision,
-  queueSlotKeyboardCoordinates,
+  queueSlotDrag,
   runHeaderId,
   slotTargetY,
   type DropSlot,
@@ -302,9 +301,13 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
   const canDelete = deleting !== undefined && (isChair || deleting.userId === ownerKey);
   if (deletingId !== null && !canDelete) setDeletingId(null);
 
+  // How a drag finds the slot it's in, going by the dragged row's height when
+  // it was picked up (see lib/queueLayout.ts).
+  const [slotDrag] = useState(queueSlotDrag);
+
   // Drag-and-drop sensors with keyboard support for accessibility.
   // The arrow keys step the dragged entry from one drop slot to the next.
-  const sensors = useDragSensors(queueSlotKeyboardCoordinates);
+  const sensors = useDragSensors(slotDrag.coordinateGetter);
 
   // The queue's <ol>, whose items `handleDragStart` measures.
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -315,18 +318,19 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
   // each drag starts.
   const dragBoundsRef = useRef<{ minY: number; maxY: number } | null>(null);
 
-  /** Called when a drag starts — bound a participant's drag. */
+  /** Called when a drag starts — note the row's height, and bound a participant's drag. */
   function handleDragStart(event: DragStartEvent) {
-    dragBoundsRef.current = null;
-    const drag = activeQueueDrag(event.active);
-    if (isChair || !drag) return;
-    const { activeIndex, slots } = drag;
-
     // Measure the items rather than count row heights, since group headers
     // sit between some of them.
     const rectOf = (itemId: string) =>
       listRef.current?.querySelector(`[data-queue-item="${window.CSS.escape(itemId)}"]`)?.getBoundingClientRect();
     const current = rectOf(String(event.active.id));
+    slotDrag.pickUp(current?.height ?? null);
+
+    dragBoundsRef.current = null;
+    const drag = activeQueueDrag(event.active);
+    if (isChair || !drag) return;
+    const { activeIndex, slots } = drag;
     const first = slots[0];
     const last = slots.at(-1);
     const top = current && first ? slotTargetY(items, activeIndex, first, rectOf, current.height) : null;
@@ -408,7 +412,7 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
         sensors={sensors}
         // Picks the drop slot under the dragged row, and reports the
         // item it follows as `over` (see lib/queueLayout.ts).
-        collisionDetection={queueSlotCollision}
+        collisionDetection={slotDrag.collisionDetection}
         // Order matters: the first 2 lock the X axis and keep the ghost at
         // the queue list (the parent <ol>), then the last clamps Y to the
         // legal range computed at drag start.
