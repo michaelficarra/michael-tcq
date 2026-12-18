@@ -79,6 +79,21 @@ describe('ScrollPane', () => {
     expect(thumb()).toHaveStyle({ top: '75%', height: '25%' });
   });
 
+  it('keeps the clicks on the scrollbar it draws to itself, as they are only for scrolling', () => {
+    const onClick = vi.fn();
+    const { thumb } = renderPane({ scrollHeight: 400 });
+    document.body.addEventListener('click', onClick);
+    try {
+      fireEvent.click(thumb()!);
+      fireEvent.click(thumb()!.parentElement!);
+      expect(onClick).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('Content'));
+      expect(onClick).toHaveBeenCalledOnce();
+    } finally {
+      document.body.removeEventListener('click', onClick);
+    }
+  });
+
   it('scrolls the content as the thumb is dragged, until it is let go', () => {
     const { scroller, thumb } = renderPane({ scrollHeight: 400 });
     const handle = thumb()!;

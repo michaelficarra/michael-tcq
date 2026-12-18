@@ -144,6 +144,7 @@ function Support({ point, readOnly, ...props }: SupportProps) {
       atSupportLimit={atSupportLimit}
       held={unavailable}
       avatarSize={spacing(4.5)}
+      pressable={!readOnly}
     />
   );
 }

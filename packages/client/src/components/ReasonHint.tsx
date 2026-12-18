@@ -82,7 +82,7 @@ export function ReasonHint({ anchor, reason, onClose }: ReasonHintProps) {
         e.stopPropagation();
         onClose();
       }}
-      className={`${bubble} tcq-reason-hint max-w-[min(23rem,calc(100vw-1rem))] cursor-default`}
+      className={`${bubble} tcq-reason-hint max-w-[min(23rem,calc(100vw-1rem))]`}
     >
       {reason}
     </div>

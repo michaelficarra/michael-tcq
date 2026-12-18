@@ -234,6 +234,18 @@ describe('NowCard', () => {
       renderCard(bobsTurn({ eom: undefined }), alice);
       expect(region('Speaking')).toHaveTextContent(/1:3\d/);
     });
+
+    it('lists its +1s when they are pressed, but not while the meeting is presented', () => {
+      const meeting = bobsTurn({ supporters: ['github:carol'] });
+      const { unmount } = renderCard(meeting, alice);
+      const stack = () => within(region('Message from')).getByRole('group', { name: '+1s' });
+      fireEvent.click(within(stack()).getByRole('button', { name: 'Carol' }));
+      expect(within(stack()).getByRole('list', { name: '+1s' })).toBeInTheDocument();
+      unmount();
+
+      renderCard(meeting, alice, null, [], true);
+      expect(within(stack()).queryByRole('button')).toBeNull();
+    });
   });
 
   // -- Topic line --

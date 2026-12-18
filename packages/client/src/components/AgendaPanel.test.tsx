@@ -1743,6 +1743,20 @@ describe('AgendaPanel', () => {
       expect(screen.queryByRole('button', { name: 'Manage chairs' })).not.toBeInTheDocument();
     });
 
+    it('lists the chairs, 1 per line, when their avatars are pressed', () => {
+      mockAuthState = { ...mockAuthState, user: null, isAdmin: false };
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser, 'github:bob': otherChair },
+        chairIds: ['github:alice', 'github:bob'],
+      });
+      renderAgenda(meeting);
+
+      const chairs = screen.getByRole('group', { name: 'Chairs' });
+      fireEvent.click(within(chairs).getByRole('button', { name: 'Alice, Bob' }));
+      const listed = within(within(chairs).getByRole('list', { name: 'Chairs' })).getAllByRole('listitem');
+      expect(listed.map((line) => line.textContent)).toEqual(['Alice (ACME)', 'Bob']);
+    });
+
     it('lists the chairs in the Manage dialog, with Remove on other chairs but not on oneself', () => {
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
       const meeting = makeMeeting({

@@ -368,7 +368,8 @@ const PARTS: GuidePart[] = [
               of message), as in “+1 for Stage 1 (EOM)”. TCQ shows it with an <EomPill /> label, so that the chair knows
               to read it out and move on. When it’s called, you see <strong>Your message</strong> rather than{' '}
               <strong>You’re speaking</strong>, as you don’t have to do anything. If someone’s EOM entry already says
-              what you would, press 👍 beside their name to +1 it rather than queuing the same thing.
+              what you would, press 👍 beside their name to +1 it rather than queuing the same thing. Press the faces
+              beside the 👍 to see who already has.
             </p>
             <p className={PARAGRAPH}>
               Topics can use basic markdown: <strong>**bold**</strong>, <em>*italic*</em>,{' '}

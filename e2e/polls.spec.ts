@@ -22,6 +22,7 @@ import {
   startDefaultPoll,
   interceptSocket,
   swipe,
+  joinCrowd,
 } from './helpers.js';
 
 import { installClipboardMock, getClipboard, stopClock } from './mocks.js';
@@ -1161,32 +1162,50 @@ test.describe('Emoji picker', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Reaction tooltips', () => {
-  test('resting on an option names who chose it, without getting in the way of the next', async ({ page }) => {
-    await createStartedMeeting(page);
+  test('resting on an option lists who chose it, in a tooltip that the pointer can rest on to scroll', async ({
+    page,
+  }) => {
+    const meetingId = await createStartedMeeting(page);
     await startDefaultPoll(page);
     const poll = activePoll(page);
     const options = poll.getByRole('group', { name: 'Poll reactions' }).getByRole('button');
     const tooltip = poll.getByRole('tooltip');
 
-    await options.first().click();
-    await expect(options.first()).toHaveAttribute('aria-pressed', 'true');
-    // The press itself puts the tooltip away until the pointer comes back.
-    await poll.getByRole('heading').hover();
-    await options.first().hover();
-    await expect(tooltip).toHaveText('Admin');
+    const crowd = await joinCrowd(
+      page,
+      meetingId,
+      Array.from({ length: 11 }, (_, i) => `voter${i + 1}`),
+    );
+    try {
+      const optionId = crowd.state.poll!.options[0].id;
+      for (const socket of crowd.sockets) socket.emit('poll:react', { optionId, reacted: true });
+      await expect(options.first()).toHaveAccessibleName(/: 11$/);
+      // Until then, the tooltip says why the option can't be chosen yet.
+      await expect(poll.getByText('You can vote in a moment')).toBeHidden();
 
-    // It is over the next option, which can be pressed through it. Pressed at
-    // the pointer's own pace, as `click` would wait for the tooltip to go.
-    const bubble = (await tooltip.boundingBox())!;
-    const next = (await options.nth(1).boundingBox())!;
-    const x = bubble.x + bubble.width / 2;
-    const y = next.y + next.height / 2;
-    expect(y).toBeGreaterThan(bubble.y);
-    expect(y).toBeLessThan(bubble.y + bubble.height);
-    await page.mouse.move(x, y);
-    await expect(tooltip).toBeHidden();
-    await page.mouse.click(x, y);
-    await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'true');
+      await options.first().hover();
+      const lines = tooltip.getByRole('listitem');
+      await expect(lines).toHaveCount(11);
+      await expect(lines.last()).not.toBeInViewport();
+
+      // The pointer crosses to it, whatever it covers, and the wheel scrolls it.
+      await tooltip.hover();
+      await page.mouse.wheel(0, 500);
+      await expect(lines.last()).toBeInViewport({ ratio: 1 });
+      await expect(tooltip).toBeVisible();
+
+      // Once the pointer has left both, it goes.
+      await page.mouse.move(0, 0);
+      await expect(tooltip).toBeHidden();
+
+      // So does a click on it, which chooses nothing that it covers.
+      await options.first().hover();
+      await tooltip.click();
+      await expect(tooltip).toBeHidden();
+      await expect(poll.getByRole('button', { pressed: true })).toHaveCount(0);
+    } finally {
+      crowd.close();
+    }
   });
 
   test('keyboard focus names them too, until Esc', async ({ page }) => {
@@ -1204,7 +1223,7 @@ test.describe('Reaction tooltips', () => {
     // Away and back, as the press was made before there was anyone to name.
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
-    await expect(poll.getByRole('tooltip')).toHaveText('Admin');
+    await expect(poll.getByRole('tooltip').getByRole('listitem')).toHaveText(['Admin']);
 
     await page.keyboard.press('Escape');
     await expect(poll.getByRole('tooltip')).toBeHidden();

@@ -136,7 +136,7 @@ function PresentedList({ meeting }: { meeting: MeetingState }) {
         <div ref={contentRef} className="flow-root">
           {/* Padded for the rings around the chairs' avatars, which the list would otherwise cut off. */}
           <div className="p-1 pb-4">
-            <ChairsSection />
+            <ChairsSection presenting />
           </div>
           <EditableMarkdownSection kind="prologue" value={prologue} isChair={false} ariaLabel="Agenda prologue" />
 

@@ -16,6 +16,9 @@ import {
   expect,
 } from './fixtures.js';
 import { readFile } from 'node:fs/promises';
+import { io, type Socket } from 'socket.io-client';
+import msgpackParser from 'socket.io-msgpack-parser';
+import type { ClientToServerEvents, MeetingState, ServerToClientEvents } from '@tcq/shared';
 
 /** Wait for the home page to be loaded and the user to be authenticated. */
 export async function waitForHomePage(page: Page) {
@@ -953,4 +956,50 @@ export async function interceptSocket(
       for (const pass of passes) pass();
     },
   };
+}
+
+/** Participants in a meeting with no browser of their own (see `joinCrowd`). */
+export interface Crowd {
+  /** Each participant's socket, in the order of their usernames. */
+  sockets: Socket<ServerToClientEvents, ClientToServerEvents>[];
+  /** The meeting as the first of them found it on joining. */
+  state: MeetingState;
+  /** Leave the meeting. */
+  close: () => void;
+}
+
+/**
+ * Sign each of `usernames` in over HTTP and join them to the meeting that
+ * `page` is in, each on a socket of their own: far quicker than a browser
+ * each, for a test that needs a crowd, such as more +1s than fit in a list.
+ * The server applies what they send in its own time, so wait for its effect.
+ */
+export async function joinCrowd(page: Page, meetingId: string, usernames: string[]): Promise<Crowd> {
+  const origin = new URL(page.url()).origin;
+  const joined = await Promise.all(
+    usernames.map(async (username) => {
+      const res = await fetch(`${origin}/api/dev/switch-user`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username }),
+      });
+      const cookie = res.headers
+        .getSetCookie()
+        .map((setCookie) => setCookie.split(';')[0])
+        .join('; ');
+      const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(origin, {
+        transports: ['websocket'],
+        extraHeaders: { cookie },
+        parser: msgpackParser,
+        auth: { meetingId },
+      });
+      const state = await new Promise<MeetingState>((resolve, reject) => {
+        socket.once('state', resolve);
+        socket.once('connect_error', reject);
+      });
+      return { socket, state };
+    }),
+  );
+  const sockets = joined.map(({ socket }) => socket);
+  return { sockets, state: joined[0].state, close: () => sockets.forEach((socket) => socket.disconnect()) };
 }

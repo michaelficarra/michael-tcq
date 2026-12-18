@@ -30,8 +30,9 @@
  * Clicking a row toggles the user's reaction to that option. A row the user
  * has chosen is filled teal, ticked, and labelled in bold, so that it never
  * looks like a row that only has focus, which is drawn with the app's focus
- * ring alone. Hovering a row, or focusing it from the keyboard, shows the names
- * of the users who chose it. Without a connection, the rows are greyed out, as
+ * ring alone. Hovering a row, or focusing it from the keyboard, lists the users
+ * who chose it, in a tooltip that the pointer can rest on to scroll a long list
+ * (see `PeopleList`). Without a connection, the rows are greyed out, as
  * is Stop poll. The rows are greyed out for a moment as the poll opens, too (see
  * `votesHeld`).
  *
@@ -44,8 +45,8 @@
  * goes as the poll closes, the heading takes it, so that it isn't dropped.
  */
 
-import { Fragment, useLayoutEffect, useRef, type FocusEvent, type RefObject } from 'react';
-import { countVoters, userKey, type User, type UserKey } from '@tcq/shared';
+import { useLayoutEffect, useRef, type FocusEvent, type RefObject } from 'react';
+import { countVoters, userKey, type UserKey } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useActionPause } from '../hooks/useActionPause.js';
@@ -65,13 +66,12 @@ import { CopyButton } from './ui/CopyButton.js';
 import { CHIP_CLASSES } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
+import { PeopleList } from './PeopleList.js';
 import { PollResultBar } from './PollResultBar.js';
 import { ScrollPane } from './ScrollPane.js';
 import { SheetHandle } from './SheetHandle.js';
-import { UserName } from './UserBadge.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
-import { nameIn } from '../lib/userNames.js';
-import { spacing } from '../lib/spacing.js';
+import { peopleText } from '../lib/userNames.js';
 
 /** A row of the options' grid, whether or not it can be pressed. Its border takes up room either way. */
 const ROW = 'col-span-full grid grid-cols-subgrid items-center rounded-control border px-3 text-left text-sm';
@@ -157,7 +157,7 @@ export function PollReactions({
   }, [closed, holdLogLink]);
 
   if (!meeting || !poll || poll.options.length === 0) return null;
-  const viewerKey = user ? userKey(user) : undefined;
+  const viewerKey = user ? userKey(user) : null;
   // The same for the header, the options, and the footer, whose edges line up.
   const paddingX = compact ? 'px-4' : 'px-4 sm:px-6';
 
@@ -283,7 +283,7 @@ export function PollReactions({
           {poll.options.map((option) => {
             const reactors = reactorsByOption.get(option.id) ?? [];
             const count = reactors.length;
-            const isSelected = viewerKey !== undefined && reactors.includes(viewerKey);
+            const isSelected = viewerKey !== null && reactors.includes(viewerKey);
             const label = localiseDateTimes(option.label);
 
             // At least 44px tall on phones, to suit a thumb, and no shorter
@@ -331,7 +331,12 @@ export function PollReactions({
               <Tooltip
                 // Another once the poll closes, as another element takes the row's place.
                 key={`${option.id} ${closed}`}
-                content={showsNames ? <ReactorNames users={meeting.users} reactors={reactors} /> : null}
+                content={
+                  showsNames ? (
+                    <PeopleList userKeys={reactors} users={meeting.users} viewerKey={viewerKey} keyboard="never" />
+                  ) : null
+                }
+                description={showsNames ? peopleText(reactors, meeting.users, viewerKey) : undefined}
               >
                 {(anchorProps) =>
                   closed ? (
@@ -404,17 +409,6 @@ export function PollReactions({
       {closed && <ClosedPollCountdown countdown={countdown} paused={held} onEnd={onHide} />}
     </div>
   );
-}
-
-/** Who chose an option, for its tooltip: their names, with the mark of those who are premium. */
-function ReactorNames({ users, reactors }: { users: Record<UserKey, User>; reactors: readonly UserKey[] }) {
-  return reactors.map((key, i) => (
-    <Fragment key={key}>
-      {i > 0 && ', '}
-      {/* `UserName` draws somebody unknown in a colour that is for the page, not for the dark bubble. */}
-      {users[key] ? <UserName user={users[key]} markSize={spacing(4)} showOrganisation={false} /> : nameIn(users, key)}
-    </Fragment>
-  ));
 }
 
 /**

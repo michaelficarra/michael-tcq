@@ -39,8 +39,13 @@ interface EomSupportProps {
    * a fingertip, for a line of a phone's width.
    */
   countOnly?: boolean;
-  /** The button's `tabIndex`, where assistive technology has it elsewhere. */
+  /** The `tabIndex` of its buttons, the +1 and the avatars, where assistive technology has them elsewhere. */
   tabIndex?: number;
+  /**
+   * Whether pressing the avatars lists every supporter (see `AvatarStack`).
+   * Not where there is nothing to act on, as in presentation mode.
+   */
+  pressable?: boolean;
   /** Size of the supporters' avatars. Defaults to 18px. */
   avatarSize?: ImageSize;
   /** Additional CSS classes for the wrapper. */
@@ -57,6 +62,8 @@ interface EomSupportProps {
  * A `·` separates it from the badge, followed by a 👍 toggle (or, when
  * read-only, a plain 👍) and an `AvatarStack` of the supporters, the
  * viewer's own +1 leading so they can tell at a glance that they gave one.
+ * Pressing the avatars lists them all, even where the +1s are read-only, as
+ * they are a record in the Log.
  *
  * An entry nobody has +1'd shows only the toggle, or, read-only, nothing.
  */
@@ -71,6 +78,7 @@ export function EomSupport({
   held,
   countOnly = false,
   tabIndex,
+  pressable = true,
   avatarSize = 18,
   className = '',
 }: EomSupportProps) {
@@ -168,6 +176,8 @@ export function EomSupport({
           ariaLabel="+1s"
           size={avatarSize}
           maxVisible={MAX_VISIBLE_SUPPORTERS}
+          pressable={pressable}
+          tabIndex={tabIndex}
         />
       )}
     </span>

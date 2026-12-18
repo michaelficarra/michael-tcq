@@ -251,8 +251,11 @@ describe('what can be done about a point of order', () => {
 
   it('shows its raiser the +1s, with no button to add one', () => {
     open([{ ...NO_SOUND, supporters: [userKey(bob)] }], { user: alice });
-    expect(within(region()).getByRole('group', { name: '+1s' })).toBeInTheDocument();
-    expect(buttonsIn()).toEqual(['Edit', 'Withdraw']);
+    const stack = within(region()).getByRole('group', { name: '+1s' });
+    // The avatars are a button too, which lists who gave them.
+    expect(within(stack).getByRole('button')).toHaveAccessibleName('Bob');
+    expect(buttonsIn().filter((name) => name !== '')).toEqual(['Edit', 'Withdraw']);
+    expect(within(region()).queryByRole('button', { name: /^\+1 Point of Order/ })).toBeNull();
   });
 
   it('says why none can be +1’d once the meeting has as many as it can hold', () => {

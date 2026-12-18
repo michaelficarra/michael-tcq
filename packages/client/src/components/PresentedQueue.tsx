@@ -156,6 +156,7 @@ function PresentedRow({ entry, index, hidden, users, viewerKey, phone }: Present
                   users={users}
                   viewerKey={viewerKey}
                   avatarSize={spacing(4.5)}
+                  pressable={false}
                 />
               )}
             </>

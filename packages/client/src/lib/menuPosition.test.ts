@@ -37,16 +37,6 @@ describe('menuPosition', () => {
     expect(menuPosition(button(100, 200), tall, viewport, 'start').top).toBe(236);
   });
 
-  it('covers its button, if it may, as far as it must to stay inside the window', () => {
-    const tall = { width: 200, height: 500 };
-    expect(menuPosition(button(100, 200), tall, viewport, 'start', 'below', true).top).toBe(600 - 8 - 500);
-    expect(menuPosition(button(100, 200), tall, viewport, 'start', 'above', true).top).toBe(8);
-    // Its start stays visible even if its end can't.
-    expect(menuPosition(button(100, 200), { width: 200, height: 700 }, viewport, 'start', 'below', true).top).toBe(8);
-    // It covers nothing where there is room beside the button.
-    expect(menuPosition(button(100, 50), menu, viewport, 'start', 'below', true).top).toBe(86);
-  });
-
   it('pins a menu wider than the window to its left margin', () => {
     expect(menuPosition(button(100, 50), { width: 900, height: 150 }, viewport, 'start').left).toBe(8);
   });

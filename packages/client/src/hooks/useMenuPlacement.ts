@@ -2,8 +2,9 @@
  * Places an open dropdown menu beside the button that opened it, inside the
  * window (see `menuPosition`). Used with {@link usePopover} by every menu
  * (through `useMenuButton`) and the home page's Create meeting popover, by the
- * bubble that says why a control can't be used (`ReasonHint`), by `Tooltip`, and
- * by the "Copied" confirmation (`useCopyConfirmation`).
+ * bubble that says why a control can't be used (`ReasonHint`), by `Tooltip`, by
+ * the list that a stack of avatars opens (`AvatarStack`), and by the "Copied"
+ * confirmation (`useCopyConfirmation`).
  *
  * The menu's size is only known once it is laid out, and a closed popover
  * isn't, so this shows the popover itself (usePopover's own later
@@ -34,8 +35,6 @@ interface MenuPlacementOptions {
   follow?: boolean;
   /** The side to open on when there is room on both. Defaults to `below`. */
   prefer?: MenuSide;
-  /** Cover the button, rather than run off the window, when there is room on neither side (see `menuPosition`). */
-  mayCoverAnchor?: boolean;
 }
 
 /**
@@ -51,7 +50,7 @@ export function useMenuPlacement(
   menuRef: RefObject<HTMLElement | null>,
   triggerRef: RefObject<HTMLElement | null>,
   align: MenuAlign,
-  { follow = false, prefer = 'below', mayCoverAnchor = false }: MenuPlacementOptions = {},
+  { follow = false, prefer = 'below' }: MenuPlacementOptions = {},
 ): () => boolean {
   // Where the button was when the menu was last placed.
   const placedByRef = useRef<DOMRect | null>(null);
@@ -76,7 +75,6 @@ export function useMenuPlacement(
         { width: window.innerWidth, height: window.innerHeight },
         align,
         prefer,
-        mayCoverAnchor,
       );
       menu.style.top = `${top}px`;
       menu.style.left = `${left}px`;
@@ -100,7 +98,7 @@ export function useMenuPlacement(
       window.removeEventListener('scroll', place, { capture: true });
       window.removeEventListener('resize', place);
     };
-  }, [open, menuRef, triggerRef, align, follow, prefer, mayCoverAnchor]);
+  }, [open, menuRef, triggerRef, align, follow, prefer]);
 
   return useCallback(() => {
     const from = placedByRef.current;

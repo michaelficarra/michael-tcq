@@ -3,9 +3,10 @@
  * their avatars for everyone, and for chairs and admins a "Manage" button
  * opening a dialog to add and remove chairs.
  *
- * The avatars carry each chair's name as alternative and hover text. The
- * dialog lists them in full, and is the only place chairs can be removed,
- * which keeps destructive controls out of the agenda itself.
+ * The avatars carry each chair's name as alternative and hover text, and
+ * pressing them lists every chair (see `AvatarStack`). The dialog is the only
+ * place chairs can be removed, which keeps destructive controls out of the
+ * agenda itself.
  */
 
 import { useState } from 'react';
@@ -31,7 +32,8 @@ import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox
 /** Why no more chairs can be added. */
 const CHAIRS_FULL_MESSAGE = `A meeting can have at most ${MAX_CHAIRS} chairs.`;
 
-export function ChairsSection() {
+/** `presenting`: whether the agenda is on the presentation stage, where there is nothing to act on. */
+export function ChairsSection({ presenting = false }: { presenting?: boolean }) {
   const { meeting } = useMeetingState();
   const { user, isAdmin } = useAuth();
   const isChair = useIsChair();
@@ -55,6 +57,7 @@ export function ChairsSection() {
         ariaLabel="Chairs"
         size={spacing(6)}
         maxVisible={8}
+        pressable={!presenting}
       />
       {canEditChairs && (
         <ActionButton

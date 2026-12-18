@@ -1,8 +1,9 @@
 /**
  * Drives a native `popover="auto"` element from React state — the dropdown-menu
  * counterpart to {@link useNativeDialog}. Used by every menu (through
- * `useMenuButton`), the home page's Create meeting popover, and the poll setup
- * form's emoji picker (`PollSetup`).
+ * `useMenuButton`), the home page's Create meeting popover, the poll setup
+ * form's emoji picker (`PollSetup`), and the list that a stack of avatars
+ * opens (`AvatarStack`).
  *
  * The Popover API gives us, for free, the three things these menus used to
  * hand-roll: top-layer stacking (so no `createPortal` to escape the navbar's

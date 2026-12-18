@@ -2,7 +2,8 @@
  * A scrolling region that shows a scrollbar for as long as it holds more
  * than fits, so that nobody takes what they can see for all there is. The
  * running poll's options scroll in one, and so does its question when it is
- * very long (see `PollReactions`).
+ * very long (see `PollReactions`), as does a long list of participants in a
+ * bubble (see `PeopleList`).
  *
  * Whether a native scrollbar does that is up to the platform. One that takes
  * up space beside the content always shows, and is left alone. One that
@@ -39,8 +40,37 @@ interface ScrollPaneProps {
   className?: string;
   /** Classes for the content that scrolls, such as its padding. */
   contentClassName?: string;
+  /**
+   * What it is drawn on: the page, by default, or the dark `bubble` of a
+   * tooltip, where the scrollbar and the focus ring need lighter colours.
+   */
+  surface?: 'page' | 'bubble';
+  /**
+   * Whether the keyboard can scroll it by taking the focus. By default, that is
+   * up to the browser, which leaves it to the controls inside, if there are
+   * any. `tab` puts it in the Tab order while it overflows, for one with
+   * nothing inside to focus, which some browsers wouldn't scroll otherwise.
+   * `never` keeps the focus out, for one in a tooltip, which shows only while
+   * the focus is on what the tooltip is about.
+   */
+  keyboard?: 'tab' | 'never';
   children: ReactNode;
 }
+
+/** The colours of the drawn scrollbar's track and thumb, and of the native scrollbar, on each surface. */
+const SURFACES = {
+  page: {
+    scroller: '',
+    track: 'bg-stone-200 dark:bg-stone-700 contrast-more:bg-stone-100 contrast-more:dark:bg-stone-800',
+    thumb: 'bg-stone-500 dark:bg-stone-400',
+  },
+  // A bubble is dark in both themes (see `bubble`).
+  bubble: {
+    scroller: 'scheme-dark [--tcq-focus-ring:var(--color-teal-300)]',
+    track: 'bg-stone-700 dark:bg-stone-600',
+    thumb: 'bg-stone-300',
+  },
+};
 
 /** Where the drawn thumb is, as percentages of the height of its track. */
 interface Thumb {
@@ -48,7 +78,13 @@ interface Thumb {
   height: number;
 }
 
-export function ScrollPane({ className = '', contentClassName, children }: ScrollPaneProps) {
+export function ScrollPane({
+  className = '',
+  contentClassName,
+  surface = 'page',
+  keyboard,
+  children,
+}: ScrollPaneProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [overflows, setOverflows] = useState(false);
@@ -111,7 +147,10 @@ export function ScrollPane({ className = '', contentClassName, children }: Scrol
       <div
         ref={scrollerRef}
         onScroll={measure}
-        className={`relative min-h-0 scroll-py-2 overflow-y-auto ${thumb ? 'scrollbar-hide' : ''}`}
+        tabIndex={keyboard === 'never' ? -1 : keyboard === 'tab' && overflows ? 0 : undefined}
+        className={`relative min-h-0 scroll-py-2 overflow-y-auto ${SURFACES[surface].scroller} ${
+          thumb ? 'scrollbar-hide' : ''
+        }`}
       >
         <div ref={contentRef} className={contentClassName}>
           {children}
@@ -119,23 +158,26 @@ export function ScrollPane({ className = '', contentClassName, children }: Scrol
       </div>
       {thumb && (
         // The attribute is for the end-to-end tests, as nothing else names it.
+        // Its clicks, such as the one at the end of a drag, are for scrolling
+        // alone, as a native scrollbar's are, which browsers don't send on to
+        // what holds it, such as a bubble that a click puts away.
         <div
           aria-hidden="true"
           data-drawn-scrollbar=""
-          className="absolute inset-y-2 right-1 w-1.5 rounded-full bg-stone-200 dark:bg-stone-700
-                     contrast-more:bg-stone-100 contrast-more:dark:bg-stone-800"
+          onClick={(e) => e.stopPropagation()}
+          className={`absolute inset-y-2 right-1 w-1.5 rounded-full ${SURFACES[surface].track}`}
         >
           {/* The `::before` widens the area to grab. The thumb is at least
-              3:1 against the page, and takes a system colour in forced-colours
-              mode, which would otherwise paint over its own. */}
+              3:1 against what it is drawn on, and takes a system colour in
+              forced-colours mode, which would otherwise paint over its own. */}
           <div
             onPointerDown={startDrag}
             onPointerMove={drag}
             onLostPointerCapture={() => {
               dragStart.current = null;
             }}
-            className="absolute inset-x-0 touch-none rounded-full bg-stone-500 before:absolute before:inset-y-0
-                       before:-inset-x-1 dark:bg-stone-400 forced-colors:bg-[CanvasText]"
+            className={`absolute inset-x-0 touch-none rounded-full before:absolute before:inset-y-0 before:-inset-x-1
+                        forced-colors:bg-[CanvasText] ${SURFACES[surface].thumb}`}
             style={{ top: `${thumb.top}%`, height: `${thumb.height}%` }}
           />
         </div>
