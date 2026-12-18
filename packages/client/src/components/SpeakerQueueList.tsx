@@ -54,6 +54,7 @@ import { useQueueMoveHold } from '../hooks/useAdvanceAction.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { menuButtonIn, useReturnFocus } from '../hooks/useReturnFocus.js';
+import { STEADY_MEASURING } from '../hooks/useSteadyDrag.js';
 import { DeleteQueueEntryDialog } from './DeleteQueueEntryDialog.js';
 import { DragHandle } from './DragHandle.js';
 import { CHIP_CLASSES, ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
@@ -413,6 +414,7 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
         // legal range computed at drag start.
         modifiers={[restrictToVerticalAxis, restrictToList, restrictDragBounds]}
         accessibility={{ announcements }}
+        measuring={STEADY_MEASURING}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         onDragCancel={noteRelease}

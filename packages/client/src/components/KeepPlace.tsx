@@ -12,11 +12,15 @@
  *
  * That would also close a menu that the viewer has open in such a row, and take
  * the keyboard focus from the row itself, so this puts both back.
+ *
+ * While a row is being dragged, it is that row that stays where it is, and the
+ * rows around it with it, whatever changes, even outside the list. Browsers may
+ * hold on to another row, or to none.
  */
 
 import { Component, type ReactNode, type RefObject } from 'react';
 import { useDndContext } from '@dnd-kit/core';
-import { useSteadyDrag } from '../hooks/useSteadyDrag.js';
+import { measureDraggedAgain, unscrolledTop, useSteadyDrag } from '../hooks/useSteadyDrag.js';
 import { focusOnce } from '../lib/focusOnce.js';
 import { isPartlyInView } from '../lib/isPartlyInView.js';
 import { refocusInPlace } from '../lib/refocusInPlace.js';
@@ -36,14 +40,23 @@ interface KeepPlaceProps {
 }
 
 /**
- * Wrap a list in this, within its `DndContext` if its rows can be dragged. Rows
- * being dragged are left alone, as the list then follows the pointer, and
- * dropping one changes nothing that the drag hadn't already shown.
+ * Wrap a list in this, within its `DndContext` if its rows can be dragged, which
+ * then measures with `STEADY_MEASURING`. Picking a row up changes nothing, and
+ * dropping it nothing that the drag hadn't already shown.
  */
 export function KeepPlace(props: KeepPlaceProps) {
-  const { active } = useDndContext();
+  const { active, activeNode, measureDroppableContainers } = useDndContext();
   useSteadyDrag();
-  return <PlaceKeeper {...props} dragging={active !== null} />;
+  return (
+    <PlaceKeeper {...props} held={active ? activeNode : null} measureRows={() => measureDroppableContainers([])} />
+  );
+}
+
+interface PlaceKeeperProps extends KeepPlaceProps {
+  /** The row being dragged, if one is. */
+  held: HTMLElement | null;
+  /** Has dnd-kit measure every row again, which tells it where the dragged row can go. */
+  measureRows: () => void;
 }
 
 /** Where each row was on the screen before an update, in pixels from the top, in the order they had. */
@@ -53,6 +66,20 @@ type Places = ReadonlyMap<Element, number>;
 interface View {
   top: number;
   bottom: number;
+}
+
+/** How things were before an update while a row was being dragged. */
+interface BeforeHeld {
+  held: HTMLElement;
+  /** Its `unscrolledTop`. */
+  unscrolled: number;
+  /** How far the scroller was scrolled. */
+  scrollTop: number;
+}
+
+/** Before the update that drops a row: the list it was dropped in. */
+interface BeforeDrop {
+  dropped: HTMLElement;
 }
 
 /** How things were before an update. */
@@ -88,18 +115,32 @@ function startOf(list: HTMLElement, scroller: HTMLElement): number {
 }
 
 /** A class, as hooks have no counterpart to `getSnapshotBeforeUpdate`, which runs just before the page changes. */
-class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
+class PlaceKeeper extends Component<PlaceKeeperProps> {
   private scroller(): HTMLElement | null {
     const { listRef, scrollerRef } = this.props;
     if (scrollerRef) return scrollerRef.current;
     return listRef.current?.closest<HTMLElement>('[data-tab-scroller]') ?? null;
   }
 
-  override getSnapshotBeforeUpdate(prev: KeepPlaceProps & { dragging: boolean }): Before | null {
-    if (prev.order.every((it, i) => Object.is(it, this.props.order[i]))) return null;
-    if (prev.dragging || this.props.dragging) return null;
-    const list = this.props.listRef.current;
+  override getSnapshotBeforeUpdate(prev: PlaceKeeperProps): Before | BeforeHeld | BeforeDrop | null {
+    const { held } = this.props;
     const scroller = this.scroller();
+    const list = this.props.listRef.current;
+    // While a row is held, after every update, and not only to the list, as
+    // whatever changed may have moved it.
+    if (held && held === prev.held) {
+      return scroller && { held, unscrolled: unscrolledTop(held), scrollTop: scroller.scrollTop };
+    }
+    if (held) return null;
+    // Dropping a row moves those between where it was and where it goes in the
+    // page, but not on the screen, as the drag had drawn them there already. So
+    // the browser mustn't follow one of them as it scrolls to keep its anchor in
+    // place, which would take the list with it.
+    if (prev.held) {
+      list?.style.setProperty('overflow-anchor', 'none');
+      return list && { dropped: list };
+    }
+    if (prev.order.every((it, i) => Object.is(it, this.props.order[i]))) return null;
     if (!list || !scroller) return null;
     const places = new Map(
       [...list.children]
@@ -122,10 +163,20 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
     };
   }
 
-  override componentDidUpdate(_props: unknown, _state: unknown, before: Before | null) {
+  override componentDidUpdate(_props: unknown, _state: unknown, before: Before | BeforeHeld | BeforeDrop | null) {
+    const scroller = this.scroller();
+    if (before && 'held' in before) {
+      if (scroller) keepHeld(before, scroller, this.props.measureRows);
+      return;
+    }
+    if (before && 'dropped' in before) {
+      // Once the page is laid out with the row where it was dropped.
+      void before.dropped.offsetTop;
+      before.dropped.style.removeProperty('overflow-anchor');
+      return;
+    }
     before?.refocused();
     const list = this.props.listRef.current;
-    const scroller = this.scroller();
     if (!before || !list || !scroller) return;
     const { focused, writingInView, places, view, main, top } = before;
     reopenPopovers(list);
@@ -167,6 +218,23 @@ class PlaceKeeper extends Component<KeepPlaceProps & { dragging: boolean }> {
   override render() {
     return this.props.children;
   }
+}
+
+/**
+ * Scroll the row being dragged back to where it was on the screen, if what is
+ * above it changed size. dnd-kit must then measure it again, as it must if the
+ * browser's scroll anchoring scrolled it back first: either way, the row moved
+ * other than by the reader's scrolling (see `STEADY_MEASURING`). It must measure
+ * the other rows again as well, as it moves them all with each scroll, and by
+ * itself measures them again only as one of them changes size, and not as
+ * something above the list does.
+ */
+function keepHeld({ held, unscrolled, scrollTop }: BeforeHeld, scroller: HTMLElement, measureRows: () => void) {
+  const moved = unscrolledTop(held) - unscrolled;
+  if (moved === 0) return;
+  measureDraggedAgain();
+  scroller.scrollTop = scrollTop + moved;
+  measureRows();
 }
 
 /**
