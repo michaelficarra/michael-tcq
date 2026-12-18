@@ -25,6 +25,7 @@ import {
   createStartedMeeting,
   pickUpByKeyboard,
   reasonField,
+  joinCrowd,
 } from './helpers.js';
 import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 import { installClipboardMock, getClipboard, stopClock } from './mocks.js';
@@ -827,34 +828,70 @@ test.describe('EOM Entries', () => {
     }
   });
 
-  test('hovering the +1s spreads the overlapping avatars apart', async ({ browser, page }) => {
+  test('pressing the +1s lists everyone who gave one, scrolling past about 8', async ({ page }) => {
     await addQueueEntry(page, 'New Topic', 'Support <EOM>');
-    const meetingId = meetingIdOf(page);
+    const crowd = await joinCrowd(page, meetingIdOf(page), [
+      'ljharb',
+      ...Array.from({ length: 11 }, (_, i) => `supporter${i + 1}`),
+    ]);
+    try {
+      const id = crowd.state.queue.orderedIds[0];
+      for (const socket of crowd.sockets) socket.emit('queue:support', { id, supported: true });
 
-    for (const asUser of ['bob', 'alice']) {
-      const other = await openSecondContext(browser, meetingId, { asUser });
-      try {
-        await goToQueueTab(other.page);
-        const plusOne = other.page.getByRole('button', { name: '+1 entry: Support' });
-        await plusOne.click();
-        await expect(plusOne).toHaveAttribute('aria-pressed', 'true');
-      } finally {
-        await other.context.close();
-      }
+      const stack = queueSection(page, 'Speaker queue').getByRole('group', { name: '+1s' });
+      // "and 8 more" is underlined while the faces are hovered too, as they
+      // are pressed with it, and always in the high contrast themes.
+      const more = stack.getByText('and 8 more');
+      await page.mouse.move(0, 0);
+      await expect(more).toHaveCSS('text-decoration-line', 'none');
+      await stack.getByRole('img').first().hover();
+      await expect(more).toHaveCSS('text-decoration-line', 'underline');
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => document.documentElement.classList.add('high-contrast'));
+      await expect(more).toHaveCSS('text-decoration-line', 'underline');
+      await page.evaluate(() => document.documentElement.classList.remove('high-contrast'));
+
+      await more.click();
+      const list = stack.getByRole('list', { name: '+1s' });
+      const lines = list.getByRole('listitem');
+      await expect(lines).toHaveCount(12);
+      // Each line has the participant's organisation too.
+      await expect(lines.filter({ hasText: 'Jordan Harband' })).toHaveText('Jordan Harband (@socketdev @tc39)');
+
+      // 8 lines show, and half of the next, which says that there are more.
+      await expect(lines.nth(7)).toBeInViewport({ ratio: 1 });
+      await expect(lines.nth(8)).toBeInViewport();
+      await expect(lines.nth(8)).not.toBeInViewport({ ratio: 1 });
+      await expect(lines.last()).not.toBeInViewport();
+      await list.hover();
+      await page.mouse.wheel(0, 500);
+      await expect(lines.last()).toBeInViewport({ ratio: 1 });
+
+      // It goes once the pointer has left both it and the faces, as a tooltip does.
+      const button = stack.getByRole('button');
+      await page.mouse.move(0, 0);
+      await expect(list).toBeHidden();
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+
+      // And on a click, as nothing in it can be pressed.
+      await button.click();
+      await list.click();
+      await expect(list).toBeHidden();
+
+      // Brought into the list from the keyboard, the focus keeps it, wherever
+      // the pointer goes, until Esc, which gives the focus back.
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Tab');
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(1000);
+      await expect(list).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(list).toBeHidden();
+      await expect(button).toBeFocused();
+    } finally {
+      crowd.close();
     }
-
-    const stack = queueSection(page, 'Speaker queue').getByRole('group', { name: '+1s' });
-    const avatars = stack.getByRole('img');
-    await expect(avatars).toHaveCount(2);
-    /** How far the second avatar starts past the end of the first; negative while they overlap. */
-    const gap = async () => {
-      const [first, second] = await Promise.all([avatars.nth(0).boundingBox(), avatars.nth(1).boundingBox()]);
-      return second!.x - (first!.x + first!.width);
-    };
-
-    expect(await gap()).toBeLessThan(0);
-    await stack.hover();
-    await expect.poll(gap).toBeGreaterThanOrEqual(0);
   });
 
   test('a called EOM entry is a message, not a speaker', async ({ browser, page }) => {

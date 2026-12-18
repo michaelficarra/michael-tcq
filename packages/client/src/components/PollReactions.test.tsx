@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { asUserKey, userKey, type ActivePoll, type MeetingState, type User, type PollOption } from '@tcq/shared';
 import { Countdown } from '../hooks/useCountdown.js';
 import { PollReactions } from './PollReactions.js';
+import { TOOLTIP_DELAY_MS } from './ui/Tooltip.js';
 import { POLL_JUST_OPENED } from '../lib/poll.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -195,22 +196,31 @@ describe('PollReactions', () => {
     expect(emit.mock.calls).toEqual([['poll:react', { optionId: 'opt-4', reacted: false }]]);
   });
 
-  it('names who chose each option in its tooltip, with the mark of those who are premium', () => {
+  it('lists who chose each option in its tooltip, 1 per line, with their organisations and premium marks', () => {
+    vi.useFakeTimers();
     const meeting = makeMeeting({
       users: { 'github:alice': { ...alice, isPremium: true }, 'github:bob': bob },
       poll: makePoll({
         reactions: [
-          { optionId: 'opt-1', userId: 'github:alice' },
           { optionId: 'opt-1', userId: 'github:bob' },
+          { optionId: 'opt-1', userId: 'github:alice' },
         ],
       }),
     });
     renderPoll(meeting);
+    const option = screen.getByLabelText(/strong positive: 2/i);
 
-    // The mark is a picture, whose text is "Premium".
-    expect(screen.getByLabelText(/strong positive: 2/i)).toHaveAccessibleDescription(/^Alice ?Premium, Bob$/);
+    // The viewer first, as in a stack of avatars. Screen readers hear the
+    // names as a sentence, which lines run together would not make.
+    expect(option).toHaveAccessibleDescription('Alice (ACME), Bob');
     // Nobody chose this one, so there is nothing to say.
     expect(screen.getByLabelText(/following: 0/i)).toHaveAccessibleDescription('');
+
+    fireEvent.pointerMove(option, { pointerType: 'mouse' });
+    act(() => vi.advanceTimersByTime(TOOLTIP_DELAY_MS));
+    const lines = within(screen.getByRole('tooltip')).getAllByRole('listitem');
+    expect(lines.map((line) => line.textContent)).toEqual(['Alice (ACME)', 'Bob']);
+    expect(within(lines[0]).getByRole('img', { name: 'Premium' })).toBeInTheDocument();
   });
 
   it('names someone whose account gives no name by their username, and says when a voter is unknown', () => {

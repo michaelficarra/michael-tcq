@@ -243,6 +243,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                           users={users}
                           viewerKey={viewerKey}
                           avatarSize={spacing(4.5)}
+                          pressable={!presenting}
                         />
                       )}
                     </div>
@@ -312,6 +313,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                     users={users}
                     viewerKey={viewerKey}
                     avatarSize={spacing(4.5)}
+                    pressable={!presenting}
                     className="shrink-0"
                   />
                 )}

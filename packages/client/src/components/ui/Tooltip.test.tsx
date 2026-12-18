@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { LEAVE_GRACE_MS } from '../../hooks/useLeaveGrace.js';
 import { Tooltip, TOOLTIP_DELAY_MS } from './Tooltip.js';
 
 /** A button about which there is more to say, beside another, with a part that has a `title` of its own. */
-function Harness({ content = 'Alice, Bob' }: { content?: string | null }) {
+function Harness({ content = 'Alice, Bob' }: { content?: ReactNode }) {
   return (
     <>
       <Tooltip content={content}>
@@ -49,7 +51,82 @@ describe('Tooltip', () => {
     wait(1);
     expect(tooltip()).toHaveTextContent('Alice, Bob');
 
+    // It waits a moment, for a pointer on its way to it.
     fireEvent.pointerLeave(button());
+    wait(LEAVE_GRACE_MS - 1);
+    expect(tooltip()).toBeInTheDocument();
+    wait(1);
+    expect(tooltip()).not.toBeInTheDocument();
+  });
+
+  it('stays while the pointer rests on it, and goes once the pointer has left it too', () => {
+    render(<Harness />);
+    rest(button());
+    fireEvent.pointerLeave(button());
+    fireEvent.pointerEnter(tooltip()!);
+    wait(LEAVE_GRACE_MS);
+    expect(tooltip()).toBeInTheDocument();
+
+    fireEvent.pointerLeave(tooltip()!);
+    wait(LEAVE_GRACE_MS);
+    expect(tooltip()).not.toBeInTheDocument();
+  });
+
+  it('stays as the pointer goes back from it to what it is about', () => {
+    render(<Harness />);
+    rest(button());
+    fireEvent.pointerLeave(button());
+    fireEvent.pointerEnter(tooltip()!);
+    fireEvent.pointerLeave(tooltip()!);
+    fireEvent.pointerMove(button(), { pointerType: 'mouse' });
+    wait(LEAVE_GRACE_MS);
+    expect(tooltip()).toBeInTheDocument();
+  });
+
+  it('stays on a press of its own, such as on its scrollbar, and goes on a click', () => {
+    render(<Harness />);
+    rest(button());
+    fireEvent.pointerLeave(button());
+    fireEvent.pointerEnter(tooltip()!);
+    fireEvent.pointerDown(tooltip()!, { pointerType: 'mouse' });
+    wait(LEAVE_GRACE_MS);
+    expect(tooltip()).toBeInTheDocument();
+
+    fireEvent.click(tooltip()!);
+    expect(tooltip()).not.toBeInTheDocument();
+    // It comes back as it always does.
+    rest(button());
+    expect(tooltip()).toBeInTheDocument();
+  });
+
+  it('leaves the focus where it is when pressed', () => {
+    render(<Harness />);
+    rest(button());
+    // `fireEvent` says whether the press may still do what it would by default.
+    expect(fireEvent.mouseDown(tooltip()!)).toBe(false);
+  });
+
+  it('stays while the focus is in it, as a press on its scrollbar puts it there, and then gives it back', () => {
+    render(<Harness content={<span tabIndex={-1}>Alice, Bob</span>} />);
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    act(() => button().focus());
+    wait(TOOLTIP_DELAY_MS);
+    const inside = screen.getByText('Alice, Bob');
+    act(() => inside.focus());
+    expect(tooltip()).toBeInTheDocument();
+
+    fireEvent.keyDown(inside, { key: 'Escape' });
+    expect(tooltip()).not.toBeInTheDocument();
+    expect(button()).toHaveFocus();
+  });
+
+  it('goes once the focus leaves it for anything else', () => {
+    render(<Harness content={<span tabIndex={-1}>Alice, Bob</span>} />);
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    act(() => button().focus());
+    wait(TOOLTIP_DELAY_MS);
+    act(() => screen.getByText('Alice, Bob').focus());
+    act(() => screen.getByRole('button', { name: 'No' }).focus());
     expect(tooltip()).not.toBeInTheDocument();
   });
 

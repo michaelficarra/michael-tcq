@@ -3104,7 +3104,7 @@ describe('QueuePanel +1s on EOM entries', () => {
     expect(emit).toHaveBeenCalledWith('queue:support', { id: 'q1', supported: false });
   });
 
-  it('shows at most 4 avatars, then how many more, naming them on hover', () => {
+  it('shows at most 4 avatars, then how many more, listing everyone when pressed', () => {
     renderQueue(meetingWith([eomEntry('q1', ['carol', 'dave', 'erin', 'frank', 'grace', 'alice'])]), chairUser);
 
     expect(stackTitles(document.body)).toEqual([
@@ -3113,8 +3113,9 @@ describe('QueuePanel +1s on EOM entries', () => {
       'Dave (@dave · github)',
       'Erin (@erin · github)',
     ]);
-    const more = screen.getByTitle('Frank (@frank · github), Grace (@grace · github)');
-    expect(more).toHaveTextContent(/^and 2 more: Frank, Grace$/);
+    fireEvent.click(screen.getByText('and 2 more'));
+    const listed = within(screen.getByRole('list', { name: '+1s' })).getAllByRole('listitem');
+    expect(listed.map((line) => line.textContent)).toEqual(['Alice (ACME)', 'Carol', 'Dave', 'Erin', 'Frank', 'Grace']);
   });
 
   it('draws a supporter the meeting has no record of as unknown', () => {
