@@ -26,6 +26,7 @@ import {
   pickUpByKeyboard,
   reasonField,
 } from './helpers.js';
+import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 import { installClipboardMock, getClipboard, stopClock } from './mocks.js';
 
 // ---------------------------------------------------------------------------
@@ -1595,6 +1596,54 @@ test.describe('Queue Reordering', () => {
     await expect(announcement).toHaveText('Entry moved to position 2, now a New Topic.');
 
     await expect(list.locator('[data-queue-group]')).toHaveText(['New Topics · 2']);
+    await expect(list.getByRole('listitem').nth(1)).toContainText('New Topic: Q1');
+  });
+
+  test('a keyboard drag stops on both sides of a group header, even for an entry that is taller beyond it', async ({
+    page,
+  }) => {
+    await createStartedMeeting(page);
+    // Beside the type that it would take, a topic this long wraps onto more lines.
+    const topic = 'Q1 is as long as a topic may be. '.repeat(50).slice(0, MAX_QUEUE_TOPIC_LENGTH).trim();
+    await addQueueEntry(page, 'Clarifying Question', topic);
+    await addQueueEntry(page, 'New Topic', 'T1');
+
+    const list = page.getByRole('list', { name: 'Queued speakers' });
+    const row = list.getByRole('listitem').filter({ hasText: 'Q1 is as long' });
+    const announcement = page.locator('[id^="DndLiveRegion"]');
+    // Everything announced, in order, which shows whether the entry goes back
+    // and forth between slots.
+    await announcement.evaluate((region) => {
+      const said: string[] = [];
+      (window as unknown as { said: string[] }).said = said;
+      new MutationObserver(() => said.push(region.textContent ?? '')).observe(region, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+
+    await list.getByLabel(/Drag to reorder: Q1/).focus();
+    await pickUpByKeyboard(page);
+    const height = (await row.boundingBox())!.height;
+    const steps = [
+      'Entry would stay at position 1, becoming a New Topic.',
+      'Entry would move to position 2, becoming a New Topic.',
+    ];
+    for (const step of steps) {
+      await page.keyboard.press('ArrowDown');
+      await expect(announcement).toHaveText(step);
+      // A moment for it to go elsewhere, as it shouldn't.
+      await page.waitForTimeout(250);
+    }
+    expect((await row.boundingBox())!.height).toBeGreaterThan(height);
+    await page.keyboard.press('Space');
+    await expect(announcement).toHaveText('Entry moved to position 2, now a New Topic.');
+    expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([
+      expect.stringMatching(/^Picked up entry 1 of 2, Clarifying Question: Q1 is as long/),
+      ...steps,
+      'Entry moved to position 2, now a New Topic.',
+    ]);
     await expect(list.getByRole('listitem').nth(1)).toContainText('New Topic: Q1');
   });
 

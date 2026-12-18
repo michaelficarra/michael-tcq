@@ -43,6 +43,32 @@ function build(types: QueueEntryType[], heights: number[] = types.map(() => 40),
   return { ids, items, rects, rectOf: (id: string) => rects.get(id) };
 }
 
+/**
+ * `rects` as dnd-kit measures them once the item `id` has grown by `by`, which
+ * moves the items below it down.
+ */
+function grown(rects: ReadonlyMap<string, ClientRect>, items: readonly QueueItem[], id: string, by: number) {
+  const at = items.findIndex((item) => item.id === id);
+  return new Map(
+    items.map((item, i): [string, ClientRect] => {
+      const rect = rects.get(item.id)!;
+      const top = i > at ? rect.top + by : rect.top;
+      const height = i === at ? rect.height + by : rect.height;
+      return [item.id, { ...rect, top, height, bottom: top + height }];
+    }),
+  );
+}
+
+/** A rect of the queue's width. */
+const rectAt = (top: number, height: number): ClientRect => ({
+  top,
+  height,
+  bottom: top + height,
+  left: 0,
+  right: 400,
+  width: 400,
+});
+
 const centre = (rect: ClientRect | undefined) => rect!.top + rect!.height / 2;
 const slot = (afterId: string, index: number, type: QueueEntryType): DropSlot => ({ afterId, index, type });
 
@@ -282,14 +308,34 @@ describe('queueSlotCollision', () => {
     const { items, rects } = build([R, T, T]);
     const slots = dropSlots(items, [R, T, T], 2);
     const y = centre(rects.get(items[2].id)) - 1;
-    const collisions = queueSlotCollision({
+    const collisions = queueSlotCollision(() => 40)({
       active: { id: 'e2', data: { current: queueDragData(() => ({ items, activeIndex: 2, slots }), 2) } } as never,
-      collisionRect: { top: y - 20, height: 40, bottom: y + 20, left: 0, right: 400, width: 400 },
+      collisionRect: rectAt(y - 20, 40),
       droppableRects: rects,
       droppableContainers: [] as DroppableContainer[],
       pointerCoordinates: null,
     });
     expect(collisions).toEqual<Collision[]>([{ id: 'e0' }]);
+  });
+
+  it('goes by the dragged row as tall as it was when picked up, however tall it has grown since', () => {
+    // [Q1 | R1], dragging a long Q1, which is 120 px taller beside the type it
+    // would take, to the start of the Replies.
+    const { items, rects } = build([Q, R], [400, 40]);
+    const slots = dropSlots(items, [Q, R], 0);
+    const y = slotTargetY(items, 0, slots[1], (id) => rects.get(id), 400)!;
+    const active = { id: 'e0', data: { current: queueDragData(() => ({ items, activeIndex: 0, slots }), 0) } };
+    // Before dnd-kit measures the items below it again, and after.
+    for (const droppableRects of [rects, grown(rects, items, 'e0', 120)]) {
+      const collisions = queueSlotCollision(() => 400)({
+        active: active as never,
+        collisionRect: rectAt(y - 200, 520),
+        droppableRects,
+        droppableContainers: [] as DroppableContainer[],
+        pointerCoordinates: null,
+      });
+      expect(collisions).toEqual<Collision[]>([{ id: items[2].id }]);
+    }
   });
 });
 
@@ -301,7 +347,7 @@ describe('queueSlotKeyboardCoordinates', () => {
   const t2 = rects.get('e2')!;
   const keyDown = (code: string) => ({ code, preventDefault() {} }) as KeyboardEvent;
   const step = (code: string, overId: string) =>
-    queueSlotKeyboardCoordinates(keyDown(code), {
+    queueSlotKeyboardCoordinates(() => t2.height)(keyDown(code), {
       active: 'e2',
       currentCoordinates: { x: t2.left, y: t2.top },
       context: { active, collisionRect: t2, droppableRects: rects, over: { id: overId } } as never,
@@ -322,5 +368,38 @@ describe('queueSlotKeyboardCoordinates', () => {
     expect(step('ArrowDown', 'e1')).toBeUndefined();
     expect(step('ArrowUp', items[0].id)).toBeUndefined();
     expect(step('ArrowLeft', 'e1')).toBeUndefined();
+  });
+
+  it('steps a slot at a time past a header, beyond which the row is taller', () => {
+    // [Q1 | R1], with a long Q1, which is 120 px taller beside the type it
+    // would take in the Replies' slots.
+    const long = build([Q, R], [400, 40]);
+    const longSlots = dropSlots(long.items, [Q, R], 0);
+    const longActive = {
+      id: 'e0',
+      data: { current: queueDragData(() => ({ items: long.items, activeIndex: 0, slots: longSlots }), 0) },
+    };
+    const grownRects = grown(long.rects, long.items, 'e0', 120);
+    let collisionRect = long.rects.get('e0')!;
+    let droppableRects = long.rects;
+    let over = long.items[0].id;
+    for (const expected of [long.items[2].id, 'e1']) {
+      const coordinates = queueSlotKeyboardCoordinates(() => 400)(keyDown('ArrowDown'), {
+        active: 'e0',
+        currentCoordinates: { x: 0, y: collisionRect.top },
+        context: { active: longActive, collisionRect, droppableRects, over: { id: over } } as never,
+      })!;
+      // It grows there, and dnd-kit measures it, and the items below it, again.
+      collisionRect = rectAt(coordinates.y, 520);
+      droppableRects = grownRects;
+      [{ id: over }] = queueSlotCollision(() => 400)({
+        active: longActive as never,
+        collisionRect,
+        droppableRects,
+        droppableContainers: [] as DroppableContainer[],
+        pointerCoordinates: null,
+      }) as [{ id: string }];
+      expect(over).toBe(expected);
+    }
   });
 });
