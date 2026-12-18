@@ -21,11 +21,20 @@ import { subheading } from './ui/headingStyles.js';
 
 /**
  * Matches windows with room for a contents list beside the minutes or the
- * agenda: 1024px at the default text size. The Help tab's guide is narrower,
- * so it has room sooner. It is the same width as Tailwind's `lg`, by which the
- * caller's grid makes the list's column.
+ * agenda: 1024px at the default text size. It is the same width as Tailwind's
+ * `lg`, by which the caller's grid makes the list's column. From `md` to `lg`,
+ * the Help tab's guide has a narrower list beside it, and is narrower itself.
  */
 export const CONTENTS_MEDIA_QUERY = '(width >= 64rem)';
+
+/**
+ * The columns of a grid with a contents list beside a document, from `lg`: the
+ * list, and the document as wide as a `column` page's. The Log and the Help
+ * tab share them, so that switching between the 2 moves neither the list nor
+ * the text. Their page is a `document` one (see `PageContent`), which widens to
+ * fit both, the gap, and its padding, once the grid has `data-has-contents`.
+ */
+export const BESIDE_CONTENTS = 'lg:grid-cols-[clamp(16rem,24vw,18rem)_minmax(0,45rem)] lg:justify-center lg:gap-x-10';
 
 /** How close to either end of the list, in pixels, the marked link may come before the list scrolls. */
 const MARKED_LINK_MARGIN_PX = 24;

@@ -82,7 +82,14 @@ import { formatDateRange, formatDuration, formatLongDate, isSameDay, timeZoneNam
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ui/ActionButton.js';
 import { ClockTime } from './ClockTime.js';
-import { CONTENTS_MEDIA_QUERY, ContentsGroup, ContentsLink, ContentsList, ContentsNow } from './ContentsList.js';
+import {
+  BESIDE_CONTENTS,
+  CONTENTS_MEDIA_QUERY,
+  ContentsGroup,
+  ContentsLink,
+  ContentsList,
+  ContentsNow,
+} from './ContentsList.js';
 import { ContentsSheet } from './ContentsSheet.js';
 import { CopyButton } from './ui/CopyButton.js';
 import { emptyText } from './ui/textStyles.js';
@@ -832,11 +839,9 @@ function Minutes({
     // does the `display` of this element change, as some browsers then no longer
     // keep the reader's place in it as the meeting moves on.
     <div
-      // For MeetingBody, which makes the tab wide enough for both.
+      // For the tab's `document` layout, which widens to hold both.
       data-has-contents={contents ? '' : undefined}
-      className={`grid grid-cols-1 print:block ${
-        contents ? 'lg:grid-cols-[clamp(16rem,24vw,18rem)_minmax(0,45rem)] lg:justify-center lg:gap-x-10' : ''
-      }`}
+      className={`grid grid-cols-1 print:block ${contents ? BESIDE_CONTENTS : ''}`}
     >
       {roomForContents && contents}
 

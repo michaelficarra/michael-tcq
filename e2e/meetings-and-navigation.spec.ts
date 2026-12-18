@@ -368,22 +368,33 @@ test.describe('Navigation', () => {
     await expectTabUnderlined(tabs, 'Help');
   });
 
-  test('an empty Log and the Help panel occupy the same centred column', async ({ page }) => {
-    await createMeeting(page);
+  test("the guide and its contents are where the Log's minutes and theirs are", async ({ page }) => {
+    // The Log has a section, and with it a contents list, once the meeting starts.
+    await createStartedMeeting(page);
 
-    // The default viewport is wider than either panel's maximum width, so a
-    // panel pinned to the left edge rather than centred would sit at a
-    // different x, and switching tabs would shift the content sideways. The
-    // log is empty, as once it has items it is wider, to fit its contents
-    // list beside them.
-    await goToLogTab(page);
-    const logBox = (await page.getByRole('tabpanel', { name: 'Log' }).boundingBox())!;
-    await goToHelpTab(page);
-    const helpBox = (await page.getByRole('tabpanel', { name: 'Help' }).boundingBox())!;
+    /** Where the contents list and `section` are across the window, on the tab named `tab`. */
+    const across = async (tab: string, section: string | RegExp) => {
+      const panel = page.getByRole('tabpanel', { name: tab });
+      const place = async (locator: Locator) => {
+        const { x, width } = (await locator.boundingBox())!;
+        return { x, width };
+      };
+      return {
+        contents: await place(panel.getByRole('navigation', { name: 'Contents' })),
+        section: await place(panel.getByRole('region', { name: section })),
+      };
+    };
 
-    expect(logBox.x).toBeGreaterThan(0);
-    expect(helpBox.x).toBeCloseTo(logBox.x, 0);
-    expect(helpBox.width).toBeCloseTo(logBox.width, 0);
+    // The narrowest window with room for both lists beside, and one wider than
+    // either tab, in which a tab pinned to the left edge rather than centred
+    // would shift the content sideways as the reader switches.
+    for (const width of [1024, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await goToLogTab(page);
+      const log = await across('Log', /Item 1/);
+      await goToHelpTab(page);
+      expect(await across('Help', '1.1 How a meeting runs')).toEqual(log);
+    }
   });
 
   test('a tab opens at its top, wherever the last one was scrolled to', async ({ page }) => {
