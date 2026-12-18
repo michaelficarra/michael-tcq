@@ -73,6 +73,21 @@ test.describe('Agenda tab', () => {
       await expect(dialog.getByRole('button', { name: 'Remove chair removeme' })).toHaveCount(0);
       await expect(page.getByRole('group', { name: 'Chairs' }).getByRole('img')).toHaveCount(1);
     });
+
+    test('a double press on a chair’s ✕ leaves its question to answer', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addChair(page, 'removeme');
+
+      const dialog = await openManageChairs(page);
+      // The second press lands on whatever took the ✕'s place.
+      await dialog.getByRole('button', { name: 'Remove chair removeme' }).dblclick();
+      await expect(dialog.getByText(/^Remove .+ as a chair\?$/)).toBeVisible();
+
+      // Only a chair has a ✕ to come back to.
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog.getByRole('button', { name: 'Remove chair removeme' })).toBeVisible();
+    });
   });
 
   test.describe('Agenda Management (Chair Only)', () => {

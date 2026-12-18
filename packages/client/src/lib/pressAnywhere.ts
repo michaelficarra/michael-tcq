@@ -1,9 +1,12 @@
 import type { MouseEvent } from 'react';
 
 /**
- * The click handler of a line or bar that does what its first button does, or
- * its first link if it has no button, wherever it is clicked. Links and other
- * buttons in it keep their own clicks.
+ * The click handler of a line or bar that does what 1 of its controls does,
+ * wherever it is clicked: the one marked `data-press-anywhere`, or else its
+ * first button, or its first link if it has no button. A line with more than 1
+ * button marks the one it stands for, as their order follows where the button
+ * that goes ahead belongs (see "Choosing a button" in docs/DESIGN.md). Links
+ * and other buttons in it keep their own clicks.
  *
  * It is for a line with tooltips in it, such as people's names, which a
  * pseudo-element stretched over the line from the button or link would cover.
@@ -17,5 +20,7 @@ import type { MouseEvent } from 'react';
 export function pressAnywhere(e: MouseEvent<HTMLElement>) {
   if ((e.target as Element).closest('a, button')) return;
   const line = e.currentTarget;
-  (line.querySelector('button') ?? line.querySelector('a'))?.click();
+  const control =
+    line.querySelector<HTMLElement>('[data-press-anywhere]') ?? line.querySelector('button') ?? line.querySelector('a');
+  control?.click();
 }

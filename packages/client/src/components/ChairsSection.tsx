@@ -128,17 +128,21 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                   <span className="flex-1 text-label">
                     Remove <bdi>{nameIn(meeting.users, chairId)}</bdi> as a chair?
                   </span>
+                  <ActionButton look="text" onClick={() => setConfirming(null)}>
+                    Cancel
+                  </ActionButton>
                   <ActionButton
                     // Takes the focus from the ✕ that it replaces.
                     autoFocus
-                    onClick={() => remove(chair)}
+                    onClick={(e) => {
+                      // It takes the ✕'s place too, so the second press of a
+                      // double press on the ✕ would land on it without asking.
+                      if (e.detail <= 1) remove(chair);
+                    }}
                     unavailable={disconnected}
                     look="danger"
                   >
                     Remove
-                  </ActionButton>
-                  <ActionButton look="text" onClick={() => setConfirming(null)}>
-                    Cancel
                   </ActionButton>
                 </>
               ) : (
