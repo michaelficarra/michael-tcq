@@ -688,7 +688,7 @@ test.describe('Printing the Log', () => {
     const controls = [
       page.getByRole('navigation', { name: 'Main navigation' }),
       page.getByRole('navigation', { name: 'Contents' }),
-      page.getByRole('group', { name: 'Queue entry types' }),
+      page.getByRole('region', { name: 'Queue entry types' }),
       logPanel(page).getByRole('button', { name: 'Export' }),
       logPanel(page).getByRole('button', { name: 'Edit conclusion' }).first(),
     ];

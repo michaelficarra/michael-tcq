@@ -13,7 +13,7 @@
 //   1. the current agenda item and its bar (the “Agenda item” region),
 //   2. the speaker, with the topic they are replying to (“Speaking”),
 //   3. who is up next (“Up next”), and
-//   4. the entry buttons (the “Queue entry types” group).
+//   4. the entry buttons (the “Queue entry types” region).
 //
 // Keep that list in HelpPanel.tsx in step with these badges. The badges are
 // placed from where those parts are drawn, so they follow the layout when
@@ -89,7 +89,7 @@ try {
       await page.goto(`${clientUrl}/`);
       await switchUser('domenic');
       await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
-      const buttons = page.getByRole('group', { name: 'Queue entry types' });
+      const buttons = page.getByRole('region', { name: 'Queue entry types' });
       await buttons.waitFor();
       const card = page.locator('[data-now-card]');
       await card.getByRole('region', { name: 'Up next' }).getByText('Alexey Shvaika').waitFor();

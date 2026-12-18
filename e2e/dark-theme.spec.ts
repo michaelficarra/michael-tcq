@@ -100,7 +100,7 @@ test('draws every field as a well, darker than what it is in', async ({ page }) 
 test('draws the buttons in both of the bars at the bottom flat', async ({ page }) => {
   await createStartedMeeting(page);
   await goToQueueTab(page);
-  const types = page.getByRole('group', { name: 'Queue entry types' });
+  const types = page.getByRole('region', { name: 'Queue entry types' });
   const bar = await fill(types);
   for (const button of [
     types.getByRole('button', { name: 'New Topic', exact: true }),

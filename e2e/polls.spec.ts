@@ -592,7 +592,7 @@ test.describe('Carrying on while a poll is open', () => {
     try {
       await goToQueueTab(bob);
       await bob
-        .getByRole('group', { name: 'Queue entry types' })
+        .getByRole('region', { name: 'Queue entry types' })
         .getByRole('button', { name: 'New Topic', exact: true })
         .click();
       await expect(editor(bob)).toBeFocused();
@@ -766,7 +766,7 @@ test.describe('Hiding the poll', () => {
 
     await expect(pollBar(page)).toContainText(/\d+:\d\d · 1 voted/);
     const bar = (await pollBar(page).boundingBox())!;
-    const entryButtons = (await page.getByRole('group', { name: 'Queue entry types' }).boundingBox())!;
+    const entryButtons = (await page.getByRole('region', { name: 'Queue entry types' }).boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(entryButtons.y);
     await barVote(page).click();
     await expect(poll).toBeVisible();
@@ -933,7 +933,7 @@ test.describe('Polls on phones', () => {
     await expect(pollBar(page)).toContainText(/\d+:\d\d · 0 voted/);
     // Stacked at the foot of the page: the bar, the entry buttons, then the
     // chair dock.
-    const entries = page.getByRole('group', { name: 'Queue entry types' });
+    const entries = page.getByRole('region', { name: 'Queue entry types' });
     await expectStacked(pollBar(page), entries);
     await expectStacked(entries, chairDock(page));
 
@@ -949,7 +949,7 @@ test.describe('Polls on phones', () => {
     await expect(poll).not.toBeVisible();
 
     await goToAgendaTab(page);
-    await expectStacked(pollBar(page), page.getByRole('group', { name: 'Queue entry types' }));
+    await expectStacked(pollBar(page), page.getByRole('region', { name: 'Queue entry types' }));
     await pollBar(page).getByRole('button', { name: 'Vote' }).click();
     await expect(poll).toBeVisible();
     await expect(page).toHaveURL(/#agenda$/);

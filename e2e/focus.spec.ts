@@ -30,7 +30,7 @@ import {
   switchUser,
 } from './helpers.js';
 
-const entryButtons = (page: Page) => page.getByRole('group', { name: 'Queue entry types' });
+const entryButtons = (page: Page) => page.getByRole('region', { name: 'Queue entry types' });
 const queued = (page: Page) => page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
 
 test.describe('When somebody else takes away the control that has the focus', () => {

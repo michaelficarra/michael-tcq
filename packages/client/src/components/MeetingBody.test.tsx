@@ -135,7 +135,7 @@ function scene(
 
 /** The tab on show: role queries leave out the hidden ones. */
 const openTab = () => screen.getByRole('tabpanel');
-const entryButtons = () => screen.getByRole('group', { name: 'Queue entry types' });
+const entryButtons = () => screen.getByRole('region', { name: 'Queue entry types' });
 const chairDock = () => screen.getByRole('region', { name: 'Chair controls' });
 const follows = (earlier: Element, later: Element) =>
   Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -160,7 +160,7 @@ describe('MeetingBody footer', () => {
 
   it.each(TABS)('leaves the entry buttons and the chair dock out of presentation mode on the %s tab', (tab) => {
     render(scene(makeMeeting(), { tab, presenting: true }));
-    expect(screen.queryByRole('group', { name: 'Queue entry types' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Queue entry types' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Chair controls' })).not.toBeInTheDocument();
   });
 

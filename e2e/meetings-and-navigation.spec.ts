@@ -26,6 +26,8 @@ import {
   createStartedMeeting,
   queueSection,
   chairDock,
+  startDefaultPoll,
+  activePoll,
 } from './helpers.js';
 
 test.describe('Creating a Meeting', () => {
@@ -313,7 +315,37 @@ test.describe('Meeting Flow', () => {
   });
 });
 
+/**
+ * What can be pressed or typed in, but is outside every landmark, by name. A
+ * screen reader can jump from landmark to landmark, so it can't jump to these.
+ */
+function outsideLandmarks(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const landmarks = [
+      'header, nav, main, aside, footer, dialog',
+      'section[aria-label], section[aria-labelledby], form[aria-label], form[aria-labelledby]',
+      '[role=banner], [role=navigation], [role=main], [role=complementary], [role=contentinfo], [role=search]',
+      '[role=region][aria-label], [role=region][aria-labelledby]',
+    ].join(', ');
+    return [...document.querySelectorAll('button, a[href], input, textarea, select')]
+      .filter((control) => control.checkVisibility() && !control.closest(landmarks))
+      .map((control) => control.getAttribute('aria-label') ?? control.textContent!.trim());
+  });
+}
+
 test.describe('Navigation', () => {
+  test('everything that can be pressed is in a region that screen readers can jump to, the bars below the tabs included', async ({
+    page,
+  }) => {
+    await createStartedMeeting(page);
+    await startDefaultPoll(page);
+    await activePoll(page).getByRole('button', { name: 'Hide' }).click();
+    for (const name of ['Poll', 'Queue entry types', 'Chair controls']) {
+      await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
+    }
+    expect(await outsideLandmarks(page)).toEqual([]);
+  });
+
   test('meeting page has four tabs: Agenda, Queue, Log, Help', async ({ page }) => {
     await createMeeting(page);
 

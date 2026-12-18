@@ -221,9 +221,11 @@ export function SpeakerControls({
   const noticeLayout: NoticeLayout = { compact, mayWrap: compact || mayWrap };
 
   return (
-    <div
+    // A named section, which makes it a landmark, as the poll's bar and the
+    // chair dock beside it in the footer are, so that screen readers can jump
+    // to it from wherever they are on the page.
+    <section
       className={`${BAR_CLASSES} ${compact ? 'px-3' : 'px-6'}`}
-      role="group"
       aria-label="Queue entry types"
       data-focus-home=""
     >
@@ -278,7 +280,7 @@ export function SpeakerControls({
           keyHint={!isShort('key-hints')}
         />
       </div>
-    </div>
+    </section>
   );
 }
 

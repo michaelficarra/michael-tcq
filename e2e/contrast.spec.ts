@@ -200,7 +200,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await expectVisible(entry.locator(OWN_EDGE), 'left edge');
 
       // Each button's shortcut key is drawn inside it.
-      const types = page.getByRole('group', { name: 'Queue entry types' });
+      const types = page.getByRole('region', { name: 'Queue entry types' });
       for (const button of [
         chairDock(page).getByRole('button', { name: /^Next speaker/ }),
         types.getByRole('button', { name: 'New Topic', exact: true }),

@@ -57,7 +57,7 @@ function renderControls(meeting: MeetingState, onAddEntry = vi.fn(), onSavedTopi
 
 /** Expect the row to hold nothing but a line reading `notice`, and Point of Order, which works. Returns the line. */
 function expectOnlyPointOfOrder(notice: string): HTMLElement {
-  const group = screen.getByRole('group', { name: 'Queue entry types' });
+  const group = screen.getByRole('region', { name: 'Queue entry types' });
   const line = group.querySelector('p')!;
   // The whole line, as one notice ends with another.
   expect(line.textContent?.replace(/\s+/g, ' ')).toBe(notice);
@@ -217,7 +217,7 @@ describe('SpeakerControls', () => {
 
   it('orders the buttons by how often they are used, with Point of Order last', () => {
     renderControls(makeMeeting());
-    const group = screen.getByRole('group', { name: 'Queue entry types' });
+    const group = screen.getByRole('region', { name: 'Queue entry types' });
     expect(
       within(group)
         .getAllByRole('button')
@@ -244,9 +244,9 @@ describe('SpeakerControls', () => {
     expect(onAddEntry).toHaveBeenCalledWith('topic');
   });
 
-  it('has an accessible group label', () => {
+  it('is a region of the page, which screen readers can jump to by its name', () => {
     renderControls(makeMeeting());
-    expect(screen.getByRole('group', { name: 'Queue entry types' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Queue entry types' })).toBeInTheDocument();
   });
 
   it('says the queue is closed to a non-chair in place of every button but Point of Order', () => {
@@ -341,7 +341,7 @@ describe('SpeakerControls — key hints', () => {
     localStorage.setItem('tcq-keyboard-shortcuts-enabled', 'false');
     renderControls(makeMeeting());
     expect(screen.getByRole('button', { name: 'New Topic' })).not.toHaveAttribute('aria-keyshortcuts');
-    expect(screen.getByRole('group', { name: 'Queue entry types' }).querySelector('kbd')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Queue entry types' }).querySelector('kbd')).toBeNull();
   });
 });
 
@@ -573,7 +573,7 @@ describe('SpeakerControls — shortened to fit', () => {
   function rowAfter(steps: number, meeting = makeMeeting()) {
     fit.steps = steps;
     const { unmount } = renderControls(meeting);
-    const group = screen.getByRole('group', { name: 'Queue entry types' });
+    const group = screen.getByRole('region', { name: 'Queue entry types' });
     const shown = within(group)
       .getAllByRole('button')
       .map((button) => {
@@ -677,7 +677,7 @@ describe('SpeakerControls — compact', () => {
 
   it('keeps the group, its buttons’ names, and their order', () => {
     renderCompact(makeMeeting());
-    const group = screen.getByRole('group', { name: 'Queue entry types' });
+    const group = screen.getByRole('region', { name: 'Queue entry types' });
     expect(
       within(group)
         .getAllByRole('button')
@@ -720,7 +720,7 @@ describe('SpeakerControls — compact', () => {
 
   it('shows no key hints, though the keys still work', () => {
     renderCompact(makeMeeting());
-    const group = screen.getByRole('group', { name: 'Queue entry types' });
+    const group = screen.getByRole('region', { name: 'Queue entry types' });
     expect(group.querySelector('kbd')).toBeNull();
     expect(screen.getByRole('button', { name: 'New Topic' })).toHaveAttribute('aria-keyshortcuts', 'n');
   });

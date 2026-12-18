@@ -228,7 +228,7 @@ test.describe('Keyboard Shortcuts', () => {
     await createStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'A topic');
 
-    const controls = page.getByRole('group', { name: 'Queue entry types' });
+    const controls = page.getByRole('region', { name: 'Queue entry types' });
     const keys = { 'New Topic': 'N', Reply: 'R', 'Clarifying Question': 'C', 'Point of Order': 'P' };
     for (const [name, key] of Object.entries(keys)) {
       const button = controls.getByRole('button', { name, exact: true });
@@ -438,7 +438,7 @@ test.describe('Focus indicators', () => {
 
     // New Topic opens the entry's editor with its topic field focused.
     await page
-      .getByRole('group', { name: 'Queue entry types' })
+      .getByRole('region', { name: 'Queue entry types' })
       .getByRole('button', { name: 'New Topic', exact: true })
       .click();
     await expect(page.getByLabel('Topic description')).toBeFocused();

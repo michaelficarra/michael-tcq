@@ -35,7 +35,7 @@ import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared
 /** The button that raises one, along the bottom of every tab. */
 function raiseButton(page: Page): Locator {
   return page
-    .getByRole('group', { name: 'Queue entry types' })
+    .getByRole('region', { name: 'Queue entry types' })
     .getByRole('button', { name: 'Point of Order', exact: true });
 }
 
