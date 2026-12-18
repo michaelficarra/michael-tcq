@@ -111,7 +111,7 @@ Logging in, logging out, or switching mock users in a browser tab is reflected i
 
 The home page is organised into tabs: **Home**, an admin-only **Admin** tab (between **Home** and **Help**; see **Admin Tools**), and **Help**. The active tab is reflected in the URL fragment, which can also name a section of the Help tab's guide, as on the meeting page (see **Navigation**).
 
-The top bar holds the TCQ logo, the tabs, and the user menu. In a window too narrow for all of it, such as a phone's, it shortens only as far as it must for its contents to fit: first the user badge shows only the avatar, as on the meeting page (see **Navigation**); then the logo loses the word "TCQ" beside its icon. Both are still there for screen readers.
+The top bar holds the TCQ logo, the tabs, and the user menu. In a window too narrow for all of it, such as a phone's, it shortens only as far as it must for its contents to fit: first the user badge shows only the avatar, as on the meeting page (see **Navigation**); then the logo loses the word "TCQ" beside its icon. Both are still there for screen readers. The logo is the page's main heading.
 
 The **Home** tab leads with a single row for joining or starting a meeting:
 
@@ -139,7 +139,7 @@ An authenticated user clicks "Create meeting" on the home page, optionally gives
 
 ### Meeting Title
 
-Every meeting has a plain-text title that names it for everyone in it. A meeting created without a title is titled with its ID until a chair renames it, for example to "TC39 112th plenary". The title is shown in the navigation bar beside the logo, and shortened when the bar runs short of room (the full title appears on hover). Leading and trailing whitespace is trimmed.
+Every meeting has a plain-text title that names it for everyone in it. A meeting created without a title is titled with its ID until a chair renames it, for example to "TC39 112th plenary". The title is shown in the navigation bar beside the logo, and shortened when the bar runs short of room (the full title appears on hover). It is the meeting page's main heading. Leading and trailing whitespace is trimmed.
 
 Participants see the title as plain text. For chairs it is a button that opens a **Rename meeting** dialog with a "Meeting title" input prefilled with the current title; the empty input shows the meeting ID as its placeholder. **Save** applies the new title for every participant in real time; saving an empty title titles the meeting with its ID again. **Cancel** closes the dialog without changes, and each time the dialog opens it starts from the meeting's current title. A chair who loses chair status while the dialog is open sees it close.
 

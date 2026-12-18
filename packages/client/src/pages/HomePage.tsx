@@ -117,10 +117,11 @@ export function HomePage() {
   return (
     <PageFrame className="text-strong">
       <TopBar rowRef={rowRef} className="gap-3 sm:gap-6">
-        {/* Branding */}
-        <span className="shrink-0 flex items-center">
+        {/* The page's main heading: on the home page, nothing names the page
+              more closely than TCQ itself. */}
+        <h1 className="shrink-0 flex items-center">
           <Logo hideText={isShort('wordmark')} />
-        </span>
+        </h1>
 
         {/* Tab toggles. Rendered as <a> so middle/modifier-click open in a new
               tab; left-click is intercepted to drive the SPA tab state. The active

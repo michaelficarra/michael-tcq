@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MAX_MEETING_TITLE_LENGTH, userKey, type MeetingState, type User } from '@tcq/shared';
 import { MeetingTitle } from './MeetingTitle.js';
 import { answeringSocket } from '../test/mockSocket.js';
@@ -33,15 +33,16 @@ function renderTitle({ meeting, user, emit = vi.fn() }: { meeting: MeetingState;
 const titled = makeMeeting({ title: 'TC39 plenary' }, { id: 'brave-otters-swim-quickly', chairIds: [userKey(chair)] });
 
 describe('MeetingTitle', () => {
-  it('shows the title to participants as plain text', () => {
+  it('shows the title to participants as plain text, as the page’s main heading', () => {
     renderTitle({ meeting: titled, user: participant });
-    expect(screen.getByText('TC39 plenary')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'TC39 plenary' })).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('gives chairs a rename button showing the title', () => {
+  it('gives chairs a rename button showing the title, as the page’s main heading', () => {
     renderTitle({ meeting: titled, user: chair });
-    expect(screen.getByRole('button', { name: 'TC39 plenary, rename meeting' })).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(within(heading).getByRole('button', { name: 'TC39 plenary, rename meeting' })).toBeInTheDocument();
   });
 
   it('opens a dialog prefilled with the title and saves the new one', () => {
