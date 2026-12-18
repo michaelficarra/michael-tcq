@@ -267,7 +267,7 @@ The meeting view has 4 tabs:
 
   The section on the top of the Queue tab opens with a picture of the whole tab, with numbered badges on the current agenda item, the speaker, who is up next, and the entry type buttons along the bottom, which a numbered list below the picture explains in turn. The picture follows the app's theme. Sections refer to each other by number, as links.
 
-  A contents list names every section shown, by number and title, as links, under its part with that part's reading time, and gives the reading time of the whole guide. On wider screens it sits beside the guide and stays in view as the guide scrolls, marking the section being read, as the Log's does (see **Log → Contents List**). On narrower screens it comes between the guide's introduction and its first part.
+  A contents list names every section shown, by number and title, as links, under its part with that part's reading time. On wider screens it sits beside the guide and stays in view as the guide scrolls, marking the section being read, as the Log's does (see **Log → Contents List**). On narrower screens it comes between the guide's introduction and its first part.
 
   Each section can be linked to, and its link opens the Help tab scrolled to it: the URL fragment `#help/` followed by the section's name, such as `#help/now`.
 

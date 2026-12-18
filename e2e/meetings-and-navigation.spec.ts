@@ -778,6 +778,27 @@ test.describe('Navigation', () => {
       .toBeGreaterThanOrEqual(0);
   });
 
+  test("the guide's contents fade at their foot only while they are too long to show whole", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await createStartedMeeting(page);
+    await goToHelpTab(page);
+    const contents = page.getByRole('navigation', { name: 'Contents' });
+    const faded = () => contents.evaluate((element) => getComputedStyle(element).maskImage !== 'none');
+    expect(await contents.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    await expect.poll(faded).toBe(true);
+
+    // Scrolled to its end, the last link is clear of the fade.
+    await contents.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+    const last = contents.getByRole('link').last();
+    const fadeTop = await contents.evaluate(
+      (element) => element.getBoundingClientRect().bottom - parseFloat(getComputedStyle(element).paddingBottom),
+    );
+    expect(await last.evaluate((element) => element.getBoundingClientRect().bottom)).toBeLessThanOrEqual(fadeTop);
+
+    await page.setViewportSize({ width: 1280, height: 1600 });
+    await expect.poll(faded).toBe(false);
+  });
+
   test('the guide pictures the Queue tab', async ({ page }) => {
     await createMeeting(page);
     await goToHelpTab(page);
