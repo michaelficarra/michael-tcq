@@ -246,16 +246,6 @@ function PollRequestRow({
       {/* On a phone, the 2 split the card's last line between them. */}
       <div className="flex shrink-0 gap-2 max-sm:basis-full">
         <ActionButton
-          look="outline"
-          size="row"
-          className="max-sm:flex-1"
-          onClick={onOpen}
-          aria-describedby={describedBy}
-          unavailable={openUnavailable}
-        >
-          {isChair ? 'Review' : 'Edit'}
-        </ActionButton>
-        <ActionButton
           look="neutral"
           size="row"
           className="max-sm:flex-1"
@@ -265,6 +255,17 @@ function PollRequestRow({
           data-dismiss-request
         >
           {isChair ? 'Dismiss' : 'Withdraw'}
+        </ActionButton>
+        <ActionButton
+          look="outline"
+          size="row"
+          className="max-sm:flex-1"
+          onClick={onOpen}
+          aria-describedby={describedBy}
+          unavailable={openUnavailable}
+          data-press-anywhere
+        >
+          {isChair ? 'Review' : 'Edit'}
         </ActionButton>
       </div>
     </li>

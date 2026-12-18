@@ -435,8 +435,8 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               To suggest a poll yourself, press <strong>Request poll</strong>, beside the entry buttons, set up the
               question and options, and send it. Only you and the chairs see your request, and a chair can start it,
-              edit it first, or dismiss it. Until then, it’s listed below the card, with <strong>Edit</strong> and{' '}
-              <strong>Withdraw</strong> buttons. Requests are cleared when the meeting moves on to the next item.
+              edit it first, or dismiss it. Until then, it’s listed below the card, with <strong>Withdraw</strong> and{' '}
+              <strong>Edit</strong> buttons. Requests are cleared when the meeting moves on to the next item.
             </p>
           </>
         ),

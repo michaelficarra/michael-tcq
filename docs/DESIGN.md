@@ -24,6 +24,7 @@ All but the last are in `packages/client/src/components/ui/`, where a comment on
 
 - A form, a dialog, or a bar has at most 1 `primary` button: what most people came to do. `danger` or `overwrite` takes its place if it deletes or overwrites something.
 - A button is `small` where it is about 1 thing among several, as in a notice, a heading's row, or a row of a list. In a dialog or on the page, it is the regular size, however little it matters: a quieter `look` says that.
+- Where buttons end a line, as at the foot of a dialog or the end of a row in a list, the one that goes ahead is last: after **Cancel**, and after anything that drops or deletes. Where they follow a field from its start, as in an inline form, it is first, beside the field.
 - A button that can't be used stays where it is, and its `unavailable` says why when it is pressed.
 
 ## Colour
