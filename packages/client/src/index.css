@@ -115,6 +115,11 @@
  *   would glare against the well.
  * - The fill of a button that deletes something, or ends it for everybody, as
  *   `bg-danger`, with `bg-danger-hover` under the pointer.
+ * - The fill of a point of order as a chair sees it, so that they can't miss
+ *   it, as `bg-urgent-strong`, with `bg-urgent-strong-hover` under the pointer.
+ *   What is written on it is `text-on-accent` (see `on-urgent-strong`), and an
+ *   action on it is drawn the other way round, in `text-urgent-strong` (see the
+ *   `on-urgent` look in buttonStyles.ts).
  * - Tints of what they are on: `bg-tint` for what is the reader's own, or under
  *   the pointer; `bg-chosen` for what they have chosen, such as an option of a
  *   poll, with `bg-chosen-hover` under the pointer; `bg-marked` for the 1 row of
@@ -142,6 +147,9 @@
   --background-color-field-invalid: var(--color-red-50);
   --background-color-danger: var(--color-red-600);
   --background-color-danger-hover: var(--color-red-700);
+  --background-color-urgent-strong: var(--color-red-700);
+  --background-color-urgent-strong-hover: var(--color-red-800);
+  --text-color-urgent-strong: var(--color-red-700);
   --background-color-tint: var(--color-teal-50);
   --background-color-chosen: var(--color-teal-50);
   --background-color-chosen-hover: var(--color-teal-100);
@@ -430,6 +438,7 @@
   --color-field: #2b2b2b;
   --background-color-band: #f7f7f7;
   --background-color-meter: #fff;
+  --background-color-urgent-strong-hover: var(--color-red-600);
   --border-color-past: var(--border-color-teal-600);
 
   /* Neutrals: 50 the page and its bands; 100 raised controls and headers; 200
@@ -826,6 +835,33 @@
 }
 
 /*
+ * What is drawn on a fill of `bg-urgent-strong`, which only `text-on-accent`
+ * can be read on in every theme. So everything in it is in that colour, such
+ * as names, icons, and typing dots, whatever colour they have elsewhere, apart
+ * from what has a fill of its own: a control, which needs a look meant for the
+ * fill (see `on-urgent` in buttonStyles.ts), and a popover. What is in a
+ * control with no colour of its own, such as a stack of avatars, has the fill's
+ * colour too. So do focus rings, and a high contrast theme's dashed outline
+ * around a control that can't be used, which loses its fill there. Avatars are
+ * on white, as the high contrast themes draw them everywhere.
+ */
+@utility on-urgent-strong {
+  --tcq-focus-ring: var(--color-on-accent);
+  --tcq-surface: var(--background-color-urgent-strong);
+
+  color: var(--color-on-accent);
+
+  & :not(button, input, textarea, select, [popover], [popover] *) {
+    color: inherit;
+  }
+
+  /* An avatar can be transparent, and its picture as red as the fill. */
+  & img {
+    background-color: var(--color-white);
+  }
+}
+
+/*
  * The underline that the high contrast themes give a link, or a button that
  * looks like one, which the other themes set apart by its colour alone.
  */
@@ -882,6 +918,12 @@
   * {
     color: inherit;
   }
+}
+
+/* What can't be used on a fill of `bg-urgent-strong` is in the fill's own
+   colour for text (see `on-urgent-strong`). */
+.high-contrast .on-urgent-strong :is(button, input, select, textarea):is([aria-disabled='true'], :disabled) {
+  color: var(--color-on-accent);
 }
 
 /* Browsers draw an unticked box in a thin grey that can't be changed, so it is
@@ -1316,6 +1358,80 @@ emoji-picker.light {
   .tcq-typing-dots > span {
     animation: none;
     opacity: 0.7;
+  }
+}
+
+/*
+ * The glow around the whole window that tells a chair that a point of order is
+ * up (see `PointOfOrderAlert`). It is a shadow cast inwards from the window's
+ * edges, in 2 layers: a narrow one at the edge, and a wide haze beyond it. It
+ * pulses from faint to strong and back, but never draws a solid line along
+ * the edge. The dark theme's is in a lighter red, and stronger, to stand out
+ * as much against its dark surfaces.
+ *
+ * The high contrast themes have lines in place of shadows, so in them it is a
+ * solid border instead, in the red of the card that a chair sees
+ * (`bg-urgent-strong`), which grows and shrinks. It stays narrower than the
+ * page's margin, so that it never covers what is there.
+ *
+ * For users who prefer reduced motion, either holds still at its strongest,
+ * `--tcq-glow-strongest`.
+ */
+.tcq-point-of-order-glow {
+  --tcq-glow: var(--color-red-600);
+  --tcq-glow-edge: 62%;
+  --tcq-glow-haze: 46%;
+  --tcq-glow-strongest:
+    inset 0 0 18px 0 color-mix(in srgb, var(--tcq-glow) var(--tcq-glow-edge), transparent),
+    inset 0 0 64px 8px color-mix(in srgb, var(--tcq-glow) var(--tcq-glow-haze), transparent);
+}
+
+:root.dark .tcq-point-of-order-glow {
+  --tcq-glow: var(--color-red-500);
+  --tcq-glow-edge: 95%;
+  --tcq-glow-haze: 62%;
+}
+
+:root.high-contrast .tcq-point-of-order-glow {
+  --tcq-glow: var(--background-color-urgent-strong);
+  --tcq-glow-strongest: inset 0 0 0 10px var(--tcq-glow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tcq-point-of-order-glow {
+    animation: tcq-point-of-order-glow 1.6s ease-in-out infinite;
+  }
+
+  :root.high-contrast .tcq-point-of-order-glow {
+    animation-name: tcq-point-of-order-border;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tcq-point-of-order-glow {
+    box-shadow: var(--tcq-glow-strongest);
+  }
+}
+
+@keyframes tcq-point-of-order-glow {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 0 14px 0 color-mix(in srgb, var(--tcq-glow) calc(var(--tcq-glow-edge) / 3), transparent),
+      inset 0 0 36px 0 color-mix(in srgb, var(--tcq-glow) calc(var(--tcq-glow-haze) / 3), transparent);
+  }
+  50% {
+    box-shadow: var(--tcq-glow-strongest);
+  }
+}
+
+@keyframes tcq-point-of-order-border {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 4px var(--tcq-glow);
+  }
+  50% {
+    box-shadow: var(--tcq-glow-strongest);
   }
 }
 

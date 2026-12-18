@@ -19,9 +19,14 @@
  * Once the meeting has concluded, only the chairs and whoever raised one are
  * sent it, and the card and the lines say so to them. They aren't drawn then
  * while the meeting is presented, as a room full of people would see them.
+ *
+ * The chairs, who have to deal with them at once, can't miss them: to them,
+ * the card and the lines are solid red, the window's edges turn red, and the
+ * browser tab says that one is up (see `PointOfOrderAlert`). None of that is drawn while
+ * the meeting is presented, as the room would see it too.
  */
 
-import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { PointOfOrder, User } from '@tcq/shared';
 import { POINT_OF_ORDER_LABEL, userKey } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
@@ -75,22 +80,28 @@ const moreLabel = (count: number) => `${count} more ${count === 1 ? 'Point' : 'P
 /** Heads the points of order, however they are shown. */
 const headingOf = (count: number) => (count === 1 ? POINT_OF_ORDER_LABEL : `Points of Order · ${count}`);
 
+/** The browser tab's icon while a point of order is up, in place of the one that index.html links. */
+const ALERT_ICON = '/favicon-point-of-order.svg';
+
 interface ActionsProps {
   point: PointOfOrder;
   /** Start writing the reason. */
   onEdit: () => void;
+  /** Whether they are on solid red, as a chair sees them. */
+  strong: boolean;
   tabIndex?: number;
 }
 
 /** What the viewer can do about a point of order, except +1 it. Nothing while they write its reason. */
-function Actions({ point, onEdit, tabIndex }: ActionsProps) {
+function Actions({ point, onEdit, strong, tabIndex }: ActionsProps) {
   const { meeting, user } = useMeetingState();
   const isChair = useIsChair();
   const { writingId, takeDown, unavailable } = usePointsOfOrder();
   const isOwn = user !== null && point.userId === userKey(user);
   if (point.id === writingId || (!isOwn && !isChair)) return null;
 
-  const button = { look: 'urgent', size: 'row', className: 'shrink-0', unavailable, tabIndex } as const;
+  const look = strong ? 'on-urgent' : 'urgent';
+  const button = { look, size: 'row', className: 'shrink-0', unavailable, tabIndex } as const;
   // Nobody has more than 1 up, so their name tells theirs from the rest.
   const whose = isOwn ? 'your' : `${nameIn(meeting?.users ?? {}, point.userId)}’s`;
   return (
@@ -116,6 +127,8 @@ interface SupportProps {
   point: PointOfOrder;
   /** Whether nothing can be acted on, as while the meeting is presented. */
   readOnly: boolean;
+  /** Whether they are on solid red, as a chair sees them. */
+  strong?: boolean;
   countOnly?: boolean;
   tabIndex?: number;
   className?: string;
@@ -125,7 +138,7 @@ interface SupportProps {
  * The +1s on a point of order, once there is a reason to agree with. They give
  * way to the viewer's editor, but there is none while the meeting is presented.
  */
-function Support({ point, readOnly, ...props }: SupportProps) {
+function Support({ point, readOnly, strong = false, ...props }: SupportProps) {
   const { meeting, user } = useMeetingState();
   const { writingId, support, atSupportLimit, unavailable } = usePointsOfOrder();
   if (!meeting || point.pending || (!readOnly && point.id === writingId)) return null;
@@ -145,6 +158,7 @@ function Support({ point, readOnly, ...props }: SupportProps) {
       held={unavailable}
       avatarSize={spacing(4.5)}
       pressable={!readOnly}
+      strongFill={strong}
     />
   );
 }
@@ -187,10 +201,12 @@ interface CardRowProps {
   point: PointOfOrder;
   /** How many points of order are listed, if the meeting is being presented. */
   presentedAmong?: number;
+  /** Whether the card is solid red, as a chair sees it. */
+  strong: boolean;
 }
 
 /** A point of order in the card, with its reason in full unless the meeting is being presented. */
-function CardRow({ point, presentedAmong }: CardRowProps) {
+function CardRow({ point, presentedAmong, strong }: CardRowProps) {
   const presenting = presentedAmong !== undefined;
   const { meeting, user } = useMeetingState();
   const { chairsOnly, writingId, writesInSheet, write, holdWhatMoved } = usePointsOfOrder();
@@ -256,6 +272,7 @@ function CardRow({ point, presentedAmong }: CardRowProps) {
           <Support
             point={point}
             readOnly={presenting}
+            strong={strong}
             className={`ml-1.5 ${onOneLine ? 'sm:order-2 sm:shrink-0' : ''}`}
           />
           <Detail className={`${CARD_DETAIL} ${onOneLine ? 'sm:order-2 sm:shrink-0' : ''}`}>
@@ -264,7 +281,7 @@ function CardRow({ point, presentedAmong }: CardRowProps) {
           {chairsOnly && <Detail className={CARD_DETAIL}>{CHAIRS_ONLY_NOTE}</Detail>}
         </div>
       </div>
-      {!presenting && <Actions point={point} onEdit={write} />}
+      {!presenting && <Actions point={point} onEdit={write} strong={strong} />}
     </li>
   );
 }
@@ -279,18 +296,24 @@ function CardRow({ point, presentedAmong }: CardRowProps) {
  */
 export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean }) {
   const { meeting, user } = useMeetingState();
-  const { points, chairsOnly } = usePointsOfOrder();
+  const { points, chairsOnly, writingId, writesInSheet } = usePointsOfOrder();
+  const isChair = useIsChair();
   // A hidden tab can still be rendered, and the field is wherever is in sight.
   const tabHidden = useTabHidden();
   const headingId = useId();
   if (!meeting || points.length === 0 || (presenting ? chairsOnly : tabHidden)) return null;
 
   const listed = presenting ? listedOf(points, user) : points;
+  // Not while the viewer writes a reason in it, as the form is drawn for the page.
+  const writingHere = writingId !== null && !writesInSheet && listed.some(({ id }) => id === writingId);
+  const strong = isChair && !presenting && !writingHere;
   return (
     <section
       aria-labelledby={headingId}
       data-points-of-order
-      className="shrink-0 rounded-card border border-red-300 bg-urgent px-4 pt-2.5 pb-3 shadow-sm dark:border-red-800"
+      className={`shrink-0 rounded-card border px-4 pt-2.5 pb-3 shadow-sm ${
+        strong ? 'on-urgent-strong border-red-800 bg-urgent-strong' : 'border-red-300 bg-urgent dark:border-red-800'
+      }`}
     >
       <h2
         id={headingId}
@@ -299,9 +322,18 @@ export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean
         <FlagIcon className="h-3.5 w-3.5" />
         {headingOf(points.length)}
       </h2>
-      <ul className="divide-y divide-red-200 dark:divide-red-900">
+      <ul
+        className={`divide-y ${
+          strong ? 'divide-red-400 contrast-more:divide-on-accent' : 'divide-red-200 dark:divide-red-900'
+        }`}
+      >
         {listed.map((point) => (
-          <CardRow key={point.id} point={point} presentedAmong={presenting ? listed.length : undefined} />
+          <CardRow
+            key={point.id}
+            point={point}
+            presentedAmong={presenting ? listed.length : undefined}
+            strong={strong}
+          />
         ))}
         {listed.length < points.length && (
           <li className="pt-2 text-sm text-red-900 dark:text-red-200">{moreLabel(points.length - listed.length)}</li>
@@ -311,17 +343,27 @@ export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean
   );
 }
 
-/**
- * What every line has: its place in the list, in line with the page below, and
- * its red edge and tint.
- */
-const LINE_CLASSES = `left-edge-red-600 flex gap-2.5 border-b border-red-300 bg-urgent px-page text-sm text-red-950
-  dark:left-edge-red-500 dark:border-red-900 dark:text-red-100`;
+/** What every line has: its place in the list, in line with the page below, and its red edge. */
+const LINE_CLASSES = 'left-edge-red-600 flex gap-2.5 border-b px-page text-sm dark:left-edge-red-500';
+
+/** The colours of a line, tinted, or, as a chair sees it, solid red, and of a line that can be pressed. */
+const LINE_SKINS = {
+  tint: {
+    colours: 'border-red-300 bg-urgent text-red-950 dark:border-red-900 dark:text-red-100',
+    pressable: 'hover:bg-urgent-hover',
+  },
+  strong: {
+    colours: 'on-urgent-strong border-red-800 bg-urgent-strong',
+    pressable: 'hover:bg-urgent-strong-hover',
+  },
+};
 
 interface LineProps {
   point: PointOfOrder;
   /** Draw it for a phone's width, with the +1s counted and the reason on 2 lines if it needs them. */
   phone: boolean;
+  /** Whether it is solid red, as a chair sees it, unless they are writing its reason in it. */
+  strong: boolean;
   readOnly?: boolean;
   /** Draw the field for the reason in the line, which grows to fit it, while the viewer is writing it. */
   editable?: boolean;
@@ -337,6 +379,7 @@ interface LineProps {
 function Line({
   point,
   phone,
+  strong: strongUnlessWriting,
   readOnly = false,
   editable = false,
   onEdit = () => {},
@@ -349,18 +392,21 @@ function Line({
   if (!meeting) return null;
   const raiser = meeting.users[point.userId];
   const writing = editable && point.id === writingId && !writesInSheet;
+  // The form is drawn for the page.
+  const strong = strongUnlessWriting && !writing;
+  const skin = LINE_SKINS[strong ? 'strong' : 'tint'];
   const reason = point.pending ? <WritingDots point={point} /> : plainDisplayText(point.reason);
 
   return (
     <li
       data-focus-home=""
       onClick={writing ? undefined : onPress}
-      className={`${LINE_CLASSES} ${
+      className={`${LINE_CLASSES} ${skin.colours} ${
         // The padding keeps the raiser's name where it was as the field opens.
         writing ? 'items-start py-3' : 'h-11 items-center max-sm:h-13'
       } ${
         onPress && !writing
-          ? `cursor-pointer transition-colors select-none hover:bg-urgent-hover has-[>a:focus-visible]:focus-ring
+          ? `cursor-pointer transition-colors select-none ${skin.pressable} has-[>a:focus-visible]:focus-ring
              has-[>a:focus-visible]:-outline-offset-2`
           : ''
       }`}
@@ -393,7 +439,7 @@ function Line({
             ) : (
               <>
                 <bdi className="min-w-0 truncate">{reason}</bdi>
-                <Support point={point} readOnly={readOnly} tabIndex={tabIndex} className="shrink-0" />
+                <Support point={point} readOnly={readOnly} strong={strong} tabIndex={tabIndex} className="shrink-0" />
                 {/* It gives way to the reason, as the footer says who will see one too. */}
                 {chairsOnly && (
                   <Detail className="shrink-0 text-red-800 @max-5xl:hidden dark:text-red-200">
@@ -410,17 +456,31 @@ function Line({
           )}
         </>
       )}
-      {phone && <Support point={point} readOnly={readOnly} countOnly tabIndex={tabIndex} className="shrink-0" />}
-      {!readOnly && <Actions point={point} onEdit={onEdit} tabIndex={tabIndex} />}
+      {phone && (
+        <Support point={point} readOnly={readOnly} strong={strong} countOnly tabIndex={tabIndex} className="shrink-0" />
+      )}
+      {!readOnly && <Actions point={point} onEdit={onEdit} strong={strong} tabIndex={tabIndex} />}
       {!writing && children}
     </li>
   );
 }
 
+interface MoreLineProps {
+  /** Whether it is solid red, as the lines above it are. */
+  strong: boolean;
+  onPress?: () => void;
+  children: ReactNode;
+}
+
 /** Below the last line, how many more points of order there are. */
-function MoreLine({ onPress, children }: { onPress?: () => void; children: ReactNode }) {
+function MoreLine({ strong, onPress, children }: MoreLineProps) {
   return (
-    <li onClick={onPress} className={`${LINE_CLASSES} h-8 items-center ${onPress ? 'cursor-pointer select-none' : ''}`}>
+    <li
+      onClick={onPress}
+      className={`${LINE_CLASSES} ${LINE_SKINS[strong ? 'strong' : 'tint'].colours} h-8 items-center ${
+        onPress ? 'cursor-pointer select-none' : ''
+      }`}
+    >
       {children}
     </li>
   );
@@ -451,10 +511,12 @@ interface PointOfOrderLinesProps {
 export function PointOfOrderLines({ phone, presenting }: PointOfOrderLinesProps) {
   const { meeting, user } = useMeetingState();
   const { points, chairsOnly, write } = usePointsOfOrder();
+  const isChair = useIsChair();
   if (!meeting || points.length === 0 || (presenting && chairsOnly)) return null;
 
   const listed = listedOf(points, user);
   const unlisted = points.length - listed.length;
+  const strong = isChair && !presenting;
   return (
     <section aria-label={headingOf(points.length)} className="@container">
       <ul>
@@ -463,6 +525,7 @@ export function PointOfOrderLines({ phone, presenting }: PointOfOrderLinesProps)
             key={point.id}
             point={point}
             phone={phone}
+            strong={strong}
             readOnly={presenting}
             editable={!presenting}
             onEdit={write}
@@ -482,7 +545,7 @@ export function PointOfOrderLines({ phone, presenting }: PointOfOrderLinesProps)
           </Line>
         ))}
         {unlisted > 0 && (
-          <MoreLine>
+          <MoreLine strong={strong}>
             {presenting ? (
               moreLabel(unlisted)
             ) : (
@@ -515,6 +578,7 @@ interface PointOfOrderOverlayProps {
 export function PointOfOrderOverlay({ phone, onShowCard }: PointOfOrderOverlayProps) {
   const { user } = useMeetingState();
   const { points, write } = usePointsOfOrder();
+  const strong = useIsChair();
   const listed = listedOf(points, user);
   const unlisted = points.length - listed.length;
 
@@ -529,6 +593,7 @@ export function PointOfOrderOverlay({ phone, onShowCard }: PointOfOrderOverlayPr
           key={point.id}
           point={point}
           phone={phone}
+          strong={strong}
           tabIndex={-1}
           onEdit={() => {
             onShowCard();
@@ -537,7 +602,11 @@ export function PointOfOrderOverlay({ phone, onShowCard }: PointOfOrderOverlayPr
           onPress={pressLine}
         />
       ))}
-      {unlisted > 0 && <MoreLine onPress={onShowCard}>{moreLabel(unlisted)}</MoreLine>}
+      {unlisted > 0 && (
+        <MoreLine strong={strong} onPress={onShowCard}>
+          {moreLabel(unlisted)}
+        </MoreLine>
+      )}
     </ul>
   );
 }
@@ -575,5 +644,44 @@ export function PointOfOrderStatus() {
     <p role="status" data-point-of-order-status className="sr-only">
       {text}
     </p>
+  );
+}
+
+/**
+ * What tells a chair that a point of order is up, wherever they are looking,
+ * for as long as any is: a red glow around the whole window, which is a border
+ * in the high contrast themes (see `.tcq-point-of-order-glow` in index.css),
+ * and the browser tab's title and icon, for when they are in another tab.
+ * Render it only while the meeting isn't presented, as the room would see it.
+ *
+ * The title starts with what heads the card, and goes back to what it was
+ * once the last point of order is taken down, as does the icon.
+ */
+export function PointOfOrderAlert() {
+  const isChair = useIsChair();
+  const { points } = usePointsOfOrder();
+  const alerting = isChair && points.length > 0;
+  const heading = headingOf(points.length);
+
+  useEffect(() => {
+    if (!alerting) return;
+    const icon = document.querySelector<HTMLLinkElement>('link[rel~="icon"]');
+    const title = document.title;
+    const href = icon?.getAttribute('href');
+    document.title = `${heading} · ${title}`;
+    icon?.setAttribute('href', ALERT_ICON);
+    return () => {
+      document.title = title;
+      if (href) icon?.setAttribute('href', href);
+    };
+  }, [alerting, heading]);
+
+  if (!alerting) return null;
+  return (
+    <div
+      aria-hidden="true"
+      data-point-of-order-glow=""
+      className="tcq-point-of-order-glow pointer-events-none fixed inset-0 z-60 print:hidden"
+    />
   );
 }

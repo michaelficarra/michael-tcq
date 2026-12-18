@@ -22,7 +22,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Undo next speaker** — a toast after each advance, or `u` at any time before the next one, gives the floor back to a speaker cut short by mistake.
 - **Queue copy and restore** — chairs can copy the queue as text and paste it back later, keeping each entry's author, or bring back what an earlier item left behind from the log.
 - **Queue close/open** — chairs can close the queue to new entries.
-- **Points of order** — anyone can say, at any time, that something is wrong with the meeting itself. It goes up at once at the top of everyone's screen, on every tab, and stays until a chair has dealt with it, without touching the queue or the speaker's time. Others with the same problem can +1 it.
+- **Points of order** — anyone can say, at any time, that something is wrong with the meeting itself. It goes up at once at the top of everyone's screen, on every tab, and stays until a chair has dealt with it, without touching the queue or the speaker's time. Others with the same problem can +1 it. The chairs can't miss one: to them it is solid red, the edges of the window turn red, and their browser tab says that one is up.
 
 ### Agenda and meeting structure
 
@@ -94,7 +94,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>The speaker queue with chair controls, below a point of order for a chair to deal with and a participant's poll request waiting for a chair to approve it.</figcaption>
+<figcaption>The speaker queue with chair controls, below a point of order, in solid red with a red glow around the window until a chair deals with it, and a participant's poll request waiting for a chair to approve it.</figcaption>
 <img src="docs/screenshots/queue-chair.png" alt="Queue tab with chair controls">
 </figure>
 

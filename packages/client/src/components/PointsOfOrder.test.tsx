@@ -564,6 +564,58 @@ describe('what screen readers are told', () => {
 });
 
 // The server then sends one only to the chairs and whoever raised it.
+describe('what a chair can’t miss', () => {
+  /** The browser tab's icon, as index.html links it. */
+  let icon: HTMLLinkElement;
+  beforeEach(() => {
+    document.title = 'TCQ';
+    icon = Object.assign(document.createElement('link'), { rel: 'icon', href: '/favicon.svg' });
+    document.head.append(icon);
+  });
+  afterEach(() => {
+    icon.remove();
+    document.title = '';
+  });
+  const glow = () => document.querySelector('[data-point-of-order-glow]');
+
+  it.each(EVERY_TAB)('is said by the browser tab, and the window glows, on the %s tab', (tab) => {
+    const { show } = open([NO_SOUND], { tab, user: chair });
+    expect(document.title).toBe('Point of Order · TCQ');
+    expect(icon.getAttribute('href')).toBe('/favicon-point-of-order.svg');
+    expect(glow()).toBeInTheDocument();
+
+    show({ points: [NO_SOUND, NO_VIDEO] });
+    expect(document.title).toBe('Points of Order · 2 · TCQ');
+  });
+
+  it('lasts while one is being written, and ends as the last goes', () => {
+    const { show } = open([UNWRITTEN], { user: chair });
+    expect(document.title).toBe('Point of Order · TCQ');
+    expect(glow()).toBeInTheDocument();
+
+    show({ points: [] });
+    expect(document.title).toBe('TCQ');
+    expect(icon.getAttribute('href')).toBe('/favicon.svg');
+    expect(glow()).not.toBeInTheDocument();
+  });
+
+  it('is only for the chairs', () => {
+    open([NO_SOUND], { user: bob });
+    expect(document.title).toBe('TCQ');
+    expect(icon.getAttribute('href')).toBe('/favicon.svg');
+    expect(glow()).not.toBeInTheDocument();
+  });
+
+  it('isn’t there while the meeting is presented, as the room would see it', () => {
+    const { show } = open([NO_SOUND], { user: chair, presenting: true });
+    expect(document.title).toBe('TCQ');
+    expect(glow()).not.toBeInTheDocument();
+
+    show({ presenting: false });
+    expect(document.title).toBe('Point of Order · TCQ');
+  });
+});
+
 describe('once the meeting has concluded', () => {
   const overrides = { current: { topicSpeakers: [], startedAt: '2026-01-01T00:00:00.000Z' } };
   const NOTE = 'Only the chairs see this.';

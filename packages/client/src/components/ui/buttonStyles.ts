@@ -37,6 +37,14 @@ const FILLED_LOOKS = {
   urgent:
     'border-red-300 bg-white text-red-700 not-aria-disabled:hover:bg-urgent-hover dark:border-red-800 ' +
     'dark:bg-stone-900 dark:text-red-400',
+  /**
+   * In place of `urgent`, on a point of order drawn on `bg-urgent-strong`, as
+   * the chairs see one: the fill's colours, the other way round. The high
+   * contrast dark theme's red-50 is bright, as its fill is.
+   */
+  'on-urgent':
+    'border-transparent bg-on-accent text-urgent-strong not-aria-disabled:hover:bg-red-50 ' +
+    'contrast-more:dark:not-aria-disabled:hover:bg-red-950',
   /** What an amber notice offers to do about itself. Its label has the notice's own colour. */
   notice: 'border-amber-400 not-aria-disabled:hover:bg-notice-hover dark:border-amber-600',
 };

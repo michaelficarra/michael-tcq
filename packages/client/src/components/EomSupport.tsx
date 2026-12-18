@@ -48,6 +48,12 @@ interface EomSupportProps {
   pressable?: boolean;
   /** Size of the supporters' avatars. Defaults to 18px. */
   avatarSize?: ImageSize;
+  /**
+   * Whether it is drawn on a fill of `bg-urgent-strong` (see `on-urgent-strong`
+   * in index.css), where the button has a fill of its own even before anyone
+   * has +1'd, as its dashed outline and grey label can't be seen on the red.
+   */
+  strongFill?: boolean;
   /** Additional CSS classes for the wrapper. */
   className?: string;
 }
@@ -80,6 +86,7 @@ export function EomSupport({
   tabIndex,
   pressable = true,
   avatarSize = 18,
+  strongFill = false,
   className = '',
 }: EomSupportProps) {
   const disconnected = useDisconnectedReason();
@@ -93,7 +100,7 @@ export function EomSupport({
     skin =
       'border-teal-400 dark:border-teal-600 bg-chosen text-teal-800 dark:text-teal-200 ' +
       'not-aria-disabled:hover:bg-chosen-hover';
-  } else if (empty) {
+  } else if (empty && !strongFill) {
     skin =
       'border-dashed border-stone-300 dark:border-stone-600 text-body ' +
       'contrast-more:border-solid contrast-more:not-aria-disabled:hover:bg-stone-100 ' +
