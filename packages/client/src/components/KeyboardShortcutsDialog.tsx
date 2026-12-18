@@ -48,14 +48,10 @@ export function KeyboardShortcutsDialog({
     <Dialog open={open} onClose={onClose} label="Keyboard shortcuts" size="lg">
       <DialogHeader title="Keyboard shortcuts" onClose={onClose} />
 
-      {/* A container rather than the viewport decides the column count,
-              since the dialog is narrower than the window it sits in. The
-              keys and labels take their colour from here, which mutes them
-              while shortcuts are off. */}
+      {/* The keys and labels take their colour from here, which mutes them
+          while shortcuts are off. */}
       <div
-        className={`@container flex flex-col gap-4 select-none ${
-          enabled ? 'text-label' : 'text-stone-500 dark:text-stone-400'
-        }`}
+        className={`flex flex-col gap-4 select-none ${enabled ? 'text-label' : 'text-stone-500 dark:text-stone-400'}`}
       >
         {groups.map(([category, groupShortcuts]) => (
           <ShortcutGroup key={category} category={category} shortcuts={groupShortcuts} />
@@ -71,12 +67,18 @@ export function KeyboardShortcutsDialog({
 
 /**
  * One category of shortcuts under its heading: a keycap and a short label
- * for each, in one column on a narrow screen and two on a wider one.
+ * for each, in one column in the phone layout and two otherwise.
+ *
+ * The window's width decides the column count, not the width inside the
+ * dialog, which its scrollbar narrows whenever it scrolls: a count chosen by
+ * that would drop to one column once the dialog scrolled, and that longer
+ * column would keep it scrolling. Outside the phone layout the dialog is
+ * always at its full width, where two columns fit beside a scrollbar.
  */
 function ShortcutGroup({ category, shortcuts }: { category: string; shortcuts: Shortcut[] }) {
   const headingId = useId();
   const list = (
-    <dl className="grid gap-x-6 gap-y-2 @md:grid-cols-2">
+    <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
       {shortcuts.map((shortcut) => (
         <div key={shortcut.key} className="flex items-center gap-3">
           <dt>
