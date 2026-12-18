@@ -20,8 +20,11 @@ name: Deploy
 #     ${{ }} interpolation into a script.
 #   - Third-party actions are pinned to commit SHAs.
 #   - No caches are used, so nothing another workflow wrote can leak in.
+# A run with no commit given is named after the tip of main it started on. The
+# name is settled before any step runs, and expressions can't shorten a SHA, so
+# that one appears in full.
 run-name: >-
-  Deploy ${{ inputs.commit || 'tip of main' }}${{ inputs.ignore_ci && ' (CI check skipped)' || '' }}${{ inputs.rebuild && ' (rebuild)' || '' }}
+  Deploy ${{ inputs.commit || format('{0} (tip of main)', github.sha) }}${{ inputs.ignore_ci && ' (CI check skipped)' || '' }}${{ inputs.rebuild && ' (rebuild)' || '' }}
 
 on:
   workflow_dispatch:
@@ -51,7 +54,8 @@ jobs:
     name: Deploy to production
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Up to 30 minutes waiting for CI (see Check CI), and 30 for the deploy.
+    timeout-minutes: 60
     permissions:
       contents: read
       # Mint the OIDC token exchanged for the deployer service account.
@@ -91,31 +95,6 @@ jobs:
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-      # A safety check rather than a security boundary: anyone who can run
-      # this workflow can tick "ignore CI", and the run's name says so. Only
-      # runs for pushes to main count; a pull request's run used that pull
-      # request's own copy of ci.yml.
-      - name: Check CI
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ steps.commit.outputs.sha }}
-          IGNORE_CI: ${{ inputs.ignore_ci }}
-        run: |
-          if [ "$IGNORE_CI" = true ]; then
-            printf '### Checks\n\n- CI: **not checked** (ignore CI was ticked)\n\n' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          runs="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" \
-                    --event push --branch main --json status,conclusion,url --limit 20)"
-          passed="$(jq -r 'map(select(.conclusion == "success")) | first | .url // empty' <<<"$runs")"
-          if [ -n "$passed" ]; then
-            printf '### Checks\n\n- CI: [passed](%s)\n\n' "$passed" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          latest="$(jq -r 'first | if . == null then "no CI run" else "\(.status) \(.conclusion // "") \(.url)" end' <<<"$runs")"
-          echo "::error::CI hasn't passed on main for $SHA (latest: $latest). Wait for it, or tick \"ignore CI\" to deploy anyway. (CI runs only for the newest commit of each push to main.)"
-          exit 1
-
       - name: Load deploy config
         id: config
         env:
@@ -142,6 +121,63 @@ jobs:
             echo "service_account=$(value GCP_DEPLOYER_SERVICE_ACCOUNT)"
             echo "url=https://$(value CUSTOM_DOMAIN)"
           } >> "$GITHUB_OUTPUT"
+
+      # Waits until CI has passed for the commit, so a deploy can be started
+      # straight after merging. A safety net rather than a security boundary:
+      # anyone who can run this workflow can tick "ignore CI", and the run's
+      # name says so. Only runs for pushes to main count; a pull request's run
+      # used that pull request's own copy of ci.yml. This comes after the
+      # steps that can fail at once, so they don't wait on it, and before
+      # signing in to Google, so the hour that credentials last isn't spent
+      # waiting.
+      - name: Check CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          IGNORE_CI: ${{ inputs.ignore_ci }}
+        run: |
+          if [ "$IGNORE_CI" = true ]; then
+            printf '### Checks\n\n- CI: **not checked** (ignore CI was ticked)\n\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          limit_minutes=30
+          # The URL of the unfinished run being waited for, if any.
+          waiting=""
+          while :; do
+            # Once waiting, a lookup that fails is tried again at the next
+            # poll, so one error from GitHub's API doesn't end the deploy.
+            if runs="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" \
+                         --event push --branch main --json status,conclusion,url --limit 20)"; then
+              passed="$(jq -r 'map(select(.conclusion == "success")) | first | .url // empty' <<<"$runs")"
+              if [ -n "$passed" ]; then
+                printf '### Checks\n\n- CI: [passed](%s)\n\n' "$passed" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              # A re-run of a failed run counts as unfinished again.
+              unfinished="$(jq -r 'map(select(.status != "completed")) | first | .url // empty' <<<"$runs")"
+              if [ -z "$unfinished" ]; then
+                break
+              fi
+              if [ "$unfinished" != "$waiting" ]; then
+                echo "Waiting for CI to finish: $unfinished"
+                waiting="$unfinished"
+              fi
+            elif [ -z "$waiting" ]; then
+              exit 1
+            fi
+            if [ "$SECONDS" -ge $((limit_minutes * 60)) ]; then
+              echo "::error::CI still hasn't finished on main for $SHA after $limit_minutes minutes ($waiting). Deploy again once it has passed, or tick \"ignore CI\" to deploy anyway."
+              exit 1
+            fi
+            sleep 30
+          done
+          latest="$(jq -r 'first // empty | "\(.conclusion): \(.url)"' <<<"$runs")"
+          if [ -z "$latest" ]; then
+            echo "::error::CI hasn't run on main for $SHA. It runs only for the newest commit of each push to main, so tick \"ignore CI\" to deploy this one."
+          else
+            echo "::error::CI didn't pass on main for $SHA ($latest). Re-run it, or tick \"ignore CI\" to deploy anyway."
+          fi
+          exit 1
 
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
