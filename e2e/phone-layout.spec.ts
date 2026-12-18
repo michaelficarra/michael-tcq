@@ -51,7 +51,7 @@ function tabBar(page: Page): Locator {
 
 /** The entry type buttons, docked at the foot of every tab. */
 function entryButtons(page: Page): Locator {
-  return page.getByRole('group', { name: 'Queue entry types' });
+  return page.getByRole('region', { name: 'Queue entry types' });
 }
 
 /** The compact chair dock's ⋯ button. */

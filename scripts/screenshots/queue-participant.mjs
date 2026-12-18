@@ -74,7 +74,7 @@ try {
     await switchUser('domenic');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
     // Wait for the entry buttons — visible to all participants.
-    await page.getByRole('group', { name: 'Queue entry types' }).waitFor();
+    await page.getByRole('region', { name: 'Queue entry types' }).waitFor();
   });
 } finally {
   chair.close();

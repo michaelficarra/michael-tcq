@@ -25,7 +25,7 @@ import {
 const bubble = (page: Page) => page.locator('.tcq-reason-hint');
 
 const replyButton = (page: Page) =>
-  page.getByRole('group', { name: 'Queue entry types' }).getByRole('button', { name: 'Reply', exact: true });
+  page.getByRole('region', { name: 'Queue entry types' }).getByRole('button', { name: 'Reply', exact: true });
 
 /** The middle of `control`. Playwright's own `click` and `tap` wait for a control to be usable first. */
 async function middleOf(control: Locator): Promise<[number, number]> {

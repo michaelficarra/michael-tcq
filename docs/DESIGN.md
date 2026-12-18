@@ -45,6 +45,12 @@ A name, a topic, or a title can be in a right-to-left script, such as Arabic, wh
 
 What TCQ reads back, such as a copied queue or an agenda file, is left as it was written.
 
+## Headings and regions
+
+Screen readers move around a page by its headings and its regions, which change nothing on screen:
+
+- Each row below a meeting's tabs, which stays whichever tab is open, is a `<section>` with an `aria-label`, which makes it a region that a screen reader can jump to.
+
 ## Leaving a dialog
 
 A dialog has 1 button to leave it by:

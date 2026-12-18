@@ -82,7 +82,7 @@ try {
       await page.goto(`${clientUrl}/`);
       await switchUser('domenic');
       await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
-      await page.getByRole('group', { name: 'Queue entry types' }).waitFor();
+      await page.getByRole('region', { name: 'Queue entry types' }).waitFor();
       await page.locator('body').press('f');
       await page.getByRole('navigation', { name: 'Main navigation' }).waitFor({ state: 'detached' });
       await page.getByText(/^\+ \d+ more$/).waitFor();

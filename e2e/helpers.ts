@@ -487,7 +487,7 @@ export async function resumeMeeting(page: Page) {
  * one, it returns after the click, and the entry's editor opens once the
  * server has added the entry.
  *
- * The button name match is scoped to the "Queue entry types" toolbar group
+ * The button name match is scoped to the "Queue entry types" region
  * (rendered by SpeakerControls), so an entry already in the queue whose
  * topic starts with the same words can't match it.
  */
@@ -499,7 +499,7 @@ export async function addQueueEntry(page: Page, type: 'New Topic' | 'Reply' | 'C
     .getByRole('list', { name: 'Queued speakers' })
     .getByRole('status', { name: 'Composing topic' });
   const othersComposing = await composing.count();
-  const controls = page.getByRole('group', { name: 'Queue entry types' });
+  const controls = page.getByRole('region', { name: 'Queue entry types' });
   await controls.getByRole('button', { name: type, exact: true }).click();
 
   if (topic) {
@@ -523,7 +523,7 @@ export async function addQueueEntry(page: Page, type: 'New Topic' | 'Reply' | 'C
  */
 export async function raisePointOfOrder(page: Page, reason?: string) {
   await page
-    .getByRole('group', { name: 'Queue entry types' })
+    .getByRole('region', { name: 'Queue entry types' })
     .getByRole('button', { name: 'Point of Order', exact: true })
     .click();
   const input = reasonField(page);

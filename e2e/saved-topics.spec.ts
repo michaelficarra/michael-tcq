@@ -23,7 +23,7 @@ test.describe('Saved topics', () => {
     await goToQueueTab(page);
 
     // The dropdown trigger sits in the entry-type button group.
-    const controls = page.getByRole('group', { name: 'Queue entry types' });
+    const controls = page.getByRole('region', { name: 'Queue entry types' });
     const trigger = controls.getByRole('button', { name: 'Saved topics' });
     await expect(trigger).toBeVisible();
 
@@ -182,7 +182,7 @@ test.describe('Saved topics', () => {
     // than using the addQueueEntry helper, whose substring "Save" match also
     // matches the "Saved topics" button.)
     await page
-      .getByRole('group', { name: 'Queue entry types' })
+      .getByRole('region', { name: 'Queue entry types' })
       .getByRole('button', { name: 'New Topic', exact: true })
       .click();
     await page.getByLabel('Topic description').fill('Discuss the agenda');

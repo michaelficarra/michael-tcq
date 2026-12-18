@@ -81,7 +81,7 @@ describe('Presentation mode', () => {
 
     it('leaves out the speaker entry type buttons', () => {
       renderPresentingQueue(makeMeeting());
-      expect(screen.queryByRole('group', { name: 'Queue entry types' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Queue entry types' })).toBeNull();
     });
 
     it('leaves out the Start meeting button', () => {

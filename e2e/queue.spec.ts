@@ -50,7 +50,7 @@ test.describe('Queue Entry Types', () => {
   });
 
   test('Point of Order, set apart at the end of the row, is the size of the other entry buttons', async ({ page }) => {
-    const row = page.getByRole('group', { name: 'Queue entry types' });
+    const row = page.getByRole('region', { name: 'Queue entry types' });
     const newTopic = row.getByRole('button', { name: 'New Topic', exact: true });
     const pointOfOrder = row.getByRole('button', { name: 'Point of Order', exact: true });
     const [topicBox, orderBox] = [(await newTopic.boundingBox())!, (await pointOfOrder.boundingBox())!];
@@ -608,7 +608,7 @@ test.describe('Queue Display', () => {
       // they start writing it.
       await goToQueueTab(second.page);
       await second.page
-        .getByRole('group', { name: 'Queue entry types' })
+        .getByRole('region', { name: 'Queue entry types' })
         .getByRole('button', { name: 'Clarifying Question', exact: true })
         .click();
       await expect(nextSpeaker).toHaveAccessibleDescription(/^Up next: bob/i);
@@ -643,7 +643,7 @@ test.describe('Queue Display', () => {
       // call Bob instead, so the button waits until the chair can see that.
       await goToQueueTab(second.page);
       await second.page
-        .getByRole('group', { name: 'Queue entry types' })
+        .getByRole('region', { name: 'Queue entry types' })
         .getByRole('button', { name: 'New Topic', exact: true })
         .click();
       await expect(nextSpeaker).toHaveAccessibleDescription(/^Up next: bob/i);
@@ -666,7 +666,7 @@ test.describe('Queue Display', () => {
       // chair reaches to end the meeting.
       await goToQueueTab(second.page);
       await second.page
-        .getByRole('group', { name: 'Queue entry types' })
+        .getByRole('region', { name: 'Queue entry types' })
         .getByRole('button', { name: 'Clarifying Question', exact: true })
         .click();
       await expect(chairDock(page).getByRole('button', { name: 'Next speaker' })).toHaveAccessibleDescription(
@@ -1218,7 +1218,7 @@ test.describe('Queue Close / Open', () => {
     await goToQueueTab(page);
 
     // Every button but Point of Order gives way to the reason
-    const entryTypes = page.getByRole('group', { name: 'Queue entry types' });
+    const entryTypes = page.getByRole('region', { name: 'Queue entry types' });
     await expect(entryTypes.getByText('The queue is closed.')).toBeVisible();
     await expect(entryTypes.getByRole('button')).toHaveCount(1);
     await expect(entryTypes.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
@@ -1814,7 +1814,7 @@ test.describe('The footer on every tab', () => {
   test('New Topic on the Log tab opens the Queue tab, with the new entry’s editor', async ({ page }) => {
     await goToLogTab(page);
     await page
-      .getByRole('group', { name: 'Queue entry types' })
+      .getByRole('region', { name: 'Queue entry types' })
       .getByRole('button', { name: 'New Topic', exact: true })
       .click();
     await expect(page).toHaveURL(/#queue$/);
@@ -1832,7 +1832,7 @@ test.describe('The footer on every tab', () => {
     await chooseFromQueueMenu(page, 'Close queue');
     await switchUser(page, 'bob');
     await goToHelpTab(page);
-    const entryTypes = page.getByRole('group', { name: 'Queue entry types' });
+    const entryTypes = page.getByRole('region', { name: 'Queue entry types' });
     await expect(entryTypes).toContainText('The queue is closed. You can still raise a Point of Order.');
     await expect(entryTypes.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
   });
@@ -1849,7 +1849,7 @@ test.describe('The footer in a narrowing window', () => {
 
   test('keeps a participant’s row to one line too, with Request poll the first to shorten', async ({ page }) => {
     await switchUser(page, 'bob');
-    const entryTypes = page.getByRole('group', { name: 'Queue entry types' });
+    const entryTypes = page.getByRole('region', { name: 'Queue entry types' });
     const requestPoll = entryTypes.getByRole('button', { name: 'Request poll' });
     const saved = entryTypes.getByRole('button', { name: 'Saved topics' });
     const widest = { request: 0, saved: 0 };
@@ -1915,7 +1915,7 @@ test.describe('The footer in a narrowing window', () => {
   }
 
   test('shortens its buttons to make room, and restores them as the window widens', async ({ page }) => {
-    const entryTypes = page.getByRole('group', { name: 'Queue entry types' });
+    const entryTypes = page.getByRole('region', { name: 'Queue entry types' });
     const saved = entryTypes.getByRole('button', { name: 'Saved topics' });
     const queueMenu = chairDock(page).getByRole('button', { name: 'Queue: open' });
     const chairActions = chairDock(page).getByRole('button', { name: 'Chair actions' });
@@ -1994,7 +1994,7 @@ test.describe('Chair dock', () => {
 
     // Scrolled to the end of the queue, the last row sits wholly above the
     // entry buttons, which sit above the dock, and neither has moved.
-    const entryBar = page.getByRole('group', { name: 'Queue entry types' });
+    const entryBar = page.getByRole('region', { name: 'Queue entry types' });
     const entryBox = (await entryBar.boundingBox())!;
     expect(entryBox.y + entryBox.height).toBeLessThanOrEqual(dockBox.y + 1);
     await rows.last().scrollIntoViewIfNeeded();

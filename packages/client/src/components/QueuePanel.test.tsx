@@ -2156,7 +2156,7 @@ describe('QueuePanel', () => {
   // look for them, rather than trailing the queue.
 
   /** The line in the entry buttons' row saying why the queue can't be joined, if any. */
-  const blockedNotice = () => screen.getByRole('group', { name: 'Queue entry types' }).querySelector('p');
+  const blockedNotice = () => screen.getByRole('region', { name: 'Queue entry types' }).querySelector('p');
 
   // These run against a started meeting: with no agenda item current the
   // no-agenda-item notice takes precedence, so a pre-start fixture would
@@ -3482,7 +3482,7 @@ describe('QueuePanel on a phone', () => {
 
     const queue = screen.getByRole('region', { name: 'Speaker queue' });
     const pollBar = screen.getByRole('region', { name: 'Poll' });
-    const entries = screen.getByRole('group', { name: 'Queue entry types' });
+    const entries = screen.getByRole('region', { name: 'Queue entry types' });
     const dock = screen.getByRole('region', { name: 'Chair controls' });
     expect(follows(queue, pollBar)).toBe(true);
     expect(follows(pollBar, entries)).toBe(true);
@@ -3496,7 +3496,7 @@ describe('QueuePanel on a phone', () => {
   it('docks the entry buttons for participants too', () => {
     restorePhone = matchPhone(true);
     render(scene(running(), otherUser));
-    const entries = screen.getByRole('group', { name: 'Queue entry types' });
+    const entries = screen.getByRole('region', { name: 'Queue entry types' });
     expect(follows(screen.getByRole('region', { name: 'Speaker queue' }), entries)).toBe(true);
     expect(screen.queryByRole('region', { name: 'Chair controls' })).not.toBeInTheDocument();
   });
@@ -3504,13 +3504,13 @@ describe('QueuePanel on a phone', () => {
   it('leaves the docked entry buttons and the chair dock out of presentation mode', () => {
     restorePhone = matchPhone(true);
     render(scene(running(), chairUser, { presenting: true }));
-    expect(screen.queryByRole('group', { name: 'Queue entry types' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Queue entry types' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Chair controls' })).not.toBeInTheDocument();
   });
 
   it('docks the entry buttons at the foot on a wider screen too, keeping their full labels and keys', () => {
     render(scene(running(), chairUser));
-    const entries = screen.getByRole('group', { name: 'Queue entry types' });
+    const entries = screen.getByRole('region', { name: 'Queue entry types' });
     expect(follows(screen.getByRole('region', { name: 'Speaker queue' }), entries)).toBe(true);
     expect(follows(entries, screen.getByRole('region', { name: 'Chair controls' }))).toBe(true);
     const topic = within(entries).getByRole('button', { name: 'New Topic' });

@@ -41,7 +41,7 @@ try {
     await page.goto(`${clientUrl}/`);
     await switchUser('rkirsling');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
-    await page.getByRole('group', { name: 'Queue entry types' }).waitFor();
+    await page.getByRole('region', { name: 'Queue entry types' }).waitFor();
     await page.locator('body').press(',');
     const dialog = page.getByRole('dialog', { name: 'Preferences' });
     await dialog.waitFor();

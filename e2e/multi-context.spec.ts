@@ -331,7 +331,7 @@ test.describe('reading along while others make changes', () => {
           .filter({ has: on.getByText(topic, { exact: true }) });
       await expect(rowOf(second.page, 'Queued 24')).toBeAttached();
       await second.page
-        .getByRole('group', { name: 'Queue entry types' })
+        .getByRole('region', { name: 'Queue entry types' })
         .getByRole('button', { name: 'New Topic' })
         .click();
       const field = second.page.getByLabel('Topic description');
