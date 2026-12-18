@@ -52,6 +52,9 @@ describe('publicRoutes', () => {
   it.each([
     ['the home page', '/', '<title>TCQ</title>', 'no-cache'],
     ['a page within the app', '/meeting/bright-pine-lake', '<title>TCQ</title>', 'no-cache'],
+    // The client's router takes these as the same page.
+    ['a page within the app, in any letter case', '/Meeting/Bright-Pine-Lake', '<title>TCQ</title>', 'no-cache'],
+    ['a page within the app, after a slash', '/meeting/bright-pine-lake/', '<title>TCQ</title>', 'no-cache'],
     ['a script', '/assets/index-abc123.js', 'start();', 'public, max-age=31536000, immutable'],
     ['the icon', '/favicon.svg', '<svg/>', 'public, max-age=0'],
   ])('serves %s without needing a session', async (_what, path, body, cacheControl) => {
@@ -65,6 +68,31 @@ describe('publicRoutes', () => {
   // A page loaded before a deploy asks for files that only the last build had.
   it.each(['GET', 'HEAD'])('answers %s for a file that the build doesn’t have with 404, not a page', async (method) => {
     const res = await fetch(`${baseUrl}/assets/index-def456.js`, { method });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toMatch(/^text\/plain/);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(afterwards).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['GET', '/meeting'],
+    ['HEAD', '/meeting'],
+    ['GET', '/meeting/'],
+  ])('sends %s %s, a meeting’s address without its ID, to the home page', async (method, path) => {
+    const res = await fetch(baseUrl + path, { method, redirect: 'manual' });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/');
+    expect(afterwards).not.toHaveBeenCalled();
+  });
+
+  // The client would show nothing at all at these, as none of its routes match.
+  it.each([
+    ['GET', '/Meeting'],
+    ['GET', '/meeting/bright-pine-lake/log'],
+    ['GET', '/nowhere'],
+    ['HEAD', '/nowhere'],
+  ])('answers %s %s, which the client has no page for, with 404, not an empty page', async (method, path) => {
+    const res = await fetch(baseUrl + path, { method });
     expect(res.status).toBe(404);
     expect(res.headers.get('content-type')).toMatch(/^text\/plain/);
     expect(res.headers.get('cache-control')).toBe('no-store');
@@ -98,17 +126,20 @@ describe('publicRoutes', () => {
     expect((await fetch(baseUrl + path, { method })).status).toBe(418);
   });
 
-  it('leaves the pages to what comes after when the client hasn’t been built', async () => {
-    const app = express();
-    app.use(publicRoutes(join(clientDist, 'nowhere'), new MeetingLookups(meetingManager)));
-    app.use(afterwards);
-    const server = app.listen(0);
-    await new Promise((resolve) => server.once('listening', resolve));
-    try {
-      const res = await fetch(`http://localhost:${(server.address() as AddressInfo).port}/`);
-      expect(res.status).toBe(418);
-    } finally {
-      server.close();
-    }
-  });
+  it.each(['/', '/meeting/bright-pine-lake'])(
+    'leaves %s to what comes after when the client hasn’t been built',
+    async (path) => {
+      const app = express();
+      app.use(publicRoutes(join(clientDist, 'nowhere'), new MeetingLookups(meetingManager)));
+      app.use(afterwards);
+      const server = app.listen(0);
+      await new Promise((resolve) => server.once('listening', resolve));
+      try {
+        const res = await fetch(`http://localhost:${(server.address() as AddressInfo).port}${path}`);
+        expect(res.status).toBe(418);
+      } finally {
+        server.close();
+      }
+    },
+  );
 });
