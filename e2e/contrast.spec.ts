@@ -428,7 +428,9 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await importSessions(page, 2);
       await startMeeting(page);
       await goToAgendaTab(page);
-      const link = (name: string) => page.getByRole('navigation', { name: 'Contents' }).getByRole('link', { name });
+      const contents = page.getByRole('navigation', { name: 'Contents' });
+      const link = (name: string) => contents.getByRole('link', { name });
+      await expectReadable(contents.getByText('Sessions', { exact: true }));
 
       // The session being read is marked.
       await expect(link('Session 1')).toHaveAttribute('aria-current', 'location');

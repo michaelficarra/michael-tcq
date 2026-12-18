@@ -600,10 +600,7 @@ function LogContents({ groups, sectionIds, itemNumbers, minutes, inSheet }: LogC
   const current = useCurrentSection(minutes, rendered);
 
   return (
-    // Beside the minutes, lowered to bring its first heading level with theirs,
-    // which shares a taller row with the Export button, and is at the top until
-    // the meeting concludes.
-    <ContentsList current={current} inSheet={inSheet} className={inSheet ? '' : 'pt-0.75 max-lg:hidden'}>
+    <ContentsList current={current} inSheet={inSheet} className={inSheet ? '' : 'max-lg:hidden'}>
       {groups.map((group) => (
         <ContentsGroup
           key={group.key}

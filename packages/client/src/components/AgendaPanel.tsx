@@ -480,7 +480,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           Log (see LogPanel). */}
       <div
         className={`grid grid-cols-1 print:block ${
-          hasContents ? 'lg:grid-cols-[clamp(13rem,18vw,16rem)_minmax(0,1fr)] lg:gap-x-6' : ''
+          hasContents ? 'lg:grid-cols-[clamp(14.5rem,20vw,17.5rem)_minmax(0,1fr)] lg:gap-x-6' : ''
         }`}
       >
         {roomForContents && hasContents && (

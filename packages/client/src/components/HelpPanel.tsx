@@ -6,7 +6,8 @@
  *
  * The guide is the data in `PARTS`, from which the panel derives the numbers
  * of its parts and sections, the contents list, the links to each section,
- * cross-references between sections (`SectionRef`), and the reading time.
+ * cross-references between sections (`SectionRef`), and each part's reading
+ * time.
  * A section's element ID is `help/<id>`, so a URL whose fragment is, for
  * example, `#help/now` opens the Help tab at that section (see
  * `tabOfFragment`).
@@ -770,7 +771,6 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
   const parts = PARTS.filter((part) => showChairHelp || !part.chairsOnly);
   const [article, setArticle] = useState<HTMLElement | null>(null);
   const current = useCurrentSection(article, parts.map((part) => part.id).join());
-  const minutes = parts.reduce((sum, part) => sum + PART_MINUTES.get(part.id)!, 0);
 
   // The browser scrolls to a URL's fragment as the page loads, before the
   // guide is rendered, so arriving on a section's link scrolls there now.
@@ -783,7 +783,7 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
     // Always has a list, which its `document` page widens for (see PageContent).
     <div
       data-has-contents=""
-      className={`md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-x-10 ${BESIDE_CONTENTS} print:block`}
+      className={`md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:gap-x-6 ${BESIDE_CONTENTS} print:block`}
     >
       <header className="md:col-start-2">
         <h2 className="mb-3 text-2xl font-bold text-title">How to use TCQ</h2>
@@ -795,7 +795,6 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
       </header>
 
       <ContentsList current={current} className="mb-8 md:col-start-1 md:row-span-2 md:row-start-1">
-        <p className="mb-3 text-sm text-stone-500 dark:text-stone-400">≈ {minutes} min read</p>
         {parts.map((part) => (
           <ContentsGroup
             key={part.id}

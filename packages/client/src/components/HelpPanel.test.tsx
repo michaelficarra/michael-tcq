@@ -9,13 +9,6 @@ function contents(): HTMLElement {
   return screen.getByRole('navigation', { name: 'Contents' });
 }
 
-/** The minutes the contents list gives as the guide's reading time. */
-function readingMinutes(): number {
-  const match = /≈ (\d+) min read/.exec(contents().textContent ?? '');
-  expect(match).not.toBeNull();
-  return Number(match![1]);
-}
-
 /** The element of the guide's section with the given ID. */
 function section(id: string): HTMLElement {
   const element = document.getElementById(`help/${id}`);
@@ -77,13 +70,13 @@ describe('HelpPanel', () => {
     }
   });
 
-  it('gives a reading time, shorter for participants than for chairs', () => {
-    const { unmount } = render(<HelpPanel showChairHelp={false} />);
-    const participantMinutes = readingMinutes();
-    unmount();
+  it("gives each part's reading time, but not the whole guide's", () => {
     render(<HelpPanel showChairHelp />);
-    expect(participantMinutes).toBeGreaterThan(0);
-    expect(readingMinutes()).toBeGreaterThan(participantMinutes);
+    const parts = within(contents()).getAllByRole('list');
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toHaveAccessibleName(/^For everyone · [1-9]\d* min$/);
+    expect(parts[1]).toHaveAccessibleName(/^For chairs · [1-9]\d* min$/);
+    expect(contents()).not.toHaveTextContent(/min read/);
   });
 
   it('pictures the Queue tab in each theme, at the size of its picture', () => {
