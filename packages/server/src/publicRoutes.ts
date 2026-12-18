@@ -56,29 +56,41 @@ export function publicRoutes(clientDist: string, lookups: MeetingLookups): Route
     }),
   );
 
-  // A file that the build doesn't have, as when a page that was loaded before
-  // a deploy asks for part of the build before it. It isn't a page, so the
-  // catch-all below mustn't answer with one.
-  router.use('/assets', (_req, res) => {
-    res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Not found');
+  // A meeting's address without the ID, as somebody might type in search of
+  // their meetings, which the home page lists: only in lower case, with or
+  // without a slash at the end, unlike the routes below. Browsers would keep a
+  // permanent redirect, but a later deploy may make this a page.
+  router.get(/^\/meeting\/?$/, (_req, res) => {
+    res.redirect(302, '/');
   });
 
-  // Catch-all: serve index.html for client-side routing (e.g. /meeting/:id).
-  // Uses a middleware instead of router.get('*') for Express 5 compatibility.
-  // The client sends HEAD requests to find out whether a page can be loaded.
-  router.use((req, res, next) => {
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      next();
-      return;
-    }
+  // The client's pages, which are the routes in its `App.tsx`. Express matches
+  // them as the client's router does, in any letter case and with or without a
+  // slash at the end. GET routes answer HEAD too, which the client sends to
+  // find out whether a page can be loaded.
+  router.get(['/', '/meeting/:id'], (_req, res, next) => {
     // The same revalidate-each-load policy as above applies, since this
     // response is what bootstraps every fresh tab and must pick up new chunk
     // hashes.
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile('index.html', { root: clientDist }, (err) => {
-      // If the file doesn't exist (dev mode), just skip
-      if (err) next();
+      // Without a build, as in development, where Vite serves the client, the
+      // pages are left to whatever is mounted after this router.
+      if (err) next('router');
     });
+  });
+
+  // Anything else gets a 404 rather than a page: an address that the client has
+  // no page for, such as one below a meeting's, where it would show nothing at
+  // all, or a file that the build doesn't have, as when a page loaded before a
+  // deploy asks for part of the build before it. A later deploy may have
+  // either, so the answer mustn't be kept.
+  router.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      next();
+      return;
+    }
+    res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Not found');
   });
 
   return router;

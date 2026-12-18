@@ -506,14 +506,15 @@ The server exposes a small number of REST endpoints:
 
 Importing an agenda takes 2 of these requests, as the chair chooses what to add in between (`ImportAgendaDialog`). Reading a document changes nothing: the server parses it and answers with its entries, in the format of an agenda file (`AgendaDocumentSchema`), and keeps nothing. The client works out which of them are on the agenda already from its own copy of the meeting (`lib/agendaImport.ts`), so that the answer keeps up with other chairs' changes, and sends the chosen entries back to be added. What is added is therefore exactly what the chair saw, even if the document has changed since.
 
-All other interaction happens over Socket.IO. The server also serves the Vite-built client assets in production and has a catch-all for client-side routing.
+All other interaction happens over Socket.IO. In production, the server also serves the Vite-built client: its files, and its page at the address of each of the client's routes (`/` and `/meeting/:id`). The client would show nothing at any other address, so the server redirects `/meeting`, a meeting's address without the ID, to `/`, and answers the rest with 404.
 
 ### Caching
 
 Each kind of response has its own `Cache-Control`:
 
-- **Files under `/assets/`** are kept for a year without being checked (`immutable`), as Vite names them after their content. Asking for one that the build doesn't have gets a 404, which isn't kept.
+- **Files under `/assets/`** are kept for a year without being checked (`immutable`), as Vite names them after their content.
 - **Pages and the remaining files**, such as the icon and the service worker, are kept but checked before each use, so that a deploy takes effect at the next load.
+- **A 404**, for a file under `/assets/` that the build doesn't have or an address that isn't one of the pages, isn't kept, as a later deploy may have it.
 - **Everything under `/api` and `/auth`** isn't kept at all (`no-store`, from `cachePolicy.ts`), unless its handler says otherwise. `no-cache` isn't enough for these: Firefox uses its copy without checking when someone presses Back, and would show somebody as signed in after their session had ended.
 - **A meeting's log** is the exception to that (`private, no-cache`), as it can be large. It has an `ETag`, so it is only downloaded again if it has grown.
 

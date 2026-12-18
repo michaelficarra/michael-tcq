@@ -163,6 +163,8 @@ If a user navigates to a non-existent meeting, whether through a mistake in the 
 
 The page has none of the meeting view's tabs, connection status, or keyboard shortcuts, as there is no meeting for them to act on. Its top bar holds only the TCQ logo, which leads to the home page, and the user menu, whose badge shows only the avatar when the bar is short of room, as on the home page (see **Home Page**).
 
+A meeting's link with its ID left off leads to the home page. Any other address that is neither the home page's nor a meeting's is answered with "Not found", whether or not the user is signed in.
+
 ### Meeting Flow
 
 1. A chair creates a meeting and shares it with participants (see **Sharing a Meeting**).

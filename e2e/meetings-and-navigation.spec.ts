@@ -107,6 +107,18 @@ test.describe('Joining a Meeting', () => {
     await expect(page.getByText('No agenda yet')).toHaveCount(0);
   });
 
+  test('a link without a meeting’s ID leads to the home page, rather than an empty page', async ({ page }) => {
+    await page.goto('/meeting');
+    await expect(page).toHaveURL('/');
+    await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
+  });
+
+  test('an address below a meeting’s is not found, rather than an empty page', async ({ page }) => {
+    const response = await page.goto('/meeting/bright-pine-lake/log');
+    expect(response?.status()).toBe(404);
+    await expect(page.getByText('Not found')).toBeVisible();
+  });
+
   test("a mistyped link lists the user's own meetings to rejoin", async ({ page }) => {
     // Left untitled, the meeting's link is named by its unique ID.
     const meetingId = await createMeeting(page, { title: '' });

@@ -84,7 +84,9 @@ function SignedInRoutes() {
   }
 
   // Suspense covers the lazy-loaded route components above; LoadingScreen
-  // mirrors the auth-loading state so transitions look consistent.
+  // mirrors the auth-loading state so transitions look consistent. The server
+  // sends the app only at these routes' addresses (see `publicRoutes.ts`), so a
+  // new route needs adding there too.
   return (
     <>
       <Suspense fallback={<LoadingScreen />}>
