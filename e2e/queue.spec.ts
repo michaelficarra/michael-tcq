@@ -882,6 +882,9 @@ test.describe('EOM Entries', () => {
       // the pointer goes, until Esc, which gives the focus back.
       await button.focus();
       await page.keyboard.press('Enter');
+      // The list joins the Tab order once it has been drawn and found to
+      // scroll, a frame after it opens, which nobody types quickly enough to beat.
+      await drawn(page);
       await page.keyboard.press('Tab');
       await page.mouse.move(0, 0);
       await page.waitForTimeout(1000);
