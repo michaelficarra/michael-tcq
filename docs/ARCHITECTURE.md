@@ -324,7 +324,7 @@ The client's ESLint configuration refuses the classes that a named style replace
 
 Every page sits in the frame in `components/ui/PageFrame`: a column that fills the window, with the top bar, then the page, then whatever is docked below it. The bar is equally tall on every page, and the content starts equally far from the bar and from the sides of the window, so nothing moves as somebody goes from one page to another. Both sizes are theme variables in `index.css`, `--spacing-top-bar` and `--spacing-page`, which are smaller on phones, and which Tailwind makes into utilities such as `h-top-bar` and `p-page`. Whatever has to agree with either uses the same variable: the agenda beside the queue, the strips above a tab, the contents lists, and the running poll's card.
 
-`PageContent` puts the padding around a page. A page without any looks like a mistake only to somebody who compares it with the others, so the padding is the default, for the meeting's tabs too (`MeetingTab`), and a page says only if it is to be in a column in the middle. The exception, `layout="fill"`, is for a tab that has a stage or a scroller of its own: the Queue tab's scroller is a `PageContent` within its panel. `e2e/page-frame.spec.ts` measures the bar and the content's place on every tab that it finds in a bar, so a new one is checked without being added to it.
+`PageContent` puts the padding around a page. A page without any looks like a mistake only to somebody who compares it with the others, so the padding is the default, for the meeting's tabs too (`MeetingTab`), and a page says only if it is to be in a column in the middle (`column`), or in one that widens for a contents list beside it (`document`; see **The contents lists**). The exception, `layout="fill"`, is for a tab that has a stage or a scroller of its own: the Queue tab's scroller is a `PageContent` within its panel. `e2e/page-frame.spec.ts` measures the bar and the content's place on every tab that it finds in a bar, so a new one is checked without being added to it.
 
 ### The meeting footer
 
@@ -387,6 +387,8 @@ The list hides its scroll bar, so a fade along its bottom edge is the only sign 
 ### The contents lists
 
 The Help tab's guide, the Log, and the Agenda each have a list of links to their sections beside them, which marks the section being read. `components/ContentsList` draws all 3, and `hooks/useCurrentSection` finds the section. In the Log and the Agenda, the list calls the hook itself, so that only it is drawn again as the reader scrolls from one section to the next, and not every section or row.
+
+The guide and the Log share their lists' columns from `lg` (`BESIDE_CONTENTS`), and a page layout that widens to fit them (`document`), so that neither the list nor the text moves as the reader goes from 1 tab to the other.
 
 Where there is no room for the Log's list beside the minutes, `components/ContentsSheet` puts the same list in a dialog, behind a button. Its links are still left to the browser, which scrolls to the section and moves the focus there. While a modal dialog is open, though, the rest of the page is inert and can't take the focus, and as one closes, it gives the focus back to its button. So the sheet closes synchronously (`flushSync`) in the link's click handler, which the browser runs before it follows the link.
 

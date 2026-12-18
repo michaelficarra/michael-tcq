@@ -311,17 +311,15 @@ function MeetingBodyContents({
           <QueuePanel ref={queuePanelRef} agendaBeside={agendaBeside} log={log} pollRequestGuard={pollRequestGuard} />
           {queueLockHint}
         </MeetingTab>
-        {/* As wide as the minutes, and with the contents list beside them, as wide as both, the gap between them, and
-            the padding. Below `lg`, the list is in a dialog instead, which opening mustn't widen the minutes. */}
         <MeetingTab
           tab="log"
           hidden={activeTab !== 'log'}
-          layout="column"
-          className="tcq-poll-card-room lg:has-data-has-contents:max-w-[68.5rem] print:max-w-none! print:p-0"
+          layout="document"
+          className="tcq-poll-card-room print:max-w-none! print:p-0"
         >
           <LogPanel log={log} status={logStatus} presenting={presenting} />
         </MeetingTab>
-        <MeetingTab tab="help" hidden={activeTab !== 'help'} layout="column" className="tcq-poll-card-room">
+        <MeetingTab tab="help" hidden={activeTab !== 'help'} layout="document" className="tcq-poll-card-room">
           <HelpPanel showChairHelp={isChair} />
         </MeetingTab>
       </main>

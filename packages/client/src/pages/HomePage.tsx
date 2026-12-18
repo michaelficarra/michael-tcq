@@ -154,7 +154,7 @@ export function HomePage() {
         </div>
       </TopBar>
 
-      <PageMain layout="column">
+      <PageMain layout={visibleTab === 'help' ? 'document' : 'column'}>
         {visibleTab === 'home' && <HomeTabContent />}
         {visibleTab === 'admin' && <AdminTab />}
         {visibleTab === 'help' && <HelpPanel showChairHelp={true} />}

@@ -33,6 +33,16 @@ const LAYOUTS = {
   /** In a column in the middle, no wider than is comfortable to read. */
   column: 'mx-auto max-w-3xl p-page',
   /**
+   * As `column`, for a long document with a contents list, such as the Log or
+   * the user guide. From `lg`, where there is room for the list beside the
+   * document (see `BESIDE_CONTENTS`), the column widens to hold both: the
+   * list at its widest, the gap, the document as wide as in `column`, and the
+   * padding. It widens only from `lg`, and only while its grid says it has a
+   * list (`data-has-contents`). Below `lg`, the Log's list is in a dialog,
+   * whose opening mustn't widen the minutes.
+   */
+  document: 'mx-auto max-w-3xl p-page lg:has-data-has-contents:max-w-[68.5rem]',
+  /**
    * Exactly as big as the scroller that it is in, without padding, for what is
    * laid out for itself: a tab as a room sees it, or one that scrolls within
    * itself, and so has a `PageContent` within that.

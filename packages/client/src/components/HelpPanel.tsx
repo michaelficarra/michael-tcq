@@ -27,7 +27,7 @@ import queueHighContrastLight from '../assets/help/queue-high-contrast-light.png
 import queueLight from '../assets/help/queue-light.png';
 import pictureSizes from '../assets/help/sizes.json';
 import { useCurrentSection } from '../hooks/useCurrentSection.js';
-import { ContentsGroup, ContentsLink, ContentsList } from './ContentsList.js';
+import { BESIDE_CONTENTS, ContentsGroup, ContentsLink, ContentsList } from './ContentsList.js';
 import { EomPill } from './EomPill.js';
 
 /** The sections of the guide, by the IDs their links use. */
@@ -140,7 +140,8 @@ function QueuePicture() {
     'and, along the bottom, the buttons for joining the queue and raising a Point of Order.';
   const { width, height } = pictureSizes.queue;
   // All are rendered, and the theme's classes show one; a lazy image that
-  // isn't shown is never fetched.
+  // isn't shown is never fetched. Each shrinks to fit a narrower guide, but
+  // isn't stretched to fit a wider one, which would blur it.
   return (
     <figure className="my-4">
       {QUEUE_PICTURES.map(({ src, shownIn }) => (
@@ -152,7 +153,7 @@ function QueuePicture() {
           height={height}
           loading="lazy"
           decoding="async"
-          className={`h-auto w-full rounded-card border border-stone-200 dark:border-stone-700 ${shownIn}`}
+          className={`h-auto max-w-full rounded-card border border-stone-200 dark:border-stone-700 ${shownIn}`}
         />
       ))}
       <figcaption className="mt-1 text-sm text-stone-500 dark:text-stone-400">
@@ -762,6 +763,7 @@ const PART_MINUTES = new Map<GuidePart['id'], number>(
  * On wider screens the contents list sits in a column of its own beside the
  * guide and stays in view as the guide scrolls, marking the section being
  * read; on narrower ones it comes between the introduction and the guide.
+ * From `lg`, the 2 are laid out as the Log's minutes and their list are.
  */
 export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
   const parts = PARTS.filter((part) => showChairHelp || !part.chairsOnly);
@@ -777,8 +779,12 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
   }, []);
 
   return (
-    <div className="md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-x-10 print:block">
-      <header className="max-w-prose md:col-start-2">
+    // Always has a list, which its `document` page widens for (see PageContent).
+    <div
+      data-has-contents=""
+      className={`md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-x-10 ${BESIDE_CONTENTS} print:block`}
+    >
+      <header className="md:col-start-2">
         <h2 className="mb-3 text-2xl font-bold text-title">How to use TCQ</h2>
         <p className="mb-6 text-base text-body">
           TCQ is a speaker queue for meetings that follow an agenda. Participants line up to speak, ordered by what they
@@ -817,7 +823,7 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
         ))}
       </ContentsList>
 
-      <article ref={setArticle} className="max-w-prose text-base text-body md:col-start-2">
+      <article ref={setArticle} className="text-base text-body md:col-start-2">
         {parts.map((part, p) => (
           <section key={part.id} aria-labelledby={`help-part-${part.id}`} className="mb-10">
             <h3
