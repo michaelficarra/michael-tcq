@@ -255,6 +255,15 @@ describe('HomePage top bar, shortened to fit', () => {
     expect(hiddenAfter(1)).toEqual({ userName: true, wordmark: false });
     expect(hiddenAfter(2)).toEqual({ userName: true, wordmark: true });
   });
+
+  it('makes the logo the page’s main heading, still named TCQ once its word is left to screen readers', () => {
+    for (const steps of [0, 2]) {
+      fit.steps = steps;
+      const { unmount } = renderHomePage();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleName('TCQ');
+      unmount();
+    }
+  });
 });
 
 describe('HomePage keyboard shortcuts', () => {

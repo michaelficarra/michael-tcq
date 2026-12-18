@@ -346,6 +346,20 @@ test.describe('Navigation', () => {
     expect(await outsideLandmarks(page)).toEqual([]);
   });
 
+  test('every page has 1 main heading, which names it: TCQ at home, and the meeting’s title in a meeting', async ({
+    page,
+  }) => {
+    const mainHeadings = page.getByRole('heading', { level: 1 });
+    await waitForHomePage(page);
+    await expect(mainHeadings).toHaveText(['TCQ']);
+
+    // A chair's title is a button for renaming the meeting, and a participant's plain text.
+    await createMeeting(page, { title: 'TC39 112th plenary' });
+    await expect(mainHeadings).toHaveText(['TC39 112th plenary']);
+    await switchUser(page, 'bob');
+    await expect(mainHeadings).toHaveText(['TC39 112th plenary']);
+  });
+
   test('meeting page has four tabs: Agenda, Queue, Log, Help', async ({ page }) => {
     await createMeeting(page);
 
