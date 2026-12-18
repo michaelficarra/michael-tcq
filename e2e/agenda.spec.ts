@@ -944,6 +944,34 @@ test.describe('Agenda tab', () => {
       await expect(agendaRows(page)).toContainText(['Tall', 'Short']);
     });
 
+    test('an item or session dragged over a much taller row keeps its own size', async ({ page }) => {
+      // So narrow that the tall item's name takes several lines.
+      await page.setViewportSize({ width: 700, height: 900 });
+      await createMeeting(page);
+      await addSession(page, 'Block', 60);
+      for (const name of ['Short', `Tall ${'and taller '.repeat(30)}`]) await addAgendaItem(page, name);
+      const row = (name: string) => agendaRows(page).filter({ hasText: name });
+      // A session is dragged by its whole row, and an item by its handle.
+      for (const [dragged, handle] of [
+        [row('Short'), row('Short').getByLabel(/^Drag to reorder item/)],
+        [row('Block'), row('Block')],
+      ]) {
+        const { width, height } = (await dragged.boundingBox())!;
+        // Measured while held over the middle of the tall item, before it's let go.
+        await dragAndDrop(
+          page,
+          handle,
+          row('Tall'),
+          async () => {
+            const held = (await dragged.boundingBox())!;
+            expect(held.width).toBeCloseTo(width, 0);
+            expect(held.height).toBeCloseTo(height, 0);
+          },
+          0.5,
+        );
+      }
+    });
+
     test('chair moves an agenda item by keyboard, hearing it named and where it would go', async ({ page }) => {
       await createMeeting(page);
       for (const name of ['Alpha', 'Bravo', 'Charlie']) await addAgendaItem(page, name);
