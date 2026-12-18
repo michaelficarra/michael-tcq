@@ -12,7 +12,7 @@
  *   - network disruption: offline / reconnect behaviour
  */
 
-import { expect, test, type Locator, type Page } from './fixtures.js';
+import { expect, test, type Browser, type Locator, type Page } from './fixtures.js';
 import {
   activePoll,
   addAgendaItem,
@@ -39,6 +39,7 @@ import {
   startDefaultPoll,
   startMeeting,
   openManageChairs,
+  pickUpByKeyboard,
   queueSection,
   raisePointOfOrder,
   resumeMeeting,
@@ -606,32 +607,39 @@ test.describe('reading along while others make changes', () => {
     }
   });
 
+  /** Start a meeting of 40 agenda items and 30 queue entries, and open it for bob, as a 2nd chair. */
+  async function startWithLongLists(browser: Browser, page: Page) {
+    const meetingId = await createMeeting(page);
+    await importAgenda(page, importedItems(40));
+    await goToAgendaTab(page);
+    await addChair(page, 'bob');
+    await startMeeting(page);
+    await fillQueue(
+      page,
+      Array.from({ length: 30 }, (_, i) => `Queued ${i + 1}`),
+    );
+    return openSecondContext(browser, meetingId, { asUser: 'bob' });
+  }
+
   for (const tab of ['Agenda', 'Queue'] as const) {
+    const goToTab = tab === 'Agenda' ? goToAgendaTab : goToQueueTab;
+    /** The rows of the tab's list. */
+    const rowsOf = (page: Page) =>
+      tab === 'Agenda' ? agendaRows(page) : page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    /** The row of the `n`th item or entry. */
+    const rowOf = (page: Page, n: number) =>
+      rowsOf(page).filter({ has: page.getByText(`${tab === 'Agenda' ? 'Item' : 'Queued'} ${n}`, { exact: true }) });
+
     test(`a row being dragged on the ${tab} tab stays under the pointer as another chair adds one`, async ({
       browser,
       page,
     }) => {
-      const meetingId = await createMeeting(page);
-      await importAgenda(page, importedItems(40));
-      await goToAgendaTab(page);
-      await addChair(page, 'bob');
-      await startMeeting(page);
-      await fillQueue(
-        page,
-        Array.from({ length: 30 }, (_, i) => `Queued ${i + 1}`),
-      );
-      const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+      const second = await startWithLongLists(browser, page);
       try {
-        const goToTab = tab === 'Agenda' ? goToAgendaTab : goToQueueTab;
         await goToTab(page);
         await goToTab(second.page);
-        const rows =
-          tab === 'Agenda'
-            ? agendaRows(page)
-            : page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
-        const row = rows.filter({
-          has: page.getByText(tab === 'Agenda' ? 'Item 12' : 'Queued 12', { exact: true }),
-        });
+        const rows = rowsOf(page);
+        const row = rowOf(page, 12);
         await scrollTo(row, 'top', 250);
         const handle = (await row.locator('[aria-roledescription="sortable"]').boundingBox())!;
         const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height / 2];
@@ -657,6 +665,86 @@ test.describe('reading along while others make changes', () => {
         await scrollOn();
         await expectStillAt(row, place);
         await page.mouse.up();
+      } finally {
+        await second.context.close();
+      }
+    });
+
+    test(`a row picked up from the keyboard on the ${tab} tab stays where it is as what is above it gets taller`, async ({
+      browser,
+      page,
+    }) => {
+      const second = await startWithLongLists(browser, page);
+      try {
+        await goToTab(page);
+        await goToTab(second.page);
+        const row = rowOf(page, 12);
+        // One that is in view below it throughout, and isn't moved aside for it.
+        const below = rowOf(page, 15);
+        // Near enough to the middle of the tab that moving it down 2 places
+        // scrolls the tab.
+        await scrollTo(row, 'top', 250);
+        const scrolledTo = () => row.evaluate((el) => el.closest('[data-tab-scroller]')!.scrollTop);
+        // The row slides to each new place, and once past the middle of the tab,
+        // the tab scrolls instead, smoothly. So this waits until the row has
+        // been still for a few frames, with nothing sliding.
+        const settled = () =>
+          row.evaluate(async (el) => {
+            for (let last = NaN, still = 0; still < 5;) {
+              await new Promise((resolve) => requestAnimationFrame(resolve));
+              const { top } = el.getBoundingClientRect();
+              still = top === last && el.getAnimations().length === 0 ? still + 1 : 0;
+              last = top;
+            }
+          });
+        const announcement = page.locator('[id^="DndLiveRegion"]');
+        const moveDown = async () => {
+          const before = await announcement.textContent();
+          await page.keyboard.press('ArrowDown');
+          await expect(announcement).not.toHaveText(before ?? '');
+          await settled();
+        };
+        // The items that end get their conclusions, and the entries longer topics.
+        let changes = 0;
+        const growAbove = async () => {
+          changes++;
+          if (tab === 'Agenda') {
+            await advanceAgenda(second.page, `Conclusion ${changes}.`);
+            await expect(page.getByText(`Conclusion ${changes}.`)).toBeAttached();
+          } else {
+            await entryAction(entryRow(second.page, `Queued ${changes + 1}`), 'Edit');
+            await second.page.getByLabel('Topic description').fill(`${changes}. ${LONG}`);
+            await second.page.getByRole('button', { name: 'Save', exact: true }).click();
+            await expect(entryRow(page, `${changes}. ${LONG}`)).toBeAttached();
+          }
+        };
+        const keptAsAboveGrows = async (grow = growAbove) => {
+          const [rowPlace, belowPlace] = [await placeOf(row), await placeOf(below)];
+          await grow();
+          await settled();
+          await expectStillAt(row, rowPlace);
+          await expectStillAt(below, belowPlace);
+        };
+        await row.locator('[aria-roledescription="sortable"]').focus();
+        await pickUpByKeyboard(page);
+        await keptAsAboveGrows();
+        // And once the tab has scrolled as well.
+        const scrolled = await scrolledTo();
+        await moveDown();
+        await moveDown();
+        expect(await scrolledTo()).toBeGreaterThan(scrolled);
+        await keptAsAboveGrows();
+        // And as a point of order goes up over the top of the tab, which moves
+        // the whole list rather than a row of it.
+        await keptAsAboveGrows(() => raisePointOfOrder(second.page, 'No sound'));
+        // It is drawn where it would land, so putting it down doesn't move it.
+        await moveDown();
+        const moved = await placeOf(row);
+        // Once the chairs' buttons are no longer held for the point of order.
+        await expect(page.locator('main[data-interaction-locked]')).toHaveCount(0);
+        await page.keyboard.press('Space');
+        await expect(row.locator('[aria-roledescription="sortable"]')).not.toHaveAttribute('aria-pressed', 'true');
+        await expectStillAt(row, moved);
       } finally {
         await second.context.close();
       }

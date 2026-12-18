@@ -49,6 +49,7 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useDragHandles } from '../hooks/useDragHandles.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
+import { STEADY_MEASURING } from '../hooks/useSteadyDrag.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
 import { AT_START, agendaGroups, agendaMoves } from '../lib/agendaMoves.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
@@ -531,6 +532,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
               modifiers={[restrictToVerticalAxis, restrictToList]}
               onDragEnd={handleDragEnd}
               accessibility={{ announcements }}
+              measuring={STEADY_MEASURING}
             >
               <SortableContext items={entryIds} strategy={verticalListSortingStrategy} disabled={!isChair}>
                 <KeepPlace listRef={listRef} order={[containment, paused?.since]}>
