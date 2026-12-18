@@ -538,6 +538,23 @@ describe('Meeting REST routes', () => {
       expect(await res.json()).toEqual([entry]);
     });
 
+    it('limits how many logs that aren’t in memory a user can have read', async () => {
+      const { limit } = RATE_LIMITS.logReads;
+      const meetings = Array.from({ length: limit + 1 }, () => manager.create([TEST_USER]));
+      await manager.flush();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60 * 60 * 1000);
+      manager.unloadIdleLogs();
+      clock.mockRestore();
+
+      for (const meeting of meetings.slice(0, limit)) {
+        expect((await fetch(`${baseUrl}/api/meetings/${meeting.id}/log`)).status).toBe(200);
+      }
+      const refused = await fetch(`${baseUrl}/api/meetings/${meetings[limit].id}/log`);
+      expect(refused.status).toBe(429);
+      expect(refused.headers.has('Retry-After')).toBe(true);
+      expect(manager.isLogLoaded(meetings[limit].id)).toBe(false);
+    });
+
     it('returns the empty array and an empty log’s ETag for a meeting with no log entries', async () => {
       const meeting = manager.create([githubUser({ id: 10, login: 'a', name: 'A', organisation: '' })]);
       const res = await fetch(`${baseUrl}/api/meetings/${meeting.id}/log`);

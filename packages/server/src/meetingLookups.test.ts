@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { githubUser } from './auth/githubUser.js';
 import { MeetingLookups } from './meetingLookups.js';
 import { MeetingManager } from './meetings.js';
@@ -56,5 +56,43 @@ describe('MeetingLookups', () => {
     missAll(admin);
     missAll(admin);
     expect(lookups.find(meetingId, admin)).toHaveProperty('meeting');
+  });
+
+  describe('reading logs', () => {
+    /** The IDs of `count` meetings whose logs aren't in memory. */
+    async function idleMeetings(count: number): Promise<string[]> {
+      const ids = Array.from({ length: count }, () => manager.create([ALICE]).id);
+      await manager.flush();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60 * 60 * 1000);
+      manager.unloadIdleLogs();
+      clock.mockRestore();
+      return ids;
+    }
+
+    it('limits how many logs a user has read back, counting only those not in memory', async () => {
+      const { limit } = RATE_LIMITS.logReads;
+      const ids = await idleMeetings(limit + 1);
+      for (const id of ids.slice(0, limit)) {
+        expect(await lookups.loadLog(id, BOB)).toBeUndefined();
+        expect(await lookups.loadLog(id, BOB)).toBeUndefined();
+      }
+
+      const last = ids[limit];
+      expect(await lookups.loadLog(last, BOB)).toEqual({
+        message: 'You’ve opened too many meetings that nobody had open lately. Try again in 1h.',
+        retryAfterMs: expect.any(Number),
+      });
+      expect(manager.isLogLoaded(last)).toBe(false);
+      // Each user has a budget of their own.
+      expect(await lookups.loadLog(last, ALICE)).toBeUndefined();
+      expect(manager.isLogLoaded(last)).toBe(true);
+    });
+
+    it('never limits admins', async () => {
+      const admin = { ...BOB, isAdmin: true };
+      for (const id of await idleMeetings(RATE_LIMITS.logReads.limit + 1)) {
+        expect(await lookups.loadLog(id, admin)).toBeUndefined();
+      }
+    });
   });
 });
