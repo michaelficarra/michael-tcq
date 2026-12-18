@@ -1,8 +1,9 @@
 /**
  * Rate limiting for actions whose cost to the server is out of proportion to
  * the effort of requesting them: creating meetings, importing agendas (an
- * outbound fetch), username lookups, Socket.IO events, and, for visitors who
- * aren't signed in, starting an OAuth login (a session write). It also limits
+ * outbound fetch), username lookups, Socket.IO events, reading a meeting's log
+ * back from the store, and, for visitors who aren't signed in, starting an
+ * OAuth login (a session write). It also limits
  * lookups of meetings that don't exist, with which someone could find
  * meetings by guessing (see `MeetingLookups`).
  *
@@ -98,6 +99,14 @@ export const RATE_LIMITS = {
    * or mistyping an ID.
    */
   meetingLookupMisses: { limit: 30, windowMs: 15 * MINUTE },
+  /**
+   * Reads of a meeting's log that a user causes, of a log that isn't in
+   * memory, because nobody has needed it for a while (see
+   * `MeetingManager.unloadIdleLogs`). One reads every entry from the store,
+   * up to `MAX_LOG_ENTRIES` of them, at a price for each. Someone who opens
+   * a few past meetings to look something up causes a few.
+   */
+  logReads: { limit: 20, windowMs: HOUR },
 } as const satisfies Record<string, { limit: number; windowMs: number }>;
 
 /** The outcome of `RateLimiter.consume` or `check`. */

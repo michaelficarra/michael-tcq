@@ -643,18 +643,26 @@ export function registerSocketHandlers(
   const handshakeLookups = new WeakMap<object, MeetingLookup>();
 
   /**
-   * Look up the meeting that `socket` is about to join for `user`, and read
-   * its log, if it isn't in memory already. The log is read only once the
-   * meeting is found, so that how long a refusal takes doesn't tell whether
-   * the meeting exists. A failure to read it is only logged, as `joinMeeting`
-   * finds that the log is missing.
+   * Why the log of the meeting that a socket is joining wasn't read for it,
+   * when it was refused (see `MeetingLookups.loadLog`), for `joinMeeting` to
+   * say.
+   */
+  const logRefusals = new WeakMap<object, string>();
+
+  /**
+   * Look up the meeting that `socket` is about to join for `user`, and have
+   * its log read, if it isn't in memory already and the user may cause that.
+   * The log is read only once the meeting is found, so that how long a
+   * refusal takes doesn't tell whether the meeting exists. A failure to read
+   * it is only logged, as `joinMeeting` finds that the log is missing.
    */
   const prepareMeeting = async (socket: object, meetingId: string, user: SessionUser): Promise<void> => {
     const lookup = meetingLookups.find(meetingId, user);
     handshakeLookups.set(socket, lookup);
     if (!('meeting' in lookup) || !lookup.meeting) return;
     try {
-      await meetingManager.loadLog(meetingId);
+      const refused = await meetingLookups.loadLog(meetingId, user);
+      if (refused) logRefusals.set(socket, refused.message);
     } catch (err) {
       logError('log_load_failed', { meetingId, error: serialiseError(err) });
     }
@@ -901,7 +909,7 @@ export function registerSocketHandlers(
 
       if (!meetingManager.isLogLoaded(meetingId)) {
         // The client tries again a little later.
-        socket.emit('error', 'Couldn’t load this meeting. Trying again…');
+        socket.emit('error', logRefusals.get(socket) ?? 'Couldn’t load this meeting. Trying again…');
         socket.disconnect(true);
         return;
       }

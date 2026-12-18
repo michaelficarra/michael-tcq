@@ -609,6 +609,25 @@ describe('Socket.IO integration', () => {
       return meeting;
     }
 
+    it('refuses a user who has had too many logs read, closing the connection', async () => {
+      const { limit } = RATE_LIMITS.logReads;
+      const meetings = await Promise.all(Array.from({ length: limit + 1 }, () => idleMeeting()));
+      // The budget is shared with the routes that read logs, so most of it can be spent here.
+      const user = toSessionUser(TEST_USER);
+      for (const meeting of meetings.slice(1, limit)) {
+        expect(await ctx.meetingLookups.loadLog(meeting.id, user)).toBeUndefined();
+      }
+      await waitForChange(makeClient({ meetingId: meetings[0].id }), ctx.meetingManager, meetings[0].id);
+
+      const client = makeClient({ meetingId: meetings[limit].id });
+      const closed = waitForEvent(client, 'disconnect');
+      expect(await waitForEvent<string>(client, 'error')).toMatch(
+        /^You’ve opened too many meetings that nobody had open lately\. Try again in /,
+      );
+      await closed;
+      expect(ctx.meetingManager.isLogLoaded(meetings[limit].id)).toBe(false);
+    });
+
     it('reads the log before handling anything else', async () => {
       const meeting = await idleMeeting();
       const client = makeClient({ meetingId: meeting.id });

@@ -414,8 +414,7 @@ export function createMeetingRoutes(
 
     const meetingId = req.params.id;
     if (!lookups.findForRequest(res, meetingId, user)) return;
-
-    await meetingManager.loadLog(meetingId);
+    if (!(await lookups.loadLogForRequest(res, meetingId, user))) return;
 
     const since = typeof req.query.since === 'string' ? req.query.since : undefined;
     const entries = meetingManager.getLogSince(meetingId, since);
@@ -587,7 +586,7 @@ export function createMeetingRoutes(
     // Presenter resolution and placement: see resolveImportedPresenters
     // (importAgendaEntries.ts) and applyImport (slotImportedItems.ts).
     const resolved = await resolveImportedPresenters({ user, session: req.session }, meeting, entries);
-    await meetingManager.loadLog(meetingId);
+    if (!(await lookups.loadLogForRequest(res, meetingId, user))) return;
     // The chair cancelled during the lookups, which can take several seconds.
     if (res.closed) return;
     if (!importStillFits(res, user, meetingId, entries, resolved)) return;
