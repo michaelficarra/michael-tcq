@@ -80,7 +80,7 @@ import { MeetingFooter } from './MeetingFooter.js';
 import { MeetingTab } from './MeetingTab.js';
 import { NowCard } from './NowCard.js';
 import { SpeakerStrip } from './NowStrip.js';
-import { PointOfOrderLines, PointOfOrderStatus, PointsOfOrderCard } from './PointsOfOrder.js';
+import { PointOfOrderAlert, PointOfOrderLines, PointOfOrderStatus, PointsOfOrderCard } from './PointsOfOrder.js';
 import { PollCard } from './PollCard.js';
 import { PollReactions } from './PollReactions.js';
 import { PresentedAgenda } from './PresentedAgenda.js';
@@ -260,6 +260,7 @@ function MeetingBodyContents({
   return (
     <>
       <PointOfOrderStatus />
+      {!presenting && <PointOfOrderAlert />}
       {/* The Queue tab has cards that say more, and so, while presenting, does the Agenda tab. */}
       {activeTab !== 'queue' && !(presenting && activeTab === 'agenda') && (
         <TopStrips>

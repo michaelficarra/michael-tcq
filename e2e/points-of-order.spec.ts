@@ -236,6 +236,33 @@ test.describe('Points of order', () => {
     }
   });
 
+  test('a chair is told of one by a glow around the window, and by the browser tab', async ({ page, browser }) => {
+    const meetingId = await createStartedMeeting(page);
+    await goToAgendaTab(page);
+    const icon = (at: Page) => at.locator('link[rel~="icon"]');
+    const glow = (at: Page) => at.locator('[data-point-of-order-glow]');
+    await expect(page).toHaveTitle('TCQ');
+
+    const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await raisePointOfOrder(bob.page, 'No sound');
+      await expect(page).toHaveTitle('Point of Order · TCQ');
+      await expect(icon(page)).toHaveAttribute('href', '/favicon-point-of-order.svg');
+      await expect(glow(page)).toBeVisible();
+      // Only the chairs, who deal with it.
+      await expect(bob.page).toHaveTitle('TCQ');
+      await expect(icon(bob.page)).toHaveAttribute('href', '/favicon.svg');
+      await expect(glow(bob.page)).toHaveCount(0);
+
+      await pointsOfOrder(page).getByRole('button', { name: 'Done with bob’s Point of Order' }).click();
+      await expect(page).toHaveTitle('TCQ');
+      await expect(icon(page)).toHaveAttribute('href', '/favicon.svg');
+      await expect(glow(page)).toHaveCount(0);
+    } finally {
+      await bob.context.close();
+    }
+  });
+
   test('others with the same problem can +1 it, until it is reworded', async ({ page, browser }) => {
     const meetingId = await createStartedMeeting(page);
     const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });

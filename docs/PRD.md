@@ -873,6 +873,8 @@ On phones, the lines give the number of +1s rather than avatars, and leave out h
 
 Screen readers announce each one that somebody else raises, and its reason once that is written.
 
+The chairs, who have to deal with them at once, are told of them even while the meeting is in a browser tab that they aren't looking at: for as long as any is up, their tab's title starts with what heads the card ("Point of Order · TCQ", or "Points of Order · 2 · TCQ"), and its icon is a red flag. Both go back to what they were once the last is taken down. Nothing changes while they present the meeting.
+
 ### After the Meeting Concludes
 
 Once the meeting has concluded, people open it to read its minutes, and the chairs may be gone. A point of order can still tell them something, such as that a conclusion is wrong, but there is nothing in it for anyone else to act on. So from then on, only the chairs and whoever raised a point of order see it, in the same places as before, and can do the same about it. Everyone else sees nothing of it, and the server doesn't send it to them. The same goes for a point of order that is still up as the meeting concludes. If a chair then adds an item to continue with (see **Meetings → Continuing a Concluded Meeting**), everyone sees those that are still up.

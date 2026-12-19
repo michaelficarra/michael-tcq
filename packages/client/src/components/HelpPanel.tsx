@@ -645,9 +645,10 @@ const PARTS: GuidePart[] = [
               </li>
             </ol>
             <p className={PARAGRAPH}>
-              When someone raises a Point of Order, deal with it straight away: you don’t have to call them first. Then
-              press <strong>Done</strong> beside it to take it down. Nothing else does, not even moving on to the next
-              item (see <SectionRef to="points-of-order" />
+              While a Point of Order is up, the edges of the window turn red, and the browser tab’s title starts with
+              “Point of Order”, so that you notice it even from another tab. Deal with it straight away: you don’t have
+              to call its raiser first. Then press <strong>Done</strong> beside it to take it down. Nothing else does,
+              not even moving on to the next item (see <SectionRef to="points-of-order" />
               ).
             </p>
           </>
